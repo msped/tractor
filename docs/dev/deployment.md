@@ -54,7 +54,7 @@ cp frontend/.env.example frontend/.env
 | `GUNICORN_TIMEOUT`       | Seconds before Gunicorn restarts a stuck worker (optional, read by Compose) | `120` |
 | `OLLAMA_TIMEOUT`         | Seconds to wait for Gemma's reply to one chunk (optional, default `120`). Raise on slower GPUs; a chunk that times out is skipped and the worker logs `Gemma took longer than` | `300` |
 | `OLLAMA_NUM_CTX`         | Context window per Ollama request, in tokens (optional, default `16384`). Too small and a thinking model's reply is cut off; the worker logs `Gemma reply cut off` | `16384` |
-| `GEMMA_GAP_FILL_MIN_CHARS` | Shortest piece of Gemma Operational Data kept when it fills gaps other detectors left (optional, default `20`). Lower keeps more short pieces for reviewers, higher drops more | `20` |
+| `GEMMA_GAP_FILL_MIN_CHARS` | Shortest Gemma Operational Data suggestion kept, whether a piece cut around other detectors' spans or a whole span nothing overlaps (optional, default `30`). Lower keeps more short suggestions for reviewers, higher drops more | `30` |
 
 ### Frontend (`frontend/.env`)
 

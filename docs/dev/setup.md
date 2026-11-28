@@ -151,13 +151,13 @@ On Apple Silicon or a smaller GPU, Gemma can take a few minutes per chunk. A chu
 
 ### Gap-fill minimum (optional)
 
-Gemma's Operational Data suggestions cover only the text the other detectors left uncovered. A long passage another detector partly marked is cut into the pieces around those marks. Pieces shorter than this are dropped:
+Gemma's Operational Data suggestions cover only the text the other detectors left uncovered. A long passage another detector partly marked is cut into the pieces around those marks. Any Gemma Operational Data suggestion shorter than this is dropped, whether it is a piece or a whole span nothing overlaps. Surrounding whitespace and separator punctuation don't count towards the length:
 
 ```bash
-GEMMA_GAP_FILL_MIN_CHARS=20  # shortest gap-fill piece kept, in characters (default: 20)
+GEMMA_GAP_FILL_MIN_CHARS=30  # shortest Gemma Operational Data suggestion kept, in characters (default: 30)
 ```
 
-Lower it to keep more short pieces, which adds more coverage but also more scraps for reviewers. Raise it to drop more of them. The default was chosen from an evaluation in which pieces under 20 characters were nearly all outside the highlighted text. A Gemma span that nothing overlaps is kept whatever its length.
+Lower it to keep more short suggestions, which adds more coverage but also more scraps for reviewers. Raise it to drop more of them. The default was chosen from evaluations in which suggestions under 30 characters were nearly all outside the highlighted text, many of them short system printouts.
 
 ### Choosing a model
 
@@ -318,7 +318,7 @@ The project uses split settings under `backend/settings/`:
 | `OLLAMA_MODEL`             | Ollama model name to use (default: `gemma4:e4b`)                        |
 | `OLLAMA_CHUNK_SIZE`        | Characters per document chunk sent to Ollama (default: `4000`)          |
 | `OLLAMA_CHUNK_OVERLAP`     | Overlap between chunks in characters (default: `200`)                   |
-| `GEMMA_GAP_FILL_MIN_CHARS` | Shortest Gemma gap-fill piece kept, in characters (default: `20`)       |
+| `GEMMA_GAP_FILL_MIN_CHARS` | Shortest Gemma Operational Data suggestion kept (default: `30`)         |
 
 ### Frontend (frontend/.env)
 
