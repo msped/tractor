@@ -245,14 +245,15 @@ OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", 16384))
 # chunks-per-document x OLLAMA_TIMEOUT comfortably below that.
 OLLAMA_TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", 120))
 # Gemma's Operational Data spans fill only the characters no other detector
-# covers (ADR-0005). A leftover piece shorter than this, after trimming
-# whitespace and separators, is dropped so reviewers don't get scraps.
-# Chosen by replaying saved eval output for 15 highlighted documents through
-# every detector (#195): pieces under 20 characters rescued 56 highlighted
-# characters SpanCat missed and added 308 outside the highlights; dropping
-# them cut Gemma's suggestions from 72 to 43. Nothing changes between 20 and
-# 30, and from 40 rescued characters start to fall.
-GEMMA_GAP_FILL_MIN_CHARS = int(os.environ.get("GEMMA_GAP_FILL_MIN_CHARS", 20))
+# covers (ADR-0005). A span or leftover piece shorter than this, after
+# trimming whitespace and separators, is dropped so reviewers don't get
+# scraps or short system printouts. Chosen by replaying three sets of saved
+# eval output for 15 highlighted documents through every detector (#195 and
+# the 2026-11-28 GPU run): at 30 every set rescues as many highlighted
+# characters SpanCat missed as at 20, with less text outside the highlights
+# (e.g. 1,564 -> 1,355 characters, 41 -> 32 suggestions). From 35 rescued
+# characters start to fall.
+GEMMA_GAP_FILL_MIN_CHARS = int(os.environ.get("GEMMA_GAP_FILL_MIN_CHARS", 30))
 
 _retention_schedule = {}
 if AUTO_CASE_DELETION_ENABLED:
