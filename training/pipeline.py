@@ -120,16 +120,27 @@ def _trim_separators(text, start, end):
     return start, end
 
 
+def _worth_suggesting(text, start, end, min_chars):
+    """Whether [start, end), trimmed of separators, has a letter or digit and
+    at least *min_chars* characters.  Returns the trimmed bounds, or None."""
+    start, end = _trim_separators(text, start, end)
+    piece = text[start:end]
+    if len(piece) < min_chars or not any(c.isalnum() for c in piece):
+        return None
+    return start, end
+
+
 def _fill_gaps(primary_entities, secondary_entities, text, min_chars):
     """Add a gap-fill stage's spans to *primary_entities* (ADR-0005).
 
     An OPERATIONAL span nothing touches is added as it is.  One that overlaps
-    anything is cut into the runs no span covers, of any label; each run is
-    trimmed of separators (the characters the removal export treats as
-    nothing between redactions), and kept as its own span if it has a letter
-    or digit and at least *min_chars* characters.  Every other label is
-    dropped on any overlap, as in _deduplicate_entities.  Spans are taken in
-    order and what is kept covers later spans, so pieces never overlap.
+    anything is cut into the runs no span covers, of any label, and each run
+    is trimmed of separators (the characters the removal export treats as
+    nothing between redactions) and kept as its own span.  Either way, a span
+    or piece is kept only if, trimmed, it has a letter or digit and at least
+    *min_chars* characters.  Every other label is dropped on any overlap, as
+    in _deduplicate_entities.  Spans are taken in order and what is kept
+    covers later spans, so pieces never overlap.
     """
     combined = list(primary_entities)
     for span in secondary_entities:
@@ -141,13 +152,15 @@ def _fill_gaps(primary_entities, secondary_entities, text, min_chars):
 
         runs = _uncovered_runs(start, end, combined)
         if runs == [(start, end)]:
-            combined.append(span)
+            if _worth_suggesting(text, start, end, min_chars):
+                combined.append(span)
             continue
         for run_start, run_end in runs:
-            piece_start, piece_end = _trim_separators(text, run_start, run_end)
-            piece = text[piece_start:piece_end]
-            if len(piece) < min_chars or not any(c.isalnum() for c in piece):
+            bounds = _worth_suggesting(text, run_start, run_end, min_chars)
+            if bounds is None:
                 continue
+            piece_start, piece_end = bounds
+            piece = text[piece_start:piece_end]
             combined.append(
                 {
                     **span,
@@ -208,8 +221,8 @@ class ExtractionPipeline:
     superset_stage_indices marks which stages may extend earlier predictions via
     the superset replacement rule (see _deduplicate_entities).
     gap_fill_stage_indices marks which stages' OPERATIONAL spans instead fill
-    the text nothing earlier covers, dropping leftover pieces shorter than
-    gap_fill_min_chars (see _fill_gaps).
+    the text nothing earlier covers, dropping any span or leftover piece
+    shorter than gap_fill_min_chars (see _fill_gaps).
     Non-fatal stages should catch their own exceptions (or be wrapped with
     _non_fatal) rather than propagating them.
 
@@ -270,7 +283,7 @@ def build_default_pipeline(
     Custom recognizers run first so admin-configured rules always override learned
     model predictions. SpanCat is omitted if no model is trained. Gemma is non-fatal,
     and its Operational Data fills only the text nothing else covers (gap-fill,
-    at least GEMMA_GAP_FILL_MIN_CHARS per piece). The occurrence-report span rule (see span_rules) runs on every stage's output
+    at least GEMMA_GAP_FILL_MIN_CHARS per span or piece). The occurrence-report span rule (see span_rules) runs on every stage's output
     before deduplication, for the given data subject.
     Raises ValueError if no GLiNER model is available.
 

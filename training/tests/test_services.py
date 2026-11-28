@@ -1639,11 +1639,26 @@ class GapFillStageTests(NetworkBlockerMixin, TestCase):
 
         self.assertEqual(self._run([], [gemma]), [gemma])
 
-    def test_uncovered_span_is_kept_whole_below_the_minimum(self):
-        # The minimum is for leftovers; a span nothing touches is not one.
+    def test_uncovered_span_below_the_minimum_is_dropped(self):
+        # Short stand-alone spans were mostly disclosable system printouts.
         gemma = self._gemma("PC 1234")
 
-        self.assertEqual(self._run([], [gemma], min_chars=50), [gemma])
+        self.assertEqual(self._run([], [gemma], min_chars=8), [])
+
+    def test_uncovered_span_at_the_minimum_is_kept_whole(self):
+        gemma = self._gemma("PC 1234")
+
+        self.assertEqual(self._run([], [gemma], min_chars=7), [gemma])
+
+    def test_uncovered_span_is_measured_without_separators(self):
+        # ", spoke to " is 11 characters but only "spoke to" counts.
+        gemma = self._gemma(", spoke to ")
+
+        self.assertEqual(self._run([], [gemma], min_chars=9), [])
+        self.assertEqual(self._run([], [gemma], min_chars=8), [gemma])
+
+    def test_uncovered_span_without_a_letter_or_digit_is_dropped(self):
+        self.assertEqual(self._run([], [self._gemma("**")]), [])
 
     def test_partly_covered_span_keeps_only_the_outside_parts(self):
         spancat = self._at("PC 1234 attended", label="OPERATIONAL")
