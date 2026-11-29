@@ -73,7 +73,7 @@ Containers read the env files when they are created, not when they restart. Afte
 | `GUNICORN_WORKERS`       | Gunicorn worker processes for the backend (optional, read by Compose) | `3` |
 | `GUNICORN_TIMEOUT`       | Seconds before Gunicorn restarts a stuck worker (optional, read by Compose) | `120` |
 | `NGINX_BIND_ADDRESS`     | Host address nginx's port 80 is published on (optional, read by Compose, default `127.0.0.1`). See [Network access](#network-access) | `0.0.0.0` |
-| `OLLAMA_TIMEOUT`         | Seconds to wait for Gemma's reply to one chunk (optional, default `120`). Raise on slower GPUs; a chunk that times out is skipped and the worker logs `Gemma took longer than` | `300` |
+| `OLLAMA_TIMEOUT`         | Seconds to wait for Gemma's reply to one chunk (optional, default `120`). A chunk that times out is skipped and the worker logs `Gemma took longer than`. Check first that [the GPU is in use](#checking-the-gpu-is-in-use); raise this only if it is and the GPU is slow | `300` |
 | `OLLAMA_NUM_CTX`         | Context window per Ollama request, in tokens (optional, default `16384`). Too small and a thinking model's reply is cut off; the worker logs `Gemma reply cut off` | `16384` |
 | `GEMMA_GAP_FILL_MIN_CHARS` | Shortest Gemma Operational Data suggestion kept, whether a piece cut around other detectors' spans or a whole span nothing overlaps (optional, default `30`). Lower keeps more short suggestions for reviewers, higher drops more | `30` |
 
