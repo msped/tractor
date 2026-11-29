@@ -236,7 +236,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost/
 docker compose -f docker-compose-prod.yml logs worker | grep -E "running\.|ready for work"
 ```
 
-The frontend's build log shows `BetterAuthError: You are using the default secret`. This is expected: the image is built without `frontend/.env`, which is read only when the container starts, and the build carries on. If the same error appears in `docker compose -f docker-compose-prod.yml logs frontend` after the stack is up, `BETTER_AUTH_SECRET` is missing from `frontend/.env`.
+When the frontend image is built, its build log shows `BetterAuthError: You are using the default secret`. This is expected: the image is built without `frontend/.env`, which is read only when the container starts, and the build carries on. If the same error appears in `docker compose -f docker-compose-prod.yml logs frontend` after the stack is up, `BETTER_AUTH_SECRET` is missing from `frontend/.env`.
 
 In production Django redirects plain-HTTP requests to HTTPS. The `X-Forwarded-Proto` header tells it the request arrived over HTTPS, as your TLS terminator would, so the check gets the page instead of a `301`. `localhost` must be in `ALLOWED_HOSTS` for these checks.
 
@@ -258,6 +258,27 @@ docker compose -f docker-compose-prod.yml exec -e DJANGO_SUPERUSER_PASSWORD="$AD
 ```
 
 Sign in to Tractor with that username and password. Further accounts are created by an administrator in the Django admin at `/admin/` (**Users → Add user**). Accounts signing in through Microsoft SSO are created on first sign-in.
+
+### Upgrading
+
+Read the `CHANGELOG.md` entries for the releases you are moving past first. Some changes need a step on an existing host. Then, from the checkout:
+
+```bash
+OLD=$(git rev-parse HEAD)
+git pull                       # or: git fetch --tags && git checkout <tag>
+docker compose -f docker-compose-prod.yml pull
+docker compose -f docker-compose-prod.yml up --build -d
+
+# nginx only picks up a changed nginx/default.conf when it is recreated
+git diff --quiet "$OLD" HEAD -- nginx/ || \
+  docker compose -f docker-compose-prod.yml up -d --force-recreate nginx
+```
+
+Use the same `-f` files and `--profile` flags on every command as on your first `up`: add `-f docker-compose-prod.gpu.yml` on a GPU host, and `--profile db` with the bundled database.
+
+`up` only recreates a service whose image or settings have changed. `nginx/default.conf` is bind-mounted into nginx as a single file, and `git pull` writes a changed file as a new one, so a running nginx keeps the old config until it is recreated. That's what the last command does, and only when something under `nginx/` changed.
+
+Then run the [Verify](#verify) checks again.
 
 ---
 
