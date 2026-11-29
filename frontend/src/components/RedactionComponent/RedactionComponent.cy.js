@@ -1396,6 +1396,24 @@ describe('<RedactionComponent />', () => {
             cy.contains('button', 'Remove').should('have.css', 'opacity', '1');
         });
 
+        it('removing a merged item shows one toast with the count, not one per part', () => {
+            const acceptedAdjacent = mockRedactionsWithAdjacent.map(r => ({ ...r, is_accepted: true, decided_by: 'HUMAN' }));
+            const merge = mergePairsFor(mockRedactionsWithAdjacent);
+            acceptedAdjacent.forEach(r => {
+                cy.intercept('PATCH', `**/cases/document/redaction/${r.id}`, (req) => {
+                    req.reply({ statusCode: 200, body: withDecision(r, req.body) });
+                }).as(`revert-${r.id}`);
+            });
+
+            mountRedactionComponent(mockDocument, acceptedAdjacent, merge);
+            cy.contains('button', 'Remove').click();
+            cy.get('[data-redaction-id="adj1"]').click();
+            cy.wait(['@revert-adj1', '@revert-adj2']);
+
+            cy.contains('2 suggestions reverted to pending.').should('be.visible');
+            cy.contains('Suggestion reverted to pending.').should('not.exist');
+        });
+
         it('unhighlight action is undoable', () => {
             cy.intercept('PATCH', '**/cases/document/redaction/r2', (req) => {
                 req.reply({ statusCode: 200, body: withDecision(mockRedactions[1], { is_accepted: false }) });
