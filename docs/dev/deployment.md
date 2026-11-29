@@ -184,8 +184,9 @@ curl -s -o /dev/null -w "%{http_code}\n" -H "X-Forwarded-Proto: https" http://lo
 # Frontend: should return 200
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost/
 
-# Worker logs (confirm qcluster is running)
-docker compose -f docker-compose-prod.yml logs worker
+# Worker: should show "Q Cluster <name> [DjangORM] running." and one
+# "ready for work" line per worker process
+docker compose -f docker-compose-prod.yml logs worker | grep -E "running\.|ready for work"
 ```
 
 In production Django redirects plain-HTTP requests to HTTPS. The `X-Forwarded-Proto` header tells it the request arrived over HTTPS, as your TLS terminator would, so the check gets the page instead of a `301`. `localhost` must be in `ALLOWED_HOSTS` for these checks.
