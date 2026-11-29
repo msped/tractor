@@ -11,7 +11,13 @@ const roboto = Roboto({
   variable: '--font-roboto',
 });
 
+// Each page sets its own `title`; it fills the template. Titles stay generic:
+// no case reference or filename, which would end up in browser history.
 export const metadata = {
+  title: {
+    template: '%s | Tractor',
+    default: 'Tractor',
+  },
   other: {
     'apple-mobile-web-app-title': 'Tractor',
   },

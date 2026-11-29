@@ -28,6 +28,8 @@ function formatSource(source) {
     return sourceMap[source] || String(source || 'Unknown');
 }
 
+export const metadata = { title: 'Training Run' };
+
 export default async function TrainingRunDetailPage({ params }) {
     const { id } = await params;
     let run = null, error = null;

@@ -4,6 +4,8 @@ import { DocumentViewComponent } from '@/components/DocumentViewComponent';
 import { Box, Alert } from '@mui/material';
 import { getDocument } from '@/services/documentService';
 
+export const metadata = { title: 'View Document' };
+
 export default async function page({ params }) {
     const { caseId, documentId } = await params;
 

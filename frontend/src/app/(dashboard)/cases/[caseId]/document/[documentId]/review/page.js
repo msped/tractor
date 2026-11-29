@@ -4,6 +4,8 @@ import { getDocumentForReview } from '@/services/documentService';
 
 import { RedactionComponent } from '@/components/RedactionComponent';
 
+export const metadata = { title: 'Review Document' };
+
 export default async function page({ params }) {
     const { caseId, documentId } = await params;
 
