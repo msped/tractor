@@ -188,6 +188,18 @@ class TrainingRunModelTests(NetworkBlockerMixin, TestCase):
 
 
 class LLMPromptSettingsTests(NetworkBlockerMixin, TestCase):
+    def test_default_prompt_asks_for_every_schema_type(self):
+        # Gap-fill only uses OP_DATA; a prompt that never asks for it leaves
+        # the Gemma stage with nothing to fill (ADR-0005).
+        from ..extractors.gemma_extractor import REDACTION_SCHEMA
+
+        types = REDACTION_SCHEMA["properties"]["redactions"]["items"][
+            "properties"
+        ]["redaction_type"]["enum"]
+        for redaction_type in types:
+            with self.subTest(redaction_type=redaction_type):
+                self.assertIn(f"{redaction_type} -", DEFAULT_SYSTEM_PROMPT)
+
     def test_get_creates_record_with_default_prompt_when_none_exists(self):
         self.assertEqual(LLMPromptSettings.objects.count(), 0)
         obj = LLMPromptSettings.get()

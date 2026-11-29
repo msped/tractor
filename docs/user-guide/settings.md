@@ -73,6 +73,8 @@ The dialog shows a text area containing the current system prompt. Edit it to ch
 
 Click **Reset to default** below the text area to restore the original built-in prompt without saving. This only changes the text in the editor — click **Save** to apply it.
 
+The built-in prompt asks for two kinds of text: Operational Data (internal log entries and their narrative, investigative actions, interview and exhibit details, staff and system identifiers) and information about third parties. Operational Data fills the gaps the other detectors leave, so a prompt that doesn't ask for it gets few suggestions from the contextual AI. After an upgrade, a prompt you saved earlier is kept as it was. Reset to default and save to pick up a newer built-in prompt.
+
 ### Saving
 
 Click **Save** to apply the new prompt. The change takes effect on the next document processed — documents already in the queue or previously processed are not affected.
