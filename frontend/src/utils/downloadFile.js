@@ -27,9 +27,9 @@ function sameOriginPath(url) {
  * Media on this origin (`/media/...`, local storage) is served by an
  * auth-protected backend view, so it is fetched as a blob through the
  * authenticated API client — a plain <a href> navigation carries no
- * Authorization header. The API returns these URLs absolute
- * (`https://<host>/media/...`, built from the request), so the origin is
- * compared rather than the URL's form.
+ * Authorization header. The API returns local media as a path, but the
+ * origin is compared rather than the URL's form, so a full URL on this
+ * host is still fetched with the token.
  *
  * URLs on another host (S3/Azure presigned URLs when MEDIA_STORAGE is a
  * cloud backend) carry their own auth in the query string; routing them

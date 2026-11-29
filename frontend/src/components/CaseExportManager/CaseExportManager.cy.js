@@ -190,9 +190,8 @@ describe('<CaseExportManager />', () => {
         });
 
         it('downloads a same-origin absolute URL through the API client', () => {
-            // The API returns FileField URLs absolute (DRF builds them from the
-            // request), and the media view needs the Authorization header that
-            // only the API client sends.
+            // A full URL on the app's own host is still local media: the media
+            // view needs the Authorization header only the API client sends.
             cy.intercept('GET', '**/media/exports/case-123/package.zip', {
                 statusCode: 200,
                 body: 'zip-bytes',
