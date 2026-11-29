@@ -141,6 +141,26 @@ COMPOSE_FILE=docker-compose-prod.yml:docker-compose-prod.gpu.yml
 
 Then run `docker compose` with no `-f` at all, for example `docker compose up --build -d`. An explicit `-f` replaces `COMPOSE_FILE`, so the commands elsewhere in this guide need their `-f docker-compose-prod.yml` dropped.
 
+##### Checking the GPU is in use
+
+Check after every `up`, and whenever processing is slower than usual or the worker logs `Gemma took longer than`:
+
+```bash
+# Should list the GPU
+docker compose -f docker-compose-prod.yml exec ollama nvidia-smi -L
+
+# Once a document has been processed, PROCESSOR should read "100% GPU"
+docker compose -f docker-compose-prod.yml exec ollama ollama ps
+```
+
+If `nvidia-smi` prints `Failed to initialize NVML: Unknown Error`, or `ollama ps` reads `100% CPU`, the container has lost access to the GPU and Gemma is running on the CPU. A container that has run for a long time can lose it, often after the Docker or systemd daemon on the host reloads. `up` won't fix it, because nothing in the container's settings has changed. Recreate the service instead:
+
+```bash
+docker compose -f docker-compose-prod.yml -f docker-compose-prod.gpu.yml up -d --force-recreate --no-deps ollama
+```
+
+The worker can lose the GPU the same way. Check it with `docker compose -f docker-compose-prod.yml exec worker python -c "import torch; print(torch.cuda.is_available())"`, and if it prints `False`, recreate `worker` with the same command.
+
 ### Task Queue (worker)
 
 !!! warning
@@ -190,6 +210,8 @@ docker compose -f docker-compose-prod.yml logs worker | grep -E "running\.|ready
 ```
 
 In production Django redirects plain-HTTP requests to HTTPS. The `X-Forwarded-Proto` header tells it the request arrived over HTTPS, as your TLS terminator would, so the check gets the page instead of a `301`. `localhost` must be in `ALLOWED_HOSTS` for these checks.
+
+On a GPU host, also run the checks in [Checking the GPU is in use](#checking-the-gpu-is-in-use).
 
 ### Create the first administrator
 
