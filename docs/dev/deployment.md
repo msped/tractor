@@ -12,6 +12,21 @@ This guide covers deploying Tractor using Docker Compose.
 
 ---
 
+## Get the code
+
+Clone the repository on the host:
+
+```bash
+git clone https://github.com/msped/tractor.git
+cd tractor
+```
+
+The clone is on `main`, the latest code. To deploy a specific release instead, check out its tag from the Releases page with `git checkout <tag>`.
+
+Run every command in this guide from that directory.
+
+---
+
 ## Environment Variables
 
 Tractor uses two env files:
@@ -26,7 +41,12 @@ Copy the examples and fill in the values:
 ```bash
 cp .env.example .env
 cp frontend/.env.example frontend/.env
+chmod 600 .env frontend/.env
 ```
+
+Both files hold secrets, so `chmod 600` makes them readable by your user only.
+
+Containers read the env files when they are created, not when they restart. After changing either file, run `docker compose -f docker-compose-prod.yml up -d` with no service name, so Compose recreates every service that reads it: `backend`, `worker` and `db` for `.env`, and `frontend` for `frontend/.env`. `docker compose restart` keeps the old values, and so does `up -d backend` for the services it doesn't name, so a worker left on the old `.env` behaves differently from the backend.
 
 ### Backend (`.env`)
 
@@ -215,6 +235,8 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost/
 # "ready for work" line per worker process
 docker compose -f docker-compose-prod.yml logs worker | grep -E "running\.|ready for work"
 ```
+
+The frontend's build log shows `BetterAuthError: You are using the default secret`. This is expected: the image is built without `frontend/.env`, which is read only when the container starts, and the build carries on. If the same error appears in `docker compose -f docker-compose-prod.yml logs frontend` after the stack is up, `BETTER_AUTH_SECRET` is missing from `frontend/.env`.
 
 In production Django redirects plain-HTTP requests to HTTPS. The `X-Forwarded-Proto` header tells it the request arrived over HTTPS, as your TLS terminator would, so the check gets the page instead of a `301`. `localhost` must be in `ALLOWED_HOSTS` for these checks.
 
