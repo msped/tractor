@@ -44,16 +44,7 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    # Uncomment the section below to run GLiNER on an NVIDIA GPU during document
-    # processing. SpanCat stays on CPU (spaCy's GPU support needs cupy, which the
-    # image doesn't include). Requires NVIDIA drivers and nvidia-container-toolkit.
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: all
-    #           capabilities: [gpu]
+    # For an NVIDIA GPU, add the docker-compose-prod.gpu.yml override.
 
   frontend:
     build:
@@ -96,15 +87,7 @@ services:
     restart: unless-stopped
     volumes:
       - ollama_data:/root/.ollama
-    # Uncomment the section below to enable NVIDIA GPU passthrough.
-    # Requires NVIDIA drivers and nvidia-container-toolkit on the host.
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: all
-    #           capabilities: [gpu]
+    # For an NVIDIA GPU, add the docker-compose-prod.gpu.yml override.
 
 volumes:
   postgres_data:

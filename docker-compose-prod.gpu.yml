@@ -1,0 +1,28 @@
+# NVIDIA GPU passthrough for the production stack. Use it on top of the main file:
+#
+#   docker compose -f docker-compose-prod.yml -f docker-compose-prod.gpu.yml up --build -d
+#
+# or set COMPOSE_FILE=docker-compose-prod.yml:docker-compose-prod.gpu.yml in .env
+# so every `docker compose` command picks up both. Requires the NVIDIA drivers and
+# nvidia-container-toolkit on the host. See docs/dev/deployment.md.
+services:
+  # Gemma (contextual AI) inference.
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # GLiNER during document processing. SpanCat stays on CPU (spaCy's GPU
+  # support needs cupy, which the image doesn't include).
+  worker:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

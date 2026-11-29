@@ -114,32 +114,52 @@ The `backend` and `worker` containers reach Ollama at `http://ollama:11434` (the
 
 #### NVIDIA GPU passthrough
 
-To enable GPU acceleration for Ollama on a host with NVIDIA hardware, uncomment the `deploy` block in the `ollama` service in `docker-compose-prod.yml`. This requires the NVIDIA drivers and [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) installed on the host:
+On a host with an NVIDIA GPU, add the `docker-compose-prod.gpu.yml` override to the stack. It gives the GPU to two services:
 
-```yaml
-# docker-compose-prod.yml — ollama service
-deploy:
-  resources:
-    reservations:
-      devices:
-        - driver: nvidia
-          count: all
-          capabilities: [gpu]
-```
+- `ollama`, for the Gemma stage.
+- `worker`, which runs document processing, so GLiNER runs on the GPU too. SpanCat stays on the CPU, for both processing and training, because spaCy's GPU support needs `cupy`, which the image doesn't include.
 
-The `worker` service has the same commented-out `deploy` block. Document processing runs in the worker, so uncommenting it there runs GLiNER on the GPU too. SpanCat stays on the CPU either way, for both processing and training, because spaCy's GPU support needs `cupy`, which the image doesn't include.
-
-To check the GPU is visible to Docker before bringing the stack up:
+This needs the NVIDIA drivers and the [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) on the host. To check the GPU is visible to Docker before bringing the stack up:
 
 ```bash
 docker run --rm --gpus all ubuntu nvidia-smi
 ```
 
-Then bring the stack up as normal:
+If that fails on an older Docker release, run `sudo nvidia-ctk runtime configure --runtime=docker` and restart Docker. Recent releases find the GPU through CDI without that step.
+
+Then bring the stack up with both files:
 
 ```bash
-docker compose -f docker-compose-prod.yml up --build -d
+docker compose -f docker-compose-prod.yml -f docker-compose-prod.gpu.yml up --build -d
 ```
+
+Every later `up` needs both files as well. An `up` with `docker-compose-prod.yml` alone recreates `ollama` and `worker` without the GPU. To avoid typing both, set them in `.env`, which Compose reads from the project directory:
+
+```bash
+COMPOSE_FILE=docker-compose-prod.yml:docker-compose-prod.gpu.yml
+```
+
+Then run `docker compose` with no `-f` at all, for example `docker compose up --build -d`. An explicit `-f` replaces `COMPOSE_FILE`, so the commands elsewhere in this guide need their `-f docker-compose-prod.yml` dropped.
+
+##### Checking the GPU is in use
+
+Check after every `up`, and whenever processing is slower than usual or the worker logs `Gemma took longer than`:
+
+```bash
+# Should list the GPU
+docker compose -f docker-compose-prod.yml exec ollama nvidia-smi -L
+
+# Once a document has been processed, PROCESSOR should read "100% GPU"
+docker compose -f docker-compose-prod.yml exec ollama ollama ps
+```
+
+If `nvidia-smi` prints `Failed to initialize NVML: Unknown Error`, or `ollama ps` reads `100% CPU`, the container has lost access to the GPU and Gemma is running on the CPU. A container that has run for a long time can lose it, often after the Docker or systemd daemon on the host reloads. `up` won't fix it, because nothing in the container's settings has changed. Recreate the service instead:
+
+```bash
+docker compose -f docker-compose-prod.yml -f docker-compose-prod.gpu.yml up -d --force-recreate --no-deps ollama
+```
+
+The worker can lose the GPU the same way. Check it with `docker compose -f docker-compose-prod.yml exec worker python -c "import torch; print(torch.cuda.is_available())"`, and if it prints `False`, recreate `worker` with the same command.
 
 ### Task Queue (worker)
 
@@ -190,6 +210,8 @@ docker compose -f docker-compose-prod.yml logs worker | grep -E "running\.|ready
 ```
 
 In production Django redirects plain-HTTP requests to HTTPS. The `X-Forwarded-Proto` header tells it the request arrived over HTTPS, as your TLS terminator would, so the check gets the page instead of a `301`. `localhost` must be in `ALLOWED_HOSTS` for these checks.
+
+On a GPU host, also run the checks in [Checking the GPU is in use](#checking-the-gpu-is-in-use).
 
 ### Create the first administrator
 
