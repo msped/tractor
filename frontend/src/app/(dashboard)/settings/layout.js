@@ -1,6 +1,8 @@
 import Box from "@mui/material/Box";
 import Container from "@mui/material/Container";
 
+export const metadata = { title: 'Settings' };
+
 export default function RootLayout({ children }) {
 
     return (

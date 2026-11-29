@@ -7,6 +7,8 @@ import { TrainingStatusBanner } from '@/components/TrainingStatusBanner';
 import { getTrainingSchedules, getTrainingRuns, getTrainingStatus } from '@/services/trainingService';
 import ModelTrainingIcon from '@mui/icons-material/ModelTraining';
 
+export const metadata = { title: 'Model Management' };
+
 export default async function TrainingPage() {
     let schedule = null, runs = [], initialIsRunning = false, error = null;
     try {

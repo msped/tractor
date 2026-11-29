@@ -4,6 +4,8 @@ import { Box, Alert } from '@mui/material';
 import { CaseDetailClientPage } from '@/components/CaseDetailClientPage';
 import { getCase } from '@/services/caseService';
 
+export const metadata = { title: 'Case' };
+
 export default async function page({ params }) {
     const { caseId } = await params;
 
