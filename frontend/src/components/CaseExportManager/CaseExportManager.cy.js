@@ -189,6 +189,33 @@ describe('<CaseExportManager />', () => {
             cy.get('@anchorClick').should('have.been.calledOnce');
         });
 
+        it('downloads a same-origin absolute URL through the API client', () => {
+            // The API returns FileField URLs absolute (DRF builds them from the
+            // request), and the media view needs the Authorization header that
+            // only the API client sends.
+            cy.intercept('GET', '**/media/exports/case-123/package.zip', {
+                statusCode: 200,
+                body: 'zip-bytes',
+            }).as('downloadPackage');
+
+            cy.window().then((win) => {
+                const absoluteCase = {
+                    ...completedCase,
+                    export_file: `${win.location.origin}/media/exports/case-123/package.zip`,
+                };
+                cy.fullMount(<CaseExportManager caseData={absoluteCase} />, mountOptions);
+            });
+
+            cy.window().then((win) => {
+                cy.stub(win.HTMLAnchorElement.prototype, 'click').as('anchorClick');
+            });
+
+            cy.contains('button', 'Download Package').should('be.visible').click();
+            cy.wait('@downloadPackage');
+            cy.get('@anchorClick').should('have.been.calledOnce')
+                .its('firstCall.thisValue.href').should('match', /^blob:/);
+        });
+
         it('shows an error toast when the download fails', () => {
             cy.intercept('GET', '**/media/exports/case-123/package.zip', {
                 statusCode: 401,
