@@ -349,5 +349,14 @@ LOGGING = {
             "level": LOG_LEVEL,
             "propagate": False,
         },
+        # django-q only sets its own level and handler when no logger above it
+        # has a handler. The root handler above counts, so without this entry
+        # the worker's startup and task lines fall to root's WARNING and the
+        # worker log shows nothing while it runs normally.
+        "django-q": {
+            "handlers": ["console"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
     },
 }
