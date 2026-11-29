@@ -114,32 +114,32 @@ The `backend` and `worker` containers reach Ollama at `http://ollama:11434` (the
 
 #### NVIDIA GPU passthrough
 
-To enable GPU acceleration for Ollama on a host with NVIDIA hardware, uncomment the `deploy` block in the `ollama` service in `docker-compose-prod.yml`. This requires the NVIDIA drivers and [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) installed on the host:
+On a host with an NVIDIA GPU, add the `docker-compose-prod.gpu.yml` override to the stack. It gives the GPU to two services:
 
-```yaml
-# docker-compose-prod.yml — ollama service
-deploy:
-  resources:
-    reservations:
-      devices:
-        - driver: nvidia
-          count: all
-          capabilities: [gpu]
-```
+- `ollama`, for the Gemma stage.
+- `worker`, which runs document processing, so GLiNER runs on the GPU too. SpanCat stays on the CPU, for both processing and training, because spaCy's GPU support needs `cupy`, which the image doesn't include.
 
-The `worker` service has the same commented-out `deploy` block. Document processing runs in the worker, so uncommenting it there runs GLiNER on the GPU too. SpanCat stays on the CPU either way, for both processing and training, because spaCy's GPU support needs `cupy`, which the image doesn't include.
-
-To check the GPU is visible to Docker before bringing the stack up:
+This needs the NVIDIA drivers and the [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) on the host. To check the GPU is visible to Docker before bringing the stack up:
 
 ```bash
 docker run --rm --gpus all ubuntu nvidia-smi
 ```
 
-Then bring the stack up as normal:
+If that fails on an older Docker release, run `sudo nvidia-ctk runtime configure --runtime=docker` and restart Docker. Recent releases find the GPU through CDI without that step.
+
+Then bring the stack up with both files:
 
 ```bash
-docker compose -f docker-compose-prod.yml up --build -d
+docker compose -f docker-compose-prod.yml -f docker-compose-prod.gpu.yml up --build -d
 ```
+
+Every later `up` needs both files as well. An `up` with `docker-compose-prod.yml` alone recreates `ollama` and `worker` without the GPU. To avoid typing both, set them in `.env`, which Compose reads from the project directory:
+
+```bash
+COMPOSE_FILE=docker-compose-prod.yml:docker-compose-prod.gpu.yml
+```
+
+Then run `docker compose` with no `-f` at all, for example `docker compose up --build -d`. An explicit `-f` replaces `COMPOSE_FILE`, so the commands elsewhere in this guide need their `-f docker-compose-prod.yml` dropped.
 
 ### Task Queue (worker)
 
