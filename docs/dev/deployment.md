@@ -52,6 +52,7 @@ cp frontend/.env.example frontend/.env
 | `OLLAMA_CHUNK_OVERLAP`   | Overlap between chunks in characters (optional) | `200`                   |
 | `GUNICORN_WORKERS`       | Gunicorn worker processes for the backend (optional, read by Compose) | `3` |
 | `GUNICORN_TIMEOUT`       | Seconds before Gunicorn restarts a stuck worker (optional, read by Compose) | `120` |
+| `NGINX_BIND_ADDRESS`     | Host address nginx's port 80 is published on (optional, read by Compose, default `127.0.0.1`). See [Network access](#network-access) | `0.0.0.0` |
 | `OLLAMA_TIMEOUT`         | Seconds to wait for Gemma's reply to one chunk (optional, default `120`). Raise on slower GPUs; a chunk that times out is skipped and the worker logs `Gemma took longer than` | `300` |
 | `OLLAMA_NUM_CTX`         | Context window per Ollama request, in tokens (optional, default `16384`). Too small and a thinking model's reply is cut off; the worker logs `Gemma reply cut off` | `16384` |
 | `GEMMA_GAP_FILL_MIN_CHARS` | Shortest Gemma Operational Data suggestion kept, whether a piece cut around other detectors' spans or a whole span nothing overlaps (optional, default `30`). Lower keeps more short suggestions for reviewers, higher drops more | `30` |
@@ -93,6 +94,12 @@ The production stack (`docker-compose-prod.yml`) runs the following services:
 | `nginx`    | Reverse proxy on port 80, serves static files directly; proxies `/media/` to Django |
 | `ollama`   | Locally-hosted LLM inference server (contextual AI) — see below                    |
 | `db`       | PostgreSQL 15 database (optional — see below)                                       |
+
+### Network access
+
+nginx serves plain HTTP on port 80 and expects a TLS terminator in front of it, such as Caddy, a tunnel like cloudflared, or a load balancer. By default the port is published on the host's loopback address only (`127.0.0.1:80`), so nothing off the host can connect to it directly. A TLS terminator running on the same host reaches nginx at `http://127.0.0.1:80`.
+
+If the TLS terminator runs on another machine, such as a cloud load balancer, set `NGINX_BIND_ADDRESS=0.0.0.0` in `.env` to publish the port on every interface. Then restrict who can reach it with a firewall outside the host, such as your cloud provider's network firewall or security group, and not with `ufw` or `firewalld`. On Linux, Docker publishes ports by writing its own firewall rules, which take effect before host firewalls see the traffic, so port 80 stays reachable from outside even when `ufw` says it is closed.
 
 ### Ollama (Contextual AI)
 

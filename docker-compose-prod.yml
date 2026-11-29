@@ -62,8 +62,12 @@ services:
   nginx:
     image: nginx:alpine
     restart: always
+    # Loopback only by default: Docker's published ports bypass host firewalls
+    # such as ufw, so "80:80" would be reachable from anywhere. A TLS terminator
+    # on this host (cloudflared, Caddy) reaches it on 127.0.0.1. Behind a load
+    # balancer on another machine, set NGINX_BIND_ADDRESS=0.0.0.0 in .env.
     ports:
-      - "80:80"
+      - "${NGINX_BIND_ADDRESS:-127.0.0.1}:80:80"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
       - static_volume:/app/staticfiles
