@@ -4,6 +4,7 @@ import shutil
 import tempfile
 import zipfile
 from datetime import date
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -780,3 +781,130 @@ class BulkByTextSerializerTests(TestCase):
                     data=self._valid_data(redaction_type=rtype)
                 )
                 self.assertTrue(serializer.is_valid(), serializer.errors)
+
+
+@override_settings(
+    MEDIA_ROOT=MEDIA_ROOT, MEDIA_URL="/media/", ALLOWED_HOSTS=["*"]
+)
+class MediaFileUrlTests(NetworkBlockerMixin, TestCase):
+    """
+    File fields come back as the storage's own URL. DRF would otherwise put
+    the request's host in front of a local path, and the frontend's
+    server-side fetches reach Django as http://backend:8000, a host the
+    browser can't resolve.
+    """
+
+    INTERNAL_HOST = "backend:8000"
+    PRESIGNED = (
+        "https://bucket.s3.eu-west-2.amazonaws.com/exports/pkg.zip"
+        "?X-Amz-Signature=abc"
+    )
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="mediauser", password="password"
+        )
+        self.case = Case.objects.create(
+            case_reference="202002",
+            data_subject_name="Jane Doe",
+            data_subject_dob=date(1990, 1, 1),
+            created_by=self.user,
+            export_file="exports/case/pkg.zip",
+        )
+
+    def tearDown(self):
+        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
+
+    def _context(self, host=INTERNAL_HOST):
+        from rest_framework.request import Request
+        from rest_framework.test import APIRequestFactory
+
+        request = APIRequestFactory().get("/api/cases", HTTP_HOST=host)
+        return {"request": Request(request)}
+
+    def test_local_file_url_is_a_path_whatever_the_request_host(self):
+        for host in (self.INTERNAL_HOST, "redactor.example.org"):
+            with self.subTest(host=host):
+                data = CaseDetailSerializer(
+                    self.case, context=self._context(host)
+                ).data
+
+                self.assertEqual(
+                    data["export_file"], "/media/exports/case/pkg.zip"
+                )
+
+    def test_cloud_storage_url_is_passed_through_unchanged(self):
+        with patch(
+            "django.core.files.storage.FileSystemStorage.url",
+            return_value=self.PRESIGNED,
+        ):
+            data = CaseDetailSerializer(
+                self.case, context=self._context()
+            ).data
+
+        self.assertEqual(data["export_file"], self.PRESIGNED)
+
+    def test_missing_file_is_null(self):
+        self.case.export_file = None
+        self.case.save()
+
+        data = CaseDetailSerializer(self.case, context=self._context()).data
+
+        self.assertIsNone(data["export_file"])
+
+    def test_every_api_file_field_is_a_path(self):
+        from training.models import TrainingDocument
+        from training.serializers import (
+            TrainingDocumentSerializer,
+            TrainingRunTrainingDocSerializer,
+        )
+
+        from ..models import Export
+        from ..serializers import ExportSerializer
+
+        document = Document.objects.create(
+            case=self.case, original_file="cases/doc.pdf", extracted_text="x"
+        )
+        export = Export.objects.create(
+            case=self.case,
+            export_file="exports/case/1/pkg.zip",
+            sequence=1,
+            label="Original disclosure",
+        )
+        training_doc = TrainingDocument.objects.create(
+            name="Doc",
+            original_file="training_docs/doc.docx",
+            extracted_text="x",
+            created_by=self.user,
+        )
+        cases = [
+            (
+                DocumentSerializer,
+                document,
+                "original_file",
+                "/media/cases/doc.pdf",
+            ),
+            (
+                ExportSerializer,
+                export,
+                "export_file",
+                "/media/exports/case/1/pkg.zip",
+            ),
+            (
+                TrainingDocumentSerializer,
+                training_doc,
+                "original_file",
+                "/media/training_docs/doc.docx",
+            ),
+            (
+                TrainingRunTrainingDocSerializer,
+                training_doc,
+                "original_file",
+                "/media/training_docs/doc.docx",
+            ),
+        ]
+        for serializer_class, instance, field, expected in cases:
+            with self.subTest(serializer=serializer_class.__name__):
+                data = serializer_class(instance, context=self._context()).data
+
+                self.assertEqual(data[field], expected)
