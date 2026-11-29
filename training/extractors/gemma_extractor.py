@@ -186,7 +186,8 @@ def _call_ollama(
     except requests.exceptions.ReadTimeout:
         logger.error(
             "Gemma took longer than %ss on a chunk; this chunk's suggestions "
-            "are lost. Raise OLLAMA_TIMEOUT on a slow Ollama host.",
+            "are lost. Check that `ollama ps` shows the model on the GPU; if "
+            "it does and the GPU is just slow, raise OLLAMA_TIMEOUT.",
             settings.OLLAMA_TIMEOUT,
         )
         return []

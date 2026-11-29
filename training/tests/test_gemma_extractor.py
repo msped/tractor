@@ -227,9 +227,11 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(read, 321)
 
     @patch("training.extractors.gemma_extractor.requests.post")
-    def test_read_timeout_is_reported_with_the_setting_to_raise(
+    def test_read_timeout_points_at_the_gpu_before_the_setting(
         self, mock_post
     ):
+        # A container that has lost its GPU times out too, and raising the
+        # timeout would only hide that behind slow documents.
         mock_post.side_effect = requests.exceptions.ReadTimeout("slow")
         with override_settings(
             OLLAMA_ENABLED="true",
@@ -242,7 +244,10 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
                 result = extract_with_gemma("Some text.", "Jane Doe")
 
         self.assertEqual(result, [])
-        self.assertTrue(any("OLLAMA_TIMEOUT" in line for line in cm.output))
+        (line,) = cm.output
+        self.assertIn("ollama ps", line)
+        self.assertIn("OLLAMA_TIMEOUT", line)
+        self.assertLess(line.index("ollama ps"), line.index("OLLAMA_TIMEOUT"))
 
     def _cut_off_reply(self, mock_post, content):
         mock_post.return_value.json.return_value = {
