@@ -379,6 +379,150 @@ class ServiceTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(self.document.status, Document.Status.ERROR)
         self.assertIsNotNone(self.document.processing_finished_at)
 
+    # A run that loses its document part-way (cancelled, resubmitted under a
+    # new task, or deleted) must not write its results over the newer state.
+
+    def _cancel(self):
+        """What DocumentCancelProcessingView leaves behind."""
+        Document.objects.filter(pk=self.document.pk).update(
+            status=Document.Status.UNPROCESSED, processing_task_id=None
+        )
+
+    def _resubmit(self):
+        """What a resubmit leaves behind: processing again, under a new task."""
+        Document.objects.filter(pk=self.document.pk).update(
+            status=Document.Status.PROCESSING, processing_task_id="task-2"
+        )
+
+    def _run(
+        self,
+        during_extraction=None,
+        result=None,
+        task_id="task-1",
+        refresh=True,
+    ):
+        """Process self.document, calling `during_extraction` mid-extraction."""
+        Document.objects.filter(pk=self.document.pk).update(
+            processing_task_id=task_id
+        )
+        if result is None:
+            result = (
+                "Call Jane Smith today.",
+                [
+                    {
+                        "start_char": 5,
+                        "end_char": 15,
+                        "text": "Jane Smith",
+                        "label": "THIRD_PARTY",
+                    }
+                ],
+                [],
+                None,
+            )
+
+        def extraction(*args, **kwargs):
+            if during_extraction:
+                during_extraction()
+            return result
+
+        with (
+            patch("cases.services.SpanCatModelManager") as spancat,
+            patch("cases.services.GLiNERModelManager"),
+            patch(
+                "cases.services.extract_entities_from_text",
+                side_effect=extraction,
+            ),
+        ):
+            spancat.get_instance.return_value.get_model_entry.return_value = (
+                None
+            )
+            process_document_and_create_redactions(self.document.id)
+        if refresh:
+            self.document.refresh_from_db()
+
+    def test_run_that_keeps_its_document_writes_its_results(self):
+        self._run()
+
+        self.assertEqual(
+            self.document.status, Document.Status.READY_FOR_REVIEW
+        )
+        self.assertEqual(self.document.redactions.count(), 1)
+
+    def test_cancel_during_extraction_is_not_overwritten(self):
+        with self.assertLogs("cases.services", level="INFO") as logs:
+            self._run(during_extraction=self._cancel)
+
+        self.assertEqual(self.document.status, Document.Status.UNPROCESSED)
+        self.assertIsNone(self.document.extracted_text)
+        self.assertEqual(self.document.redactions.count(), 0)
+        self.assertIsNone(self.document.processing_finished_at)
+        self.assertTrue(any("discarding" in line for line in logs.output))
+
+    def test_cancel_during_an_empty_extraction_does_not_mark_error(self):
+        self._run(during_extraction=self._cancel, result=("", [], [], None))
+
+        self.assertEqual(self.document.status, Document.Status.UNPROCESSED)
+
+    def test_resubmit_during_extraction_leaves_the_new_run_alone(self):
+        self._run(during_extraction=self._resubmit)
+
+        self.assertEqual(self.document.status, Document.Status.PROCESSING)
+        self.assertEqual(self.document.processing_task_id, "task-2")
+        self.assertIsNone(self.document.extracted_text)
+        self.assertEqual(self.document.redactions.count(), 0)
+
+    def test_cancel_after_the_redactions_are_written_is_not_overwritten(self):
+        # The cancel lands while case decisions are being applied, after this
+        # run's redactions are in: the view deletes them, and the run must
+        # not then mark the document ready.
+        def cancel_like_the_view(document):
+            document.redactions.all().delete()
+            self._cancel()
+
+        with patch(
+            "cases.services._apply_existing_case_decisions",
+            side_effect=cancel_like_the_view,
+        ):
+            self._run()
+
+        self.assertEqual(self.document.status, Document.Status.UNPROCESSED)
+        self.assertEqual(self.document.redactions.count(), 0)
+        self.assertIsNone(self.document.processing_finished_at)
+
+    def test_document_deleted_during_extraction_ends_quietly(self):
+        document_id = self.document.id
+
+        self._run(
+            during_extraction=lambda: Document.objects.filter(
+                pk=document_id
+            ).delete(),
+            refresh=False,
+        )
+
+        self.assertFalse(Document.objects.filter(pk=document_id).exists())
+
+    def test_crash_after_a_cancel_does_not_mark_the_document_error(self):
+        from cases.tasks import (
+            process_document_and_create_redactions as task,
+        )
+
+        def cancel_then_crash(document_id):
+            self._cancel()
+            raise RuntimeError("boom")
+
+        with (
+            patch(
+                "cases.services.process_document_and_create_redactions",
+                side_effect=cancel_then_crash,
+            ),
+            self.assertRaises(RuntimeError),
+            self.assertLogs("cases.tasks", level="ERROR"),
+        ):
+            task(self.document.id)
+
+        self.document.refresh_from_db()
+        self.assertEqual(self.document.status, Document.Status.UNPROCESSED)
+
     def test_find_and_flag_matching_text(self):
         """Test finding and creating new redactions for matching text."""
         # Setup: A second document in the same case

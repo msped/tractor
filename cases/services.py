@@ -65,6 +65,34 @@ def _texts_ruled_third_party(case):
     )
 
 
+def _still_this_run(document_id, task_id):
+    """
+    Lock the document row and return the document if this run still owns it,
+    or None if it was cancelled, resubmitted under another task, or deleted
+    while the run was extracting. Must be called inside transaction.atomic().
+
+    `task_id` is the processing_task_id the run started with. It can be None
+    when the worker picked the task up before start_processing recorded the
+    id; status is then the only check.
+    """
+    current = (
+        Document.objects.select_for_update().filter(pk=document_id).first()
+    )
+    if current is None or current.status != Document.Status.PROCESSING:
+        return None
+    if task_id is not None and current.processing_task_id != task_id:
+        return None
+    return current
+
+
+def _log_discarded_run(document_id):
+    logger.info(
+        "Document %s was cancelled, resubmitted or deleted while processing; "
+        "discarding this run's results.",
+        document_id,
+    )
+
+
 def process_document_and_create_redactions(document_id):
     """Extract text from a document and create Redaction suggestions via the NLP pipeline."""
     try:
@@ -83,6 +111,11 @@ def process_document_and_create_redactions(document_id):
             document.status,
         )
         return
+
+    # Extraction runs for minutes with nothing locked, so the document can be
+    # cancelled or resubmitted meanwhile. Every write of this run's results
+    # first checks, under a row lock, that the document is still this run's.
+    claimed_task_id = document.processing_task_id
 
     document.processing_started_at = timezone.now()
     document.save(update_fields=["processing_started_at"])
@@ -110,21 +143,14 @@ def process_document_and_create_redactions(document_id):
     )
 
     if not extracted_text:
-        document.status = Document.Status.ERROR
-        document.processing_finished_at = timezone.now()
-        document.save(update_fields=["status", "processing_finished_at"])
+        with transaction.atomic():
+            if _still_this_run(document.id, claimed_task_id) is None:
+                _log_discarded_run(document.id)
+                return
+            document.status = Document.Status.ERROR
+            document.processing_finished_at = timezone.now()
+            document.save(update_fields=["status", "processing_finished_at"])
         return
-
-    document.extracted_text = extracted_text
-    document.extracted_tables = tables
-    document.extracted_structure = structure
-    document.save(
-        update_fields=[
-            "extracted_text",
-            "extracted_tables",
-            "extracted_structure",
-        ]
-    )
 
     # Resolve every span against the case record and the document's layout
     # before anything is written: a name or date of birth held on the case is
@@ -143,6 +169,19 @@ def process_document_and_create_redactions(document_id):
     )
 
     with transaction.atomic():
+        if _still_this_run(document.id, claimed_task_id) is None:
+            _log_discarded_run(document.id)
+            return
+        document.extracted_text = extracted_text
+        document.extracted_tables = tables
+        document.extracted_structure = structure
+        document.save(
+            update_fields=[
+                "extracted_text",
+                "extracted_tables",
+                "extracted_structure",
+            ]
+        )
         redactions_to_create = [
             Redaction(
                 document=document,
@@ -173,9 +212,15 @@ def process_document_and_create_redactions(document_id):
     reclaim_data_subject_spans(document)
     _apply_case_ds_info_to_document(document)
 
-    document.status = Document.Status.READY_FOR_REVIEW
-    document.processing_finished_at = timezone.now()
-    document.save(update_fields=["status", "processing_finished_at"])
+    # A cancel that landed after the redactions were written has deleted them
+    # and reset the status; marking the document ready would undo it.
+    with transaction.atomic():
+        if _still_this_run(document.id, claimed_task_id) is None:
+            _log_discarded_run(document.id)
+            return
+        document.status = Document.Status.READY_FOR_REVIEW
+        document.processing_finished_at = timezone.now()
+        document.save(update_fields=["status", "processing_finished_at"])
     logger.info(
         "Successfully processed %s in %.1fs. Status: READY_FOR_REVIEW",
         document.filename,

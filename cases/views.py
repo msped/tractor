@@ -451,8 +451,13 @@ class DocumentCancelProcessingView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, document_id, *args, **kwargs):
-        document = get_object_or_404(Document, id=document_id)
+        # The row lock orders this against a running task's writes, which
+        # take the same lock and then find the document is no longer theirs.
+        document = get_object_or_404(
+            Document.objects.select_for_update(), id=document_id
+        )
         if document.status != Document.Status.PROCESSING:
             return Response(
                 {"detail": "Document is not currently processing."},
@@ -461,6 +466,8 @@ class DocumentCancelProcessingView(APIView):
 
         # Remove from the queue. OrmQ.key is the cluster name, not the task
         # id, so the queued task has to be found via its decoded payload.
+        # A task the worker has already started is not in the queue; clearing
+        # processing_task_id below is what makes it discard its results.
         if document.processing_task_id:
             for queued in OrmQ.objects.all():
                 if queued.task_id() == document.processing_task_id:
