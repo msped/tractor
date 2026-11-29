@@ -15,6 +15,7 @@ from .models import (
     RedactionContext,
     ReviewWorkflowSettings,
 )
+from .serializer_fields import MediaFileFieldsMixin
 from .span_merging import serialize_merge_structure
 
 
@@ -107,7 +108,7 @@ def _validate_docx_not_zip_bomb(file):
         )
 
 
-class DocumentSerializer(serializers.ModelSerializer):
+class DocumentSerializer(MediaFileFieldsMixin, serializers.ModelSerializer):
     case = serializers.PrimaryKeyRelatedField(
         queryset=Case.objects.all(), write_only=True
     )
@@ -220,7 +221,7 @@ class InternalReviewSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class CaseDetailSerializer(CaseSerializer):
+class CaseDetailSerializer(MediaFileFieldsMixin, CaseSerializer):
     documents = DocumentSerializer(many=True, read_only=True)
     is_disclosed = serializers.SerializerMethodField()
     active_review = serializers.SerializerMethodField()
@@ -246,7 +247,7 @@ class CaseDetailSerializer(CaseSerializer):
         read_only_fields = ["export_status", "export_file", "export_task_id"]
 
 
-class ExportSerializer(serializers.ModelSerializer):
+class ExportSerializer(MediaFileFieldsMixin, serializers.ModelSerializer):
     created_by = serializers.CharField(
         source="created_by.username", read_only=True, default=None
     )

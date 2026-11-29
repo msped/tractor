@@ -4,6 +4,7 @@ from django_q.models import Schedule
 from rest_framework import serializers
 
 from cases.models import Document
+from cases.serializer_fields import MediaFileFieldsMixin
 
 from .models import (
     DEFAULT_SYSTEM_PROMPT,
@@ -207,7 +208,9 @@ class ScheduleSerializer(serializers.ModelSerializer):
         ]
 
 
-class TrainingDocumentSerializer(serializers.ModelSerializer):
+class TrainingDocumentSerializer(
+    MediaFileFieldsMixin, serializers.ModelSerializer
+):
     created_by_username = serializers.ReadOnlyField(
         source="created_by.username"
     )
@@ -230,7 +233,9 @@ class TrainingDocumentSerializer(serializers.ModelSerializer):
         ]
 
 
-class TrainingRunTrainingDocSerializer(serializers.ModelSerializer):
+class TrainingRunTrainingDocSerializer(
+    MediaFileFieldsMixin, serializers.ModelSerializer
+):
     """Serializer for training documents in a training run."""
 
     class Meta:
