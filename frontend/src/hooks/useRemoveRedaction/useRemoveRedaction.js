@@ -4,6 +4,22 @@ import { decisionWriteFor } from '@/utils/redactionDecision';
 import toast from 'react-hot-toast';
 import { toastError } from '@/api/toastError';
 
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// One message for a whole removal, however many parts it touched: a manual
+// redaction is deleted, a suggestion goes back to pending.
+export function removalMessage(snapshots) {
+    const deleted = snapshots.filter(s => !s.is_suggestion).length;
+    const reverted = snapshots.length - deleted;
+    if (snapshots.length === 1) {
+        return deleted ? "Redaction deleted." : "Suggestion reverted to pending.";
+    }
+    const parts = [];
+    if (deleted) parts.push(`${plural(deleted, 'redaction')} deleted`);
+    if (reverted) parts.push(`${plural(reverted, 'suggestion')} reverted to pending`);
+    return `${parts.join(' and ')}.`;
+}
+
 export function useRemoveRedaction({
     documentId,
     extractedText,
@@ -16,18 +32,17 @@ export function useRemoveRedaction({
         setRedactions(prev => prev.map(r => r.id === updated.id ? updated : r));
     }, [setRedactions]);
 
-    // Internal helper: perform the remove API call + state update without pushing history.
+    // Internal helper: perform the remove API call + state update without pushing
+    // history or telling the user. Callers show one toast for the whole action.
     const _removeRedactionById = useCallback(async (redactionToRemove) => {
         if (!redactionToRemove.is_suggestion) {
             await deleteRedaction(redactionToRemove.id);
             setRedactions(prev => prev.filter(r => r.id !== redactionToRemove.id));
-            toast.success("Redaction deleted.");
         } else {
             applySingle(await updateRedaction(
                 redactionToRemove.id,
                 { is_accepted: false }
             ));
-            toast.success("Suggestion reverted to pending.");
         }
     }, [applySingle, setRedactions]);
 
@@ -36,6 +51,7 @@ export function useRemoveRedaction({
         if (!snap) return;
         try {
             await _removeRedactionById(snap);
+            toast.success(removalMessage([snap]));
             if (!snap.is_suggestion) {
                 // Manual redaction deleted — undo recreates it
                 let currentId = snap.id;
@@ -234,6 +250,7 @@ export function useRemoveRedaction({
             toastError(error, "Failed to remove redaction. Please try again.");
             return;
         }
+        toast.success(removalMessage(snapshots));
 
         pushHistory(
             async () => {
