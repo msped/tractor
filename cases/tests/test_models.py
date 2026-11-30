@@ -5,6 +5,7 @@ import uuid
 from datetime import date
 from unittest.mock import patch
 
+from auditlog.registry import auditlog
 from dateutil.relativedelta import relativedelta
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -25,6 +26,7 @@ from cases.models import (
     ProvenanceError,
     Redaction,
     RedactionContext,
+    ReviewWorkflowSettings,
 )
 from training.models import Model
 from training.tests.base import NetworkBlockerMixin
@@ -892,3 +894,14 @@ class InternalReviewModelTests(NetworkBlockerMixin, TestCase):
         first = InternalReview.objects.create(case=self.case)
         second = InternalReview.objects.create(case=self.case)
         self.assertEqual(list(self.case.reviews.all()), [second, first])
+
+
+class AuditRegistrationTests(TestCase):
+    def test_redaction_context_and_settings_are_audited(self):
+        for model in (
+            RedactionContext,
+            DocumentExportSettings,
+            ReviewWorkflowSettings,
+        ):
+            with self.subTest(model=model.__name__):
+                self.assertTrue(auditlog.contains(model))
