@@ -123,4 +123,11 @@ class BackfillExportsMigrationTests(NetworkBlockerMixin, TransactionTestCase):
 
     def tearDown(self):
         # Leave the schema at the latest migration for the rest of the suite.
-        self._migrate([("cases", "0027_backfill_exports")])
+        # Migrate to the graph's leaf nodes rather than a named migration,
+        # which goes stale as soon as a newer one is added and leaves later
+        # TransactionTestCases running against an old schema.
+        executor = MigrationExecutor(connection)
+        leaf_nodes = executor.loader.graph.leaf_nodes()
+        executor.migrate(leaf_nodes)
+        executor = MigrationExecutor(connection)
+        self.assertEqual(executor.migration_plan(leaf_nodes), [])
