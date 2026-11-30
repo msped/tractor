@@ -71,9 +71,9 @@ class _RunOwnership:
     PROCESSING under the task the run started with. A cancel, a resubmit
     under another task, or a delete takes it away.
 
-    `task_id` is the processing_task_id the run started with. It can be None
-    when the worker picked the task up before start_processing recorded the
-    id; status is then the only check.
+    `task_id` is the processing_task_id the run started with. start_processing
+    records it in the same transaction as the enqueue, so it is only None for
+    a task queued some other way; status is then the only check.
 
     Once lost, ownership stays lost. A run that stopped early holds
     incomplete results, and without a task id a cancel followed by a

@@ -246,6 +246,42 @@ class DocumentModelTests(NetworkBlockerMixin, TestCase):
 
 
 @override_settings(MEDIA_ROOT=MEDIA_ROOT)
+class StartProcessingCommitTests(NetworkBlockerMixin, TestCase):
+    """
+    The enqueue and the task id commit together, so a worker can't pick the
+    task up before the document records its id. TestCase already wraps each
+    test in a transaction, so the check is that start_processing opens one of
+    its own (a savepoint here) around the enqueue.
+    """
+
+    def tearDown(self):
+        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
+
+    def test_enqueue_happens_inside_the_transaction_that_records_the_id(self):
+        case = Case.objects.create(
+            case_reference="202599", data_subject_name="Commit Test"
+        )
+        file = SimpleUploadedFile("commit.txt", b"file_content")
+        with patch("cases.models.async_task", return_value="first"):
+            doc = Document.objects.create(case=case, original_file=file)
+
+        connection = transaction.get_connection()
+        outer_depth = len(connection.savepoint_ids)
+        depths = []
+
+        def enqueue(*args, **kwargs):
+            depths.append(len(connection.savepoint_ids))
+            return "second"
+
+        with patch("cases.models.async_task", side_effect=enqueue):
+            doc.start_processing()
+
+        self.assertEqual(depths, [outer_depth + 1])
+        doc.refresh_from_db()
+        self.assertEqual(doc.processing_task_id, "second")
+
+
+@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class RedactionModelTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.case = Case.objects.create(

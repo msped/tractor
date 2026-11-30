@@ -147,6 +147,26 @@ class SerializerTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(instance.file_type, ".docx")
         self.assertTrue(os.path.exists(instance.original_file.path))
 
+    @patch("cases.models.async_task", return_value="upload-task")
+    def test_document_serializer_create_keeps_the_processing_task_id(
+        self, _
+    ):
+        """
+        Creating the document starts processing and records the task id. The
+        upload must not save over it, or the run can't tell a cancel and
+        resubmit from its own run.
+        """
+        new_file = SimpleUploadedFile("report.docx", _make_docx_bytes())
+        serializer = DocumentSerializer(
+            data={"case": self.case.pk, "original_file": new_file}
+        )
+        serializer.is_valid(raise_exception=True)
+        instance = serializer.save()
+
+        instance.refresh_from_db()
+        self.assertEqual(instance.processing_task_id, "upload-task")
+        self.assertEqual(instance.status, Document.Status.PROCESSING)
+
     def test_document_serializer_rejects_doc_files(self):
         """Test that legacy .doc files are rejected during field validation."""
         doc_file = SimpleUploadedFile("statement.doc", b"binary content")

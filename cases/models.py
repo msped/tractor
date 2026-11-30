@@ -4,7 +4,7 @@ import uuid
 from auditlog.registry import auditlog
 from dateutil.relativedelta import relativedelta
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 from django_cleanup import cleanup
@@ -241,16 +241,23 @@ class Document(models.Model):
         persist the task ID.  Both initial upload (via signal) and resubmit
         (via view) use this method — it is the single place that knows the
         task routing string.  Returns the task_id.
+
+        The queue is the ORM broker on this database, so the enqueue and the
+        update commit together: a worker can't pick the task up before its id
+        is on the document. Otherwise a run could start without its id and,
+        after a cancel and quick resubmit, take the resubmitted run for its
+        own (see cases.services._RunOwnership).
         """
-        task_id = async_task(
-            "cases.tasks.process_document_and_create_redactions", self.id
-        )
-        Document.objects.filter(pk=self.pk).update(
-            status=self.Status.PROCESSING,
-            processing_task_id=task_id,
-            processing_started_at=None,
-            processing_finished_at=None,
-        )
+        with transaction.atomic():
+            task_id = async_task(
+                "cases.tasks.process_document_and_create_redactions", self.id
+            )
+            Document.objects.filter(pk=self.pk).update(
+                status=self.Status.PROCESSING,
+                processing_task_id=task_id,
+                processing_started_at=None,
+                processing_finished_at=None,
+            )
         return task_id
 
     def __str__(self):

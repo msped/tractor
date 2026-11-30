@@ -186,16 +186,16 @@ class DocumentSerializer(MediaFileFieldsMixin, serializers.ModelSerializer):
 
     def create(self, validated_data):
         original_file = validated_data.pop("original_file")
-        instance = Document.objects.create(
-            original_file=original_file, **validated_data
+        # Pass filename and file_type to create rather than saving again
+        # afterwards: creating the document starts processing, which records
+        # the task id with an update, and a second full save would write the
+        # stale processing_task_id=None back over it.
+        return Document.objects.create(
+            original_file=original_file,
+            filename=original_file.name,
+            file_type=os.path.splitext(original_file.name)[1],
+            **validated_data,
         )
-
-        # Set filename and file_type based on the uploaded file
-        instance.filename = original_file.name
-        instance.file_type = os.path.splitext(original_file.name)[1]
-        instance.save()
-
-        return instance
 
 
 class InternalReviewSerializer(serializers.ModelSerializer):
