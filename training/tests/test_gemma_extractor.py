@@ -441,6 +441,44 @@ class GemmaChunkingTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["start_char"], text.index("PC Smith"))
 
+    def _three_chunks(self, is_cancelled):
+        with override_settings(
+            **self.OLLAMA_SETTINGS,
+            OLLAMA_CHUNK_SIZE=20,
+            OLLAMA_CHUNK_OVERLAP=0,
+        ):
+            return extract_with_gemma(
+                "x" * 60, "Jane Doe", is_cancelled=is_cancelled
+            )
+
+    @patch("training.extractors.gemma_extractor.requests.post")
+    def test_cancel_skips_the_remaining_chunks(self, mock_post):
+        mock_post.return_value = self._ollama_response([])
+        checks = iter([False, True])
+
+        with self.assertLogs(
+            "training.extractors.gemma_extractor", level="INFO"
+        ) as logs:
+            self._three_chunks(lambda: next(checks))
+
+        self.assertEqual(mock_post.call_count, 1)
+        self.assertIn("remaining 2 of 3 chunks", logs.output[0])
+
+    @patch("training.extractors.gemma_extractor.requests.post")
+    def test_run_cancelled_before_gemma_sends_nothing(self, mock_post):
+        result = self._three_chunks(lambda: True)
+
+        mock_post.assert_not_called()
+        self.assertEqual(result, [])
+
+    @patch("training.extractors.gemma_extractor.requests.post")
+    def test_run_not_cancelled_sends_every_chunk(self, mock_post):
+        mock_post.return_value = self._ollama_response([])
+
+        self._three_chunks(lambda: False)
+
+        self.assertEqual(mock_post.call_count, 3)
+
 
 class FindPhraseInChunkTests(TestCase):
     def test_exact_match_returns_correct_offsets(self):

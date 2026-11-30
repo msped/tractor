@@ -1286,7 +1286,10 @@ class GemmaIntegrationTests(NetworkBlockerMixin, TestCase):
         )
 
         mock_gemma.assert_called_once_with(
-            "Some document text.", "Jane Doe", "1990-01-01"
+            "Some document text.",
+            "Jane Doe",
+            "1990-01-01",
+            is_cancelled=None,
         )
 
     @patch("training.extractors.gemma_extractor.extract_with_gemma")
@@ -1518,6 +1521,71 @@ class ExtractionPipelineTests(NetworkBlockerMixin, TestCase):
             self.assertEqual(results[0]["text"], "Jane Smith")
         finally:
             os.remove(path)
+
+    def _extract_with_cancel_check(self, pipeline, is_cancelled):
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
+            path = f.name
+        try:
+            with patch("training.services._extract_text_from_pdf") as mock_pdf:
+                mock_pdf.return_value = "Hello Jane Smith goodbye."
+                return extract_entities_from_text(
+                    path, pipeline=pipeline, is_cancelled=is_cancelled
+                )
+        finally:
+            os.remove(path)
+
+    def test_run_cancelled_during_text_extraction_skips_the_detectors(self):
+        stage = MagicMock(return_value=[])
+        pipeline = ExtractionPipeline(stages=[stage])
+
+        text, results, _, _ = self._extract_with_cancel_check(
+            pipeline, lambda: True
+        )
+
+        stage.assert_not_called()
+        self.assertEqual(text, "Hello Jane Smith goodbye.")
+        self.assertEqual(results, [])
+
+    def test_run_not_cancelled_runs_the_detectors(self):
+        entity = self._make_entity("Jane Smith", 6, 16)
+        pipeline = ExtractionPipeline(stages=[self._stage([entity])])
+
+        _, results, _, _ = self._extract_with_cancel_check(
+            pipeline, lambda: False
+        )
+
+        self.assertEqual([r["text"] for r in results], ["Jane Smith"])
+
+    @patch("training.extractors.gemma_extractor.extract_with_gemma")
+    @patch("training.extractors.gliner_extractor.extract_with_gliner")
+    @patch("training.loader.SpanCatModelManager")
+    @patch("training.loader.GLiNERModelManager")
+    def test_default_pipeline_hands_the_cancel_check_to_gemma(
+        self, mock_gliner_mgr, mock_spancat_mgr, mock_gliner, mock_gemma
+    ):
+        mock_gliner_mgr.get_instance.return_value.get_model.return_value = (
+            MagicMock()
+        )
+        mock_spancat_mgr.get_instance.return_value.get_model.return_value = (
+            None
+        )
+        mock_gliner.return_value = []
+        mock_gemma.return_value = []
+        snapshot = MagicMock()
+        snapshot.extract_custom.return_value = []
+        snapshot.extract_third_party.return_value = []
+        snapshot.extract_operational.return_value = []
+
+        def is_cancelled():
+            return False
+
+        build_default_pipeline(
+            "Jane Doe", presidio_snapshot=snapshot, is_cancelled=is_cancelled
+        ).run("Some text.")
+
+        self.assertIs(
+            mock_gemma.call_args.kwargs["is_cancelled"], is_cancelled
+        )
 
 
 def _span(text, start, end, label="THIRD_PARTY", entity_type=None):

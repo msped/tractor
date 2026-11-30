@@ -23,7 +23,10 @@ def process_document_and_create_redactions(document_id):
             "Unhandled exception processing document %s — marking ERROR",
             document_id,
         )
-        Document.objects.filter(pk=document_id).update(
+        # A document cancelled before the crash stays cancelled.
+        Document.objects.filter(
+            pk=document_id, status=Document.Status.PROCESSING
+        ).update(
             status=Document.Status.ERROR,
             processing_finished_at=timezone.now(),
         )

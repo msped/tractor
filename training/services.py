@@ -19,28 +19,50 @@ def _expand_prefix_symbols(entities, text):
     return entities
 
 
+def _run_pipeline(pipeline, text, is_cancelled):
+    # Text extraction can take a while; a run cancelled meanwhile skips the
+    # detectors entirely.
+    if is_cancelled is not None and is_cancelled():
+        return []
+    return _expand_prefix_symbols(pipeline.run(text), text)
+
+
 def extract_entities_from_text(
-    path, data_subject_name=None, data_subject_dob=None, *, pipeline=None
+    path,
+    data_subject_name=None,
+    data_subject_dob=None,
+    *,
+    pipeline=None,
+    is_cancelled=None,
 ):
     """Run the full NLP pipeline (SpanCat → GLiNER → Presidio → Gemma) on a document file.
 
     Pass a custom ExtractionPipeline via ``pipeline`` to override the default
     (useful in tests — no model manager mocking required).
 
+    ``is_cancelled`` is a no-argument callable checked before the detectors
+    start and between Gemma chunks. Once it returns True the work stops early
+    and the suggestions returned are incomplete: the caller must discard them.
+
     Returns:
         Tuple of (extracted_text, entity_suggestions, tables, spacy_model_entry).
     """
     if pipeline is None:
-        pipeline = build_default_pipeline(data_subject_name, data_subject_dob)
+        pipeline = build_default_pipeline(
+            data_subject_name, data_subject_dob, is_cancelled=is_cancelled
+        )
 
     if path.lower().endswith(".txt"):
         with open(path, encoding="utf-8") as f:
             ner_text = f.read()
         if not ner_text.strip():
             return "", [], [], None
-        combined = pipeline.run(ner_text)
-        combined = _expand_prefix_symbols(combined, ner_text)
-        return ner_text, combined, [], None
+        return (
+            ner_text,
+            _run_pipeline(pipeline, ner_text, is_cancelled),
+            [],
+            None,
+        )
 
     # Try structure extraction for DOCX files first
     structure_result = extract_document_structure(path)
@@ -61,7 +83,5 @@ def extract_entities_from_text(
         if not ner_text.strip():
             return "", [], [], None
 
-    combined = pipeline.run(ner_text)
-    combined = _expand_prefix_symbols(combined, ner_text)
-
+    combined = _run_pipeline(pipeline, ner_text, is_cancelled)
     return ner_text, combined, tables, structure

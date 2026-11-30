@@ -65,6 +65,61 @@ def _texts_ruled_third_party(case):
     )
 
 
+class _RunOwnership:
+    """
+    Whether a processing run still owns its document: the document is still
+    PROCESSING under the task the run started with. A cancel, a resubmit
+    under another task, or a delete takes it away.
+
+    `task_id` is the processing_task_id the run started with. start_processing
+    records it in the same transaction as the enqueue, so it is only None for
+    a task queued some other way; status is then the only check.
+
+    Once lost, ownership stays lost. A run that stopped early holds
+    incomplete results, and without a task id a cancel followed by a
+    resubmit would otherwise look like the same run again.
+    """
+
+    def __init__(self, document_id, task_id):
+        self.document_id = document_id
+        self.task_id = task_id
+        self.lost = False
+
+    def _owned(self):
+        owned = Document.objects.filter(
+            pk=self.document_id, status=Document.Status.PROCESSING
+        )
+        if self.task_id is not None:
+            owned = owned.filter(processing_task_id=self.task_id)
+        return owned
+
+    def is_lost(self):
+        """An unlocked check, cheap enough to run between pipeline steps."""
+        if not self.lost:
+            self.lost = not self._owned().exists()
+        return self.lost
+
+    def lock(self):
+        """
+        Lock the document row and return the document if this run still owns
+        it, or None if not. Must be called inside transaction.atomic().
+        """
+        if self.lost:
+            return None
+        current = self._owned().select_for_update().first()
+        if current is None:
+            self.lost = True
+        return current
+
+
+def _log_discarded_run(document_id):
+    logger.info(
+        "Document %s was cancelled, resubmitted or deleted while processing; "
+        "discarding this run's results.",
+        document_id,
+    )
+
+
 def process_document_and_create_redactions(document_id):
     """Extract text from a document and create Redaction suggestions via the NLP pipeline."""
     try:
@@ -83,6 +138,13 @@ def process_document_and_create_redactions(document_id):
             document.status,
         )
         return
+
+    # Extraction runs for minutes with nothing locked, so the document can be
+    # cancelled or resubmitted meanwhile. Every write of this run's results
+    # first checks, under a row lock, that the document is still this run's.
+    # The pipeline also checks between steps, so a cancelled run stops early
+    # instead of keeping the GPU busy until the end.
+    run = _RunOwnership(document.id, document.processing_task_id)
 
     document.processing_started_at = timezone.now()
     document.save(update_fields=["processing_started_at"])
@@ -106,25 +168,19 @@ def process_document_and_create_redactions(document_id):
             document.original_file.path,
             data_subject_name=case.data_subject_name,
             data_subject_dob=case.data_subject_dob,
+            is_cancelled=run.is_lost,
         )
     )
 
     if not extracted_text:
-        document.status = Document.Status.ERROR
-        document.processing_finished_at = timezone.now()
-        document.save(update_fields=["status", "processing_finished_at"])
+        with transaction.atomic():
+            if run.lock() is None:
+                _log_discarded_run(document.id)
+                return
+            document.status = Document.Status.ERROR
+            document.processing_finished_at = timezone.now()
+            document.save(update_fields=["status", "processing_finished_at"])
         return
-
-    document.extracted_text = extracted_text
-    document.extracted_tables = tables
-    document.extracted_structure = structure
-    document.save(
-        update_fields=[
-            "extracted_text",
-            "extracted_tables",
-            "extracted_structure",
-        ]
-    )
 
     # Resolve every span against the case record and the document's layout
     # before anything is written: a name or date of birth held on the case is
@@ -143,6 +199,19 @@ def process_document_and_create_redactions(document_id):
     )
 
     with transaction.atomic():
+        if run.lock() is None:
+            _log_discarded_run(document.id)
+            return
+        document.extracted_text = extracted_text
+        document.extracted_tables = tables
+        document.extracted_structure = structure
+        document.save(
+            update_fields=[
+                "extracted_text",
+                "extracted_tables",
+                "extracted_structure",
+            ]
+        )
         redactions_to_create = [
             Redaction(
                 document=document,
@@ -173,9 +242,15 @@ def process_document_and_create_redactions(document_id):
     reclaim_data_subject_spans(document)
     _apply_case_ds_info_to_document(document)
 
-    document.status = Document.Status.READY_FOR_REVIEW
-    document.processing_finished_at = timezone.now()
-    document.save(update_fields=["status", "processing_finished_at"])
+    # A cancel that landed after the redactions were written has deleted them
+    # and reset the status; marking the document ready would undo it.
+    with transaction.atomic():
+        if run.lock() is None:
+            _log_discarded_run(document.id)
+            return
+        document.status = Document.Status.READY_FOR_REVIEW
+        document.processing_finished_at = timezone.now()
+        document.save(update_fields=["status", "processing_finished_at"])
     logger.info(
         "Successfully processed %s in %.1fs. Status: READY_FOR_REVIEW",
         document.filename,
