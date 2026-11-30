@@ -5,7 +5,7 @@ import uuid
 import zipfile
 from datetime import date
 from types import SimpleNamespace
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import ANY, MagicMock, call, patch
 
 from dateutil.relativedelta import relativedelta
 from django.contrib.auth import get_user_model
@@ -168,6 +168,7 @@ class ServiceTests(NetworkBlockerMixin, TestCase):
             self.document.original_file.path,
             data_subject_name="John Doe",
             data_subject_dob=date(1990, 1, 1),
+            is_cancelled=ANY,
         )
 
     @patch("cases.services.extract_entities_from_text")
@@ -421,6 +422,7 @@ class ServiceTests(NetworkBlockerMixin, TestCase):
             )
 
         def extraction(*args, **kwargs):
+            self.is_cancelled = kwargs["is_cancelled"]
             if during_extraction:
                 during_extraction()
             return result
@@ -488,6 +490,54 @@ class ServiceTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(self.document.status, Document.Status.UNPROCESSED)
         self.assertEqual(self.document.redactions.count(), 0)
         self.assertIsNone(self.document.processing_finished_at)
+
+    def test_extraction_is_told_the_run_still_owns_its_document(self):
+        self.checks = []
+        self._run(
+            during_extraction=lambda: self.checks.append(self.is_cancelled())
+        )
+
+        self.assertEqual(self.checks, [False])
+
+    def test_extraction_is_told_once_the_run_is_cancelled(self):
+        self.checks = []
+
+        def cancel_then_check():
+            self._cancel()
+            self.checks.append(self.is_cancelled())
+
+        self._run(during_extraction=cancel_then_check)
+
+        self.assertEqual(self.checks, [True])
+
+    def test_extraction_is_told_once_the_run_is_resubmitted(self):
+        self.checks = []
+
+        def resubmit_then_check():
+            self._resubmit()
+            self.checks.append(self.is_cancelled())
+
+        self._run(during_extraction=resubmit_then_check)
+
+        self.assertEqual(self.checks, [True])
+
+    def test_run_that_stopped_early_never_writes_its_results(self):
+        # Without a task id the run tells itself apart from a resubmit by
+        # status alone. Once it has seen the cancel and stopped early, a
+        # resubmit putting the document back to PROCESSING must not let it
+        # write the incomplete results.
+        def cancel_check_then_resubmit():
+            self._cancel()
+            self.is_cancelled()
+            Document.objects.filter(pk=self.document.pk).update(
+                status=Document.Status.PROCESSING
+            )
+
+        self._run(during_extraction=cancel_check_then_resubmit, task_id=None)
+
+        self.assertEqual(self.document.status, Document.Status.PROCESSING)
+        self.assertIsNone(self.document.extracted_text)
+        self.assertEqual(self.document.redactions.count(), 0)
 
     def test_document_deleted_during_extraction_ends_quietly(self):
         document_id = self.document.id

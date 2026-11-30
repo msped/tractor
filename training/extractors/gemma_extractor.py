@@ -226,7 +226,7 @@ def _call_ollama(
 
 
 def extract_with_gemma(
-    text: str, data_subject_name: str, data_subject_dob=None
+    text: str, data_subject_name: str, data_subject_dob=None, is_cancelled=None
 ) -> list[dict]:
     """
     Calls Ollama with a structured output schema. Splits large documents into
@@ -234,6 +234,10 @@ def extract_with_gemma(
     a list of entity dicts with start_char/end_char in full-document coordinates.
     ``entity_type`` is always None — the prompt asks only for a coarse redaction
     type, so there is no fine-grained label to carry.
+
+    ``is_cancelled``, if given, is called before each chunk; once it returns
+    True the remaining chunks are skipped and the spans found so far are
+    returned. The caller must then discard them.
 
     Returns an empty list if OLLAMA_ENABLED is falsy or if all requests fail.
     """
@@ -252,7 +256,16 @@ def extract_with_gemma(
 
     seen = set()
     results = []
-    for chunk_text, chunk_offset in chunks:
+    for done, (chunk_text, chunk_offset) in enumerate(chunks):
+        # A chunk can take tens of seconds on the GPU, so a cancelled run
+        # stops here rather than keeping it busy for the rest of the document.
+        if is_cancelled is not None and is_cancelled():
+            logger.info(
+                "Run cancelled; skipping Gemma's remaining %d of %d chunks.",
+                len(chunks) - done,
+                len(chunks),
+            )
+            break
         for span in _call_ollama(
             chunk_text, chunk_offset, user_context, system_prompt
         ):

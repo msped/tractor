@@ -275,7 +275,11 @@ class ExtractionPipeline:
 
 
 def build_default_pipeline(
-    data_subject_name=None, data_subject_dob=None, *, presidio_snapshot=None
+    data_subject_name=None,
+    data_subject_dob=None,
+    *,
+    presidio_snapshot=None,
+    is_cancelled=None,
 ):
     """Build the standard four-extractor pipeline from singleton model managers.
 
@@ -292,6 +296,9 @@ def build_default_pipeline(
     an admin edits custom recognizers mid-run. Pass ``presidio_snapshot`` to
     inject a substitute (any object with extract_custom / extract_third_party
     / extract_operational methods) in tests.
+
+    ``is_cancelled`` is handed to the Gemma stage, the only one that runs
+    long enough to be worth stopping part-way (see extract_with_gemma).
     """
     # Lazy imports — keep Django models and heavy extractor deps away from module load time
     from django.conf import settings
@@ -342,7 +349,12 @@ def build_default_pipeline(
     stages.append(_gliner_stage)
 
     def _gemma_stage(text):
-        return extract_with_gemma(text, data_subject_name, data_subject_dob)
+        return extract_with_gemma(
+            text,
+            data_subject_name,
+            data_subject_dob,
+            is_cancelled=is_cancelled,
+        )
 
     gemma_stage_index = len(stages)
     stages.append(_non_fatal(_gemma_stage))

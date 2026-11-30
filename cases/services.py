@@ -65,24 +65,51 @@ def _texts_ruled_third_party(case):
     )
 
 
-def _still_this_run(document_id, task_id):
+class _RunOwnership:
     """
-    Lock the document row and return the document if this run still owns it,
-    or None if it was cancelled, resubmitted under another task, or deleted
-    while the run was extracting. Must be called inside transaction.atomic().
+    Whether a processing run still owns its document: the document is still
+    PROCESSING under the task the run started with. A cancel, a resubmit
+    under another task, or a delete takes it away.
 
     `task_id` is the processing_task_id the run started with. It can be None
     when the worker picked the task up before start_processing recorded the
     id; status is then the only check.
+
+    Once lost, ownership stays lost. A run that stopped early holds
+    incomplete results, and without a task id a cancel followed by a
+    resubmit would otherwise look like the same run again.
     """
-    current = (
-        Document.objects.select_for_update().filter(pk=document_id).first()
-    )
-    if current is None or current.status != Document.Status.PROCESSING:
-        return None
-    if task_id is not None and current.processing_task_id != task_id:
-        return None
-    return current
+
+    def __init__(self, document_id, task_id):
+        self.document_id = document_id
+        self.task_id = task_id
+        self.lost = False
+
+    def _owned(self):
+        owned = Document.objects.filter(
+            pk=self.document_id, status=Document.Status.PROCESSING
+        )
+        if self.task_id is not None:
+            owned = owned.filter(processing_task_id=self.task_id)
+        return owned
+
+    def is_lost(self):
+        """An unlocked check, cheap enough to run between pipeline steps."""
+        if not self.lost:
+            self.lost = not self._owned().exists()
+        return self.lost
+
+    def lock(self):
+        """
+        Lock the document row and return the document if this run still owns
+        it, or None if not. Must be called inside transaction.atomic().
+        """
+        if self.lost:
+            return None
+        current = self._owned().select_for_update().first()
+        if current is None:
+            self.lost = True
+        return current
 
 
 def _log_discarded_run(document_id):
@@ -115,7 +142,9 @@ def process_document_and_create_redactions(document_id):
     # Extraction runs for minutes with nothing locked, so the document can be
     # cancelled or resubmitted meanwhile. Every write of this run's results
     # first checks, under a row lock, that the document is still this run's.
-    claimed_task_id = document.processing_task_id
+    # The pipeline also checks between steps, so a cancelled run stops early
+    # instead of keeping the GPU busy until the end.
+    run = _RunOwnership(document.id, document.processing_task_id)
 
     document.processing_started_at = timezone.now()
     document.save(update_fields=["processing_started_at"])
@@ -139,12 +168,13 @@ def process_document_and_create_redactions(document_id):
             document.original_file.path,
             data_subject_name=case.data_subject_name,
             data_subject_dob=case.data_subject_dob,
+            is_cancelled=run.is_lost,
         )
     )
 
     if not extracted_text:
         with transaction.atomic():
-            if _still_this_run(document.id, claimed_task_id) is None:
+            if run.lock() is None:
                 _log_discarded_run(document.id)
                 return
             document.status = Document.Status.ERROR
@@ -169,7 +199,7 @@ def process_document_and_create_redactions(document_id):
     )
 
     with transaction.atomic():
-        if _still_this_run(document.id, claimed_task_id) is None:
+        if run.lock() is None:
             _log_discarded_run(document.id)
             return
         document.extracted_text = extracted_text
@@ -215,7 +245,7 @@ def process_document_and_create_redactions(document_id):
     # A cancel that landed after the redactions were written has deleted them
     # and reset the status; marking the document ready would undo it.
     with transaction.atomic():
-        if _still_this_run(document.id, claimed_task_id) is None:
+        if run.lock() is None:
             _log_discarded_run(document.id)
             return
         document.status = Document.Status.READY_FOR_REVIEW
