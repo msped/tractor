@@ -148,9 +148,7 @@ class SerializerTests(NetworkBlockerMixin, TestCase):
         self.assertTrue(os.path.exists(instance.original_file.path))
 
     @patch("cases.models.async_task", return_value="upload-task")
-    def test_document_serializer_create_keeps_the_processing_task_id(
-        self, _
-    ):
+    def test_document_serializer_create_keeps_the_processing_task_id(self, _):
         """
         Creating the document starts processing and records the task id. The
         upload must not save over it, or the run can't tell a cancel and
