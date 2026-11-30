@@ -61,6 +61,7 @@ class AuditLogEntryAdmin(SuperuserDeleteMixin, admin.ModelAdmin):
         "actor",
     )
     list_filter = ("action", "content_type")
+    search_fields = ("actor__username", "actor_email", "object_repr")
     readonly_fields = (
         "timestamp",
         "content_type",
@@ -70,6 +71,7 @@ class AuditLogEntryAdmin(SuperuserDeleteMixin, admin.ModelAdmin):
         "action",
         "changes",
         "actor",
+        "actor_email",
         "remote_addr",
     )
     ordering = ("-timestamp",)
