@@ -281,43 +281,19 @@ def ensure_base_model(download=True, log=None):
     return True
 
 
-def use_gpu_if_available():
-    """Put spaCy on an NVIDIA GPU if one can be reached. Returns True if so.
-
-    Call it before loading a pipeline: a model's weights stay on whichever
-    device was current when it loaded.
-
-    Not spacy.prefer_gpu(), which counts Apple's MPS as a GPU too. On MPS
-    thinc runs only PyTorch layers on the GPU, and these pipelines have none,
-    so it would change the code path without speeding anything up. CUDA needs
-    cupy, which is installed only on Linux x86_64.
-
-    GPU memory is drawn through PyTorch's allocator, so spaCy shares one pool
-    with GLiNER instead of cupy holding a second one on the same card.
-    """
-    from thinc.api import require_gpu, set_gpu_allocator
-    from thinc.compat import has_cupy_gpu
-
-    if not has_cupy_gpu:
-        return False
-    require_gpu()
-    # After require_gpu(), not before: thinc routes cupy through PyTorch only
-    # once the current ops are on the GPU, and silently does nothing otherwise.
-    set_gpu_allocator("pytorch")
-    return True
-
-
 def build_pipeline(max_span_tokens=DEFAULT_MAX_SPAN_TOKENS):
     """Build a SpanCat spaCy pipeline seeded with en_core_web_lg's pretrained tok2vec weights.
 
-    Trains on the GPU when use_gpu_if_available() finds one.
+    Always on the CPU. A training batch is whole documents, and at a ceiling
+    of 40 the first batch needed 18.5GB of GPU memory, more than a 20GB card
+    has free (measured 2026-12-01). The CPU has to be chosen explicitly: a
+    worker that has loaded SpanCat onto the GPU for document processing
+    leaves spaCy on the GPU in that thread, and training would follow it.
     """
     import spacy
+    from thinc.api import require_cpu
 
-    on_gpu = use_gpu_if_available()
-    logger.info(
-        "Building the SpanCat pipeline on the %s.", "GPU" if on_gpu else "CPU"
-    )
+    require_cpu()
     nlp = spacy.load(BASE_MODEL)
 
     # Remove all pipes except tok2vec
