@@ -9,7 +9,7 @@ file may reach for a model, a setting or a connection.
 import tempfile
 from collections import Counter
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 from django.test import SimpleTestCase
 from docx import Document as DocxDocument
@@ -161,16 +161,23 @@ class UseGpuIfAvailableTests(SimpleTestCase):
         require_gpu.assert_not_called()
         set_allocator.assert_not_called()
 
-    def test_moves_to_the_gpu_through_pytorchs_allocator(self):
+    def test_moves_to_the_gpu_then_routes_memory_through_pytorch(self):
+        """
+        In that order: thinc ignores the allocator request while the current
+        ops are still on the CPU, so the other way round cupy keeps its own pool.
+        """
+        calls = MagicMock()
         with (
             patch("thinc.compat.has_cupy_gpu", True),
-            patch("thinc.api.require_gpu") as require_gpu,
-            patch("thinc.api.set_gpu_allocator") as set_allocator,
+            patch("thinc.api.require_gpu", calls.require_gpu),
+            patch("thinc.api.set_gpu_allocator", calls.set_gpu_allocator),
         ):
             self.assertTrue(use_gpu_if_available())
 
-        set_allocator.assert_called_once_with("pytorch")
-        require_gpu.assert_called_once_with()
+        self.assertEqual(
+            calls.mock_calls,
+            [call.require_gpu(), call.set_gpu_allocator("pytorch")],
+        )
 
 
 class LoadAnnotatedDocsTests(SimpleTestCase):

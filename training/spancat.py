@@ -300,8 +300,10 @@ def use_gpu_if_available():
 
     if not has_cupy_gpu:
         return False
-    set_gpu_allocator("pytorch")
     require_gpu()
+    # After require_gpu(), not before: thinc routes cupy through PyTorch only
+    # once the current ops are on the GPU, and silently does nothing otherwise.
+    set_gpu_allocator("pytorch")
     return True
 
 
