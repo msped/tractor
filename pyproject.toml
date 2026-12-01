@@ -24,6 +24,9 @@ dependencies = [
     "colorama==0.4.6",
     "coloredlogs==15.0.1",
     "colorlog==6.10.1",
+    # spaCy's GPU backend. CUDA wheels exist only for Linux x86_64, so other
+    # platforms train and run SpanCat on the CPU.
+    "cupy-cuda12x==14.2.0 ; platform_machine == 'x86_64' and sys_platform == 'linux'",
     "confection==0.1.5",
     "coverage==7.10.7",
     "cssselect2==0.8.0",

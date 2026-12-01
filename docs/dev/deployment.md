@@ -144,7 +144,9 @@ The `backend` and `worker` containers reach Ollama at `http://ollama:11434` (the
 On a host with an NVIDIA GPU, add the `docker-compose-prod.gpu.yml` override to the stack. It gives the GPU to two services:
 
 - `ollama`, for the Gemma stage.
-- `worker`, which runs document processing, so GLiNER runs on the GPU too. SpanCat stays on the CPU, for both processing and training, because spaCy's GPU support needs `cupy`, which the image doesn't include.
+- `worker`, which runs document processing, so GLiNER and SpanCat run on the GPU too. SpanCat training stays on the CPU, because one training batch needs more GPU memory than a 20GB card has. A larger card could train on the GPU, but that isn't enabled: see [GPU Acceleration](architecture.md#gpu-acceleration).
+
+Each worker process loads its own copy of SpanCat and GLiNER onto the GPU the first time it processes a document. With all four loaded and `gemma4:e4b` in Ollama, a 20GB card had about 15GB in use. On a smaller card, check `nvidia-smi` once several documents have been processed.
 
 This needs the NVIDIA drivers and the [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) on the host. To check the GPU is visible to Docker before bringing the stack up:
 

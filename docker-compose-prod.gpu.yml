@@ -16,8 +16,8 @@ services:
               count: all
               capabilities: [gpu]
 
-  # GLiNER during document processing. SpanCat stays on CPU (spaCy's GPU
-  # support needs cupy, which the image doesn't include).
+  # GLiNER and SpanCat during document processing. SpanCat training stays on
+  # the CPU: a training batch needs more GPU memory than a 20GB card has.
   worker:
     deploy:
       resources:

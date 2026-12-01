@@ -21,6 +21,7 @@ from training.spancat import (
     EpochRecord,
     TrainingStopped,
     base_model_present,
+    build_pipeline,
     ensure_base_model,
     load_annotated_docs,
     prepare_examples,
@@ -144,6 +145,27 @@ class BaseModelTests(NetworkBlockerMixin, SimpleTestCase):
             with patch("spacy.cli.download"):
                 with self.assertRaises(RuntimeError):
                     ensure_base_model(log=lambda _msg: None)
+
+
+class BuildPipelineDeviceTests(SimpleTestCase):
+    def test_trains_on_the_cpu_even_after_processing_moved_spacy_to_the_gpu(
+        self,
+    ):
+        """
+        A training batch doesn't fit on a 20GB card. A worker that loaded
+        SpanCat onto the GPU for processing leaves spaCy there, so the CPU has
+        to be chosen, not just left as the default.
+        """
+        calls = MagicMock()
+        with (
+            patch("thinc.api.require_cpu", calls.require_cpu),
+            patch("spacy.load", calls.load),
+        ):
+            build_pipeline()
+
+        self.assertEqual(
+            [c[0] for c in calls.mock_calls[:2]], ["require_cpu", "load"]
+        )
 
 
 class LoadAnnotatedDocsTests(SimpleTestCase):

@@ -1,13 +1,15 @@
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from ..loader import (
     DEFAULT_GLINER_MODEL,
     GLiNERModelManager,
     SpanCatModelManager,
     _get_device,
+    _load_spancat_model,
     _ModelManagerBase,
+    use_gpu_if_available,
 )
 from ..models import Model
 from .base import NetworkBlockerMixin
@@ -90,6 +92,55 @@ class GLiNERModelManagerTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(manager.model_name, "custom_gliner")
         model_entry.refresh_from_db()
         self.assertTrue(model_entry.is_active)
+
+
+class UseGpuIfAvailableTests(SimpleTestCase):
+    """spaCy goes on the GPU only where cupy reaches an NVIDIA card."""
+
+    def test_stays_on_the_cpu_without_a_cuda_gpu(self):
+        with (
+            patch("thinc.compat.has_cupy_gpu", False),
+            patch("thinc.api.require_gpu") as require_gpu,
+            patch("thinc.api.set_gpu_allocator") as set_allocator,
+        ):
+            self.assertFalse(use_gpu_if_available())
+
+        require_gpu.assert_not_called()
+        set_allocator.assert_not_called()
+
+    def test_moves_to_the_gpu_then_routes_memory_through_pytorch(self):
+        """
+        In that order: thinc ignores the allocator request while the current
+        ops are still on the CPU, so the other way round cupy keeps its own pool.
+        """
+        calls = MagicMock()
+        with (
+            patch("thinc.compat.has_cupy_gpu", True),
+            patch("thinc.api.require_gpu", calls.require_gpu),
+            patch("thinc.api.set_gpu_allocator", calls.set_gpu_allocator),
+        ):
+            self.assertTrue(use_gpu_if_available())
+
+        self.assertEqual(
+            calls.mock_calls,
+            [call.require_gpu(), call.set_gpu_allocator("pytorch")],
+        )
+
+
+class LoadSpanCatModelTests(TestCase):
+    def test_picks_the_device_before_loading(self):
+        """A model's weights stay on the device that was current when it loaded."""
+        calls = []
+        with (
+            patch(
+                "training.loader.use_gpu_if_available",
+                side_effect=lambda: calls.append("device") or True,
+            ),
+            patch("spacy.load", side_effect=lambda path: calls.append("load")),
+        ):
+            _load_spancat_model("/models/spancat")
+
+        self.assertEqual(calls, ["device", "load"])
 
 
 class SpanCatModelManagerTests(NetworkBlockerMixin, TestCase):

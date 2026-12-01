@@ -282,9 +282,18 @@ def ensure_base_model(download=True, log=None):
 
 
 def build_pipeline(max_span_tokens=DEFAULT_MAX_SPAN_TOKENS):
-    """Build a SpanCat spaCy pipeline seeded with en_core_web_lg's pretrained tok2vec weights."""
-    import spacy
+    """Build a SpanCat spaCy pipeline seeded with en_core_web_lg's pretrained tok2vec weights.
 
+    Always on the CPU. A training batch is whole documents, and at a ceiling
+    of 40 the first batch needed 18.5GB of GPU memory, more than a 20GB card
+    has free (measured 2026-12-01). The CPU has to be chosen explicitly: a
+    worker that has loaded SpanCat onto the GPU for document processing
+    leaves spaCy on the GPU in that thread, and training would follow it.
+    """
+    import spacy
+    from thinc.api import require_cpu
+
+    require_cpu()
     nlp = spacy.load(BASE_MODEL)
 
     # Remove all pipes except tok2vec

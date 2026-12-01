@@ -233,7 +233,7 @@ tmux new -d -s sweep -c /root/sweep \
   "$HOME/.local/bin/uv run scripts/sweep_spancat.py --docs docs --ceilings 40,56,64 --out sweep 2>&1 | tee sweep.log"
 ```
 
-The absolute path to `uv` in the tmux command is deliberate: tmux does not start a login shell, so `uv` is not on its `PATH`. A GPU droplet is wasted here — nothing in the training path calls `prefer_gpu()` and cupy is not a dependency, so it would train on the vCPUs anyway; pick memory-optimized instead.
+The absolute path to `uv` in the tmux command is deliberate: tmux does not start a login shell, so `uv` is not on its `PATH`. A GPU droplet is wasted here: training always runs on the CPU (`build_pipeline` calls `require_cpu()`), because at a ceiling of 40 the first training batch alone needed 18.5GB of GPU memory and ran out on a 20GB card. Pick memory-optimized instead.
 
 Two things to know about comparing the output to a production run: the sweep trains from documents only, so it cannot reproduce a `--source both` run that also drew on case redactions; and `path` is read-only on the models API, so a model trained this way is registered by hand once copied into `nlp_models/`:
 
@@ -298,7 +298,7 @@ The system prompt sent to Gemma is configurable from the Settings page (**Contex
 
 ### GPU Acceleration
 
-The backend NLP models (GLiNER and SpanCat) automatically use the best available compute device via `_get_device()` in `training/loader.py`:
+During document processing, GLiNER and SpanCat use the best available compute device. GLiNER picks it with `_get_device()` and SpanCat with `use_gpu_if_available()`, both in `training/loader.py`:
 
 | Device | Condition                        | Models benefiting      |
 |--------|----------------------------------|------------------------|
@@ -306,7 +306,13 @@ The backend NLP models (GLiNER and SpanCat) automatically use the best available
 | MPS    | Apple Silicon (no CUDA)          | GLiNER only            |
 | CPU    | Fallback                         | GLiNER, SpanCat        |
 
-spaCy does not support MPS natively, so SpanCat always uses CPU on Apple Silicon. GLiNER (PyTorch) supports both CUDA and MPS.
+SpanCat needs `cupy` for CUDA, which is installed on Linux x86_64 only. On the GPU it routes its memory through PyTorch's allocator, so it shares one pool with GLiNER. On an RTX 4000 Ada it ran 4.8× faster than on the CPU, with identical spans. It doesn't use MPS: thinc runs only PyTorch layers there, and these pipelines have none.
+
+Presidio stays on the CPU. Its recognizers are patterns and checksums, and its spaCy model (`en_core_web_sm`) only supplies tokens and context words, which a GPU doesn't speed up.
+
+SpanCat training always runs on the CPU. See the sweep notes above for why.
+
+Training on a larger GPU is possible but isn't shipped, and hasn't been tested. It would mean `build_pipeline` calling `use_gpu_if_available()` instead of `require_cpu()`. Batches start at 4 documents and grow by 0.1% per batch, so over a 12-epoch run on the current corpus they only reach about 5 documents. The 18.5GB first batch therefore gives a rough guide: a card with about 40GB or more should cope at a ceiling of 40, and ceiling 56 needs more. The card would also need to be free during training, because in production the workers' models and Gemma already take about 15GB of it.
 
 For Ollama (Gemma), GPU acceleration is handled at the container/host level — see the [deployment guide](deployment.md#ollama-contextual-ai).
 

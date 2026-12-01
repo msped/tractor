@@ -34,6 +34,35 @@ def _get_device():
     return "cpu"
 
 
+def use_gpu_if_available():
+    """Put spaCy on an NVIDIA GPU if one can be reached. Returns True if so.
+
+    Call it before loading a pipeline: a model's weights stay on whichever
+    device was current when it loaded.
+
+    Not spacy.prefer_gpu(), which counts Apple's MPS as a GPU too. On MPS
+    thinc runs only PyTorch layers on the GPU, and these pipelines have none,
+    so it would change the code path without speeding anything up. CUDA needs
+    cupy, which is installed only on Linux x86_64.
+
+    GPU memory is drawn through PyTorch's allocator, so spaCy shares one pool
+    with GLiNER instead of cupy holding a second one on the same card.
+
+    For document processing only: training stays on the CPU (see
+    training.spancat.build_pipeline).
+    """
+    from thinc.api import require_gpu, set_gpu_allocator
+    from thinc.compat import has_cupy_gpu
+
+    if not has_cupy_gpu:
+        return False
+    require_gpu()
+    # After require_gpu(), not before: thinc routes cupy through PyTorch only
+    # once the current ops are on the GPU, and silently does nothing otherwise.
+    set_gpu_allocator("pytorch")
+    return True
+
+
 def _load_gliner_model(path):
     """Lazy GLiNER import — deferred until first model load so that
     importing this module does not pull in transformers/pandas at startup
@@ -56,13 +85,14 @@ def _load_gliner_model(path):
 def _load_spancat_model(path):
     """Lazy spaCy import — same reason as GLiNER: avoids freezegun crash.
 
-    Calls spacy.prefer_gpu() before loading so the model runs on the GPU
-    when CUDA is available. spaCy does not support MPS, so Apple Silicon
-    machines fall back to CPU for SpanCat (GLiNER still benefits from MPS)."""
+    Loads onto an NVIDIA GPU when cupy can reach one. Apple Silicon and
+    other machines run SpanCat on the CPU (GLiNER still benefits from MPS)."""
     import spacy
 
-    if _get_device() == "cuda":
-        spacy.prefer_gpu()
+    on_gpu = use_gpu_if_available()
+    logger.info(
+        "Loading SpanCat model %s on the %s.", path, "GPU" if on_gpu else "CPU"
+    )
     return spacy.load(path)
 
 
