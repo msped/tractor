@@ -19,6 +19,7 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .audit import log_access
 from .diff import diff_disclosure, diff_export
 from .ds_info_propagation import (
     propagate_term_across_case,
@@ -493,7 +494,8 @@ class DocumentCancelProcessingView(APIView):
 
 class DocumentReviewView(RetrieveAPIView):
     """
-    API view to review a document.
+    API view to review a document. Each read is audited as a view of the
+    document: this is the endpoint both the review and view pages load.
     """
 
     permission_classes = [IsAuthenticated]
@@ -510,6 +512,11 @@ class DocumentReviewView(RetrieveAPIView):
                 ),
             )
         )
+
+    def retrieve(self, request, *args, **kwargs):
+        document = self.get_object()
+        log_access(document, "view", request.user)
+        return Response(self.get_serializer(document).data)
 
 
 class RedactionListCreateView(ListCreateAPIView):

@@ -99,3 +99,20 @@ def purge_audit_entries(filters):
     entries, admin_entries = filters
     LogEntry.objects.filter(entries).delete()
     AdminLogEntry.objects.filter(admin_entries).delete()
+
+
+def log_access(instance, event, user):
+    """
+    Log that ``user`` read ``instance``: ``event`` says how, such as
+    ``"view"`` or ``"download"``. Any tags the record puts on its own
+    entries (``get_additional_data``) are kept.
+    """
+    get_tags = getattr(instance, "get_additional_data", None)
+    tags = (get_tags() if callable(get_tags) else None) or {}
+    LogEntry.objects.log_create(
+        instance,
+        action=LogEntry.Action.ACCESS,
+        force_log=True,
+        actor=user,
+        additional_data={**tags, "event": event},
+    )
