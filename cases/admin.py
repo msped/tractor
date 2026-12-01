@@ -18,6 +18,11 @@ class CaseAdmin(SuperuserDeleteMixin, admin.ModelAdmin):
     list_filter = ("status", "created_at")
     ordering = ("-created_at",)
 
+    def delete_queryset(self, request, queryset):
+        # One at a time, so each case's delete purges its audit history.
+        for case in queryset:
+            case.delete()
+
 
 @admin.register(Document)
 class DocumentAdmin(SuperuserDeleteMixin, admin.ModelAdmin):

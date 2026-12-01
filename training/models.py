@@ -223,6 +223,11 @@ class TrainingRunCaseDoc(models.Model):
     training_run = models.ForeignKey(TrainingRun, on_delete=models.CASCADE)
     document = models.ForeignKey("cases.Document", on_delete=models.CASCADE)
 
+    def get_additional_data(self):
+        # Tags the audit entry with its case document, so the case's deletion
+        # purges it (see cases.audit.case_audit_entries).
+        return {"document_id": str(self.document_id)}
+
 
 auditlog.register(TrainingDocument)
 auditlog.register(TrainingRun)
