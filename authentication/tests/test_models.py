@@ -1,5 +1,6 @@
 import hashlib
 
+from auditlog.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -79,3 +80,54 @@ class APIKeyModelTests(TestCase):
 
     def test_api_service_user_created_by_migration(self):
         self.assertTrue(User.objects.filter(username="api_service").exists())
+
+
+class AuditRegistrationTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username="admin", password="password", is_staff=True
+        )
+        self.service_user = User.objects.get(username="api_service")
+
+    def test_api_key_creation_is_logged_without_the_key_hash(self):
+        instance, _ = APIKey.generate(
+            description="Logged key",
+            created_by=self.admin,
+            user=self.service_user,
+        )
+
+        entry = LogEntry.objects.get_for_object(instance).get(
+            action=LogEntry.Action.CREATE
+        )
+        self.assertIn("description", entry.changes_dict)
+        self.assertNotIn("key_hash", entry.changes_dict)
+
+    def test_api_key_last_used_is_not_logged(self):
+        instance, _ = APIKey.generate(
+            description="Used key",
+            created_by=self.admin,
+            user=self.service_user,
+        )
+        instance.last_used_at = instance.created_at
+        instance.save()
+
+        self.assertFalse(
+            LogEntry.objects.get_for_object(instance)
+            .filter(action=LogEntry.Action.UPDATE)
+            .exists()
+        )
+
+    def test_user_change_is_logged_with_the_password_masked(self):
+        self.admin.is_superuser = True
+        self.admin.set_password("new-password")
+        self.admin.save()
+
+        entry = (
+            LogEntry.objects.get_for_object(self.admin)
+            .filter(action=LogEntry.Action.UPDATE)
+            .latest("timestamp")
+        )
+        self.assertIn("is_superuser", entry.changes_dict)
+        new_password = entry.changes_dict["password"][1]
+        self.assertTrue(new_password.startswith("*"))
+        self.assertNotEqual(new_password, self.admin.password)

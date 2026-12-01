@@ -2,6 +2,7 @@ import shutil
 import tempfile
 from unittest.mock import patch
 
+from auditlog.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -61,6 +62,18 @@ class OpenReviewTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(review.opened_by, self.user)
         self.case.refresh_from_db()
         self.assertEqual(self.case.status, Case.Status.UNDER_REVIEW)
+
+    def test_open_logs_the_case_status_change(self):
+        self._disclose()
+
+        open_review(self.case, by=self.user)
+
+        entry = (
+            LogEntry.objects.get_for_object(self.case)
+            .filter(action=LogEntry.Action.UPDATE)
+            .latest("timestamp")
+        )
+        self.assertEqual(entry.changes_dict["status"][1], "UNDER_REVIEW")
 
     def test_open_leaves_documents_completed_and_editable(self):
         self._disclose()

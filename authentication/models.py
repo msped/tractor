@@ -1,6 +1,7 @@
 import hashlib
 import secrets
 
+from auditlog.registry import auditlog
 from django.conf import settings
 from django.db import models
 
@@ -63,3 +64,8 @@ class APIKey(models.Model):
             expires_at=expires_at,
         )
         return instance, raw
+
+
+# last_used_at changes on every authenticated request; key_hash is the
+# credential itself.
+auditlog.register(APIKey, exclude_fields=["key_hash", "last_used_at"])

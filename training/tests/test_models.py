@@ -1,6 +1,7 @@
 import shutil
 import tempfile
 
+from auditlog.registry import auditlog
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -10,6 +11,9 @@ from cases.models import Document as CaseDocument
 
 from ..models import (
     DEFAULT_SYSTEM_PROMPT,
+    CustomDenyListItem,
+    CustomPattern,
+    CustomRecognizer,
     LLMPromptSettings,
     Model,
     TrainingDocument,
@@ -220,3 +224,15 @@ class LLMPromptSettingsTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(
             LLMPromptSettings.objects.get(pk=1).system_prompt, "second"
         )
+
+
+class AuditRegistrationTests(TestCase):
+    def test_recognizer_and_prompt_settings_are_audited(self):
+        for model in (
+            CustomRecognizer,
+            CustomPattern,
+            CustomDenyListItem,
+            LLMPromptSettings,
+        ):
+            with self.subTest(model=model.__name__):
+                self.assertTrue(auditlog.contains(model))

@@ -311,3 +311,9 @@ class LLMPromptSettings(SingletonModel):
     class Meta(SingletonModel.Meta):
         verbose_name = "LLM Prompt Settings"
         verbose_name_plural = "LLM Prompt Settings"
+
+
+auditlog.register(CustomRecognizer)
+auditlog.register(CustomPattern)
+auditlog.register(CustomDenyListItem)
+auditlog.register(LLMPromptSettings)

@@ -7,6 +7,7 @@ import zipfile
 from datetime import date, timedelta
 from unittest.mock import patch
 
+from auditlog.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
@@ -786,6 +787,21 @@ class BulkRedactionUpdateViewTests(NetworkBlockerMixin, APITestCase):
         self.r2.refresh_from_db()
         self.assertTrue(self.r1.is_accepted)
         self.assertTrue(self.r2.is_accepted)
+
+    def test_bulk_accept_is_audited_against_the_reviewer(self):
+        url = reverse(
+            "bulk-redaction-update", kwargs={"document_id": self.document.id}
+        )
+        data = {"ids": [str(self.r1.id), str(self.r2.id)], "is_accepted": True}
+
+        self.client.patch(url, data, format="json")
+
+        for r in (self.r1, self.r2):
+            with self.subTest(redaction=r.pk):
+                entry = LogEntry.objects.get_for_object(r).get(
+                    action=LogEntry.Action.UPDATE
+                )
+                self.assertEqual(entry.actor, self.user)
 
     def test_a_reason_no_longer_makes_a_bulk_reject(self):
         """Only the reject flag rejects; a stray reason is ignored."""
