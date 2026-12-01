@@ -64,6 +64,27 @@ def peak_rss_mb():
     return peak / 1024 if platform.system() == "Linux" else peak / 1024 / 1024
 
 
+def peak_gpu_mb():
+    """The most GPU memory this process held at once, in MB, or None without CUDA.
+
+    Read from PyTorch's allocator, which spaCy draws through on the GPU
+    (training.spancat.use_gpu_if_available), so it counts SpanCat's use.
+    """
+    import torch
+
+    if not torch.cuda.is_available():
+        return None
+    return torch.cuda.max_memory_reserved() / 1024 / 1024
+
+
+def spancat_device(nlp):
+    """Where SpanCat's weights are: "GPU" or "CPU"."""
+    from thinc.api import CupyOps
+
+    on_gpu = isinstance(nlp.get_pipe("spancat").model.ops, CupyOps)
+    return "GPU" if on_gpu else "CPU"
+
+
 # Files that carry the .docx suffix without being documents. Word writes a
 # ~$ lock file beside an open document; macOS writes a ._ AppleDouble companion
 # holding extended attributes, and BSD tar packs one per file, so a corpus
@@ -190,6 +211,8 @@ def train_one(ceiling, train_docs, dev_docs, out_dir, seed):
             "total_seconds": round(time.monotonic() - started, 1),
         },
         "peak_rss_mb": round(peak_rss_mb(), 1),
+        "device": spancat_device(nlp),
+        "peak_gpu_mb": peak_gpu_mb(),
         "model_dir": str(model_dir),
     }
 
@@ -229,12 +252,13 @@ def write_summary(path, report):
         lines += [
             "## Runs",
             "",
-            "| Ceiling | P | R | F1 | Best epoch | Epochs | Train (min) | Peak RSS (GB) | Split spans |",
-            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            "| Ceiling | P | R | F1 | Best epoch | Epochs | Train (min) | Peak RSS (GB) | Split spans | Device | Peak GPU (GB) |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
         for run in runs:
             best = run["best"]
             cell = lambda v: f"{v:.4f}" if isinstance(v, float) else "-"  # noqa: E731
+            gb = lambda mb: "-" if mb is None else f"{mb / 1024:.1f}"  # noqa: E731
             lines.append(
                 f"| {run['ceiling']} "
                 f"| {cell(best['precision'])} "
@@ -244,7 +268,9 @@ def write_summary(path, report):
                 f"| {len(run['epochs'])} "
                 f"| {run['timing']['train_seconds'] / 60:.1f} "
                 f"| {run['peak_rss_mb'] / 1024:.1f} "
-                f"| {run['corpus']['split']} |"
+                f"| {run['corpus']['split']} "
+                f"| {run.get('device', '-')} "
+                f"| {gb(run.get('peak_gpu_mb'))} |"
             )
         lines.append("")
 
@@ -344,6 +370,7 @@ def main(argv=None):
         print(
             f"Ceiling {args.train_one}: F1 {f1 if f1 is None else round(f1, 4)}, "
             f"peak {result['peak_rss_mb'] / 1024:.1f}GB, "
+            f"on the {result['device']}, "
             f"{result['timing']['total_seconds'] / 60:.1f} min"
         )
         return 0
