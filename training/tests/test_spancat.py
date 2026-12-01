@@ -26,6 +26,7 @@ from training.spancat import (
     prepare_examples,
     run_training_loop,
     split_long_span,
+    use_gpu_if_available,
 )
 from training.tests.base import NetworkBlockerMixin
 
@@ -144,6 +145,32 @@ class BaseModelTests(NetworkBlockerMixin, SimpleTestCase):
             with patch("spacy.cli.download"):
                 with self.assertRaises(RuntimeError):
                     ensure_base_model(log=lambda _msg: None)
+
+
+class UseGpuIfAvailableTests(SimpleTestCase):
+    """spaCy goes on the GPU only where cupy reaches an NVIDIA card."""
+
+    def test_stays_on_the_cpu_without_a_cuda_gpu(self):
+        with (
+            patch("thinc.compat.has_cupy_gpu", False),
+            patch("thinc.api.require_gpu") as require_gpu,
+            patch("thinc.api.set_gpu_allocator") as set_allocator,
+        ):
+            self.assertFalse(use_gpu_if_available())
+
+        require_gpu.assert_not_called()
+        set_allocator.assert_not_called()
+
+    def test_moves_to_the_gpu_through_pytorchs_allocator(self):
+        with (
+            patch("thinc.compat.has_cupy_gpu", True),
+            patch("thinc.api.require_gpu") as require_gpu,
+            patch("thinc.api.set_gpu_allocator") as set_allocator,
+        ):
+            self.assertTrue(use_gpu_if_available())
+
+        set_allocator.assert_called_once_with("pytorch")
+        require_gpu.assert_called_once_with()
 
 
 class LoadAnnotatedDocsTests(SimpleTestCase):

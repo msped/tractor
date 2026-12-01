@@ -7,6 +7,7 @@ from ..loader import (
     GLiNERModelManager,
     SpanCatModelManager,
     _get_device,
+    _load_spancat_model,
     _ModelManagerBase,
 )
 from ..models import Model
@@ -90,6 +91,22 @@ class GLiNERModelManagerTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(manager.model_name, "custom_gliner")
         model_entry.refresh_from_db()
         self.assertTrue(model_entry.is_active)
+
+
+class LoadSpanCatModelTests(TestCase):
+    def test_picks_the_device_before_loading(self):
+        """A model's weights stay on the device that was current when it loaded."""
+        calls = []
+        with (
+            patch(
+                "training.spancat.use_gpu_if_available",
+                side_effect=lambda: calls.append("device") or True,
+            ),
+            patch("spacy.load", side_effect=lambda path: calls.append("load")),
+        ):
+            _load_spancat_model("/models/spancat")
+
+        self.assertEqual(calls, ["device", "load"])
 
 
 class SpanCatModelManagerTests(NetworkBlockerMixin, TestCase):

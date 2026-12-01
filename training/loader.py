@@ -56,13 +56,16 @@ def _load_gliner_model(path):
 def _load_spancat_model(path):
     """Lazy spaCy import — same reason as GLiNER: avoids freezegun crash.
 
-    Calls spacy.prefer_gpu() before loading so the model runs on the GPU
-    when CUDA is available. spaCy does not support MPS, so Apple Silicon
-    machines fall back to CPU for SpanCat (GLiNER still benefits from MPS)."""
+    Loads onto an NVIDIA GPU when cupy can reach one. Apple Silicon and
+    other machines run SpanCat on the CPU (GLiNER still benefits from MPS)."""
     import spacy
 
-    if _get_device() == "cuda":
-        spacy.prefer_gpu()
+    from training.spancat import use_gpu_if_available
+
+    on_gpu = use_gpu_if_available()
+    logger.info(
+        "Loading SpanCat model %s on the %s.", path, "GPU" if on_gpu else "CPU"
+    )
     return spacy.load(path)
 
 
