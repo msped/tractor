@@ -1,6 +1,7 @@
 import os
 import uuid
 
+from auditlog.context import disable_auditlog
 from auditlog.registry import auditlog
 from dateutil.relativedelta import relativedelta
 from django.conf import settings
@@ -12,7 +13,7 @@ from django_q.tasks import async_task
 
 from training.models import Model, SingletonModel
 
-from .audit import log_bulk_update
+from .audit import case_audit_entries, log_bulk_update, purge_audit_entries
 
 
 def case_export_upload_to(instance, filename):
@@ -129,6 +130,22 @@ class Case(models.Model):
 
     def __str__(self):
         return f"Case {self.case_reference} - {self.data_subject_name}"
+
+    def delete(self, *args, **kwargs):
+        """
+        Delete the case together with its audit history.
+
+        However a case is deleted, by hand or by the retention policy, the
+        audit entries about it and its records go too: they hold the data
+        subject's details and the redacted text. The cascade runs with the
+        audit log off, as every entry it wrote would be purged.
+        """
+        with transaction.atomic():
+            audit_entries = case_audit_entries(self)
+            with disable_auditlog():
+                result = super().delete(*args, **kwargs)
+            purge_audit_entries(audit_entries)
+        return result
 
     def _calculate_retention_date(self, today=None):
         """
@@ -261,6 +278,11 @@ class Document(models.Model):
                 processing_finished_at=None,
             )
         return task_id
+
+    def get_additional_data(self):
+        # Tags the audit entry with its case, so a case's deletion can find
+        # it after this record is gone (see cases.audit.case_audit_entries).
+        return {"case_id": str(self.case_id)}
 
     def __str__(self):
         return f"{self.filename} (Case: {self.case.case_reference})"
@@ -511,6 +533,11 @@ class Redaction(models.Model):
             and self.decided_by != self.DecidedBy.HUMAN
         )
 
+    def get_additional_data(self):
+        # Tags the audit entry with its document, so its case's deletion can
+        # find it after this record is gone (see cases.audit).
+        return {"document_id": str(self.document_id)}
+
     def __str__(self):
         return f"Redaction in {self.document.filename}: '{self.text[:30]}...'"
 
@@ -559,6 +586,11 @@ class RedactionContext(models.Model):
         help_text="User-provided context for the redaction."
     )
 
+    def get_additional_data(self):
+        # Tags the audit entry with its document, so its case's deletion can
+        # find it after this record is gone (see cases.audit).
+        return {"document_id": str(self.redaction.document_id)}
+
 
 class InternalReview(models.Model):
     """
@@ -605,6 +637,11 @@ class InternalReview(models.Model):
         help_text="Required written outcome recorded when the review is closed.",
     )
 
+    def get_additional_data(self):
+        # Tags the audit entry with its case, so a case's deletion can find
+        # it after this record is gone (see cases.audit.case_audit_entries).
+        return {"case_id": str(self.case_id)}
+
     def __str__(self):
         return f"Review of {self.case.case_reference} ({self.status})"
 
@@ -650,6 +687,11 @@ class Export(models.Model):
         related_name="exports",
         help_text="The review that produced this export; null for the original disclosure.",
     )
+
+    def get_additional_data(self):
+        # Tags the audit entry with its case, so a case's deletion can find
+        # it after this record is gone (see cases.audit.case_audit_entries).
+        return {"case_id": str(self.case_id)}
 
     def __str__(self):
         return f"{self.label} for {self.case.case_reference}"
