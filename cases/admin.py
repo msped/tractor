@@ -63,6 +63,7 @@ class AuditLogEntryAdmin(SuperuserDeleteMixin, admin.ModelAdmin):
         "content_type",
         "object_repr",
         "action",
+        "event",
         "actor",
     )
     list_filter = ("action", "content_type")
@@ -78,6 +79,7 @@ class AuditLogEntryAdmin(SuperuserDeleteMixin, admin.ModelAdmin):
         "actor",
         "actor_email",
         "remote_addr",
+        "additional_data",
     )
     ordering = ("-timestamp",)
 
@@ -86,3 +88,9 @@ class AuditLogEntryAdmin(SuperuserDeleteMixin, admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+    @admin.display(description="event")
+    def event(self, obj):
+        """How an access entry read its object: login, view, download."""
+        data = obj.additional_data
+        return data.get("event", "") if isinstance(data, dict) else ""
