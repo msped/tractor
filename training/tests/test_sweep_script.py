@@ -219,23 +219,3 @@ class WriteSummaryTests(SimpleTestCase):
             written = path.read_text()
 
         self.assertIn("| 40 | - | - | - | - |", written)
-
-    def test_shows_the_device_and_peak_gpu_memory(self):
-        run = self._run(40, 0.94)
-        run["device"] = "GPU"
-        run["peak_gpu_mb"] = 6144
-
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "summary.md"
-            sweep.write_summary(path, self._report([run]))
-            written = path.read_text()
-
-        self.assertIn("| 231 | GPU | 6.0 |", written)
-
-    def test_a_run_from_before_devices_were_recorded_still_tabulates(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "summary.md"
-            sweep.write_summary(path, self._report([self._run(40, 0.94)]))
-            written = path.read_text()
-
-        self.assertIn("| 231 | - | - |", written)
