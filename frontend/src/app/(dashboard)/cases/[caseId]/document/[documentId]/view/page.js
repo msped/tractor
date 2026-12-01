@@ -2,7 +2,7 @@ import React from 'react';
 import { redirect } from 'next/navigation';
 import { DocumentViewComponent } from '@/components/DocumentViewComponent';
 import { Box, Alert } from '@mui/material';
-import { getDocument } from '@/services/documentService';
+import { getDocumentForReview } from '@/services/documentService';
 
 export const metadata = { title: 'View Document' };
 
@@ -14,7 +14,8 @@ export default async function page({ params }) {
     let fetchError = null;
 
     try {
-        documentData = await getDocument(documentId);
+        // The review endpoint, not the plain document one, so the view is audited.
+        documentData = await getDocumentForReview(caseId, documentId);
         const allRedactions = documentData.redactions || [];
 
         // For the view page, we only care about redactions that have been confirmed.
