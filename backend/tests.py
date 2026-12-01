@@ -1,12 +1,15 @@
 import shutil
 import tempfile
 
+from auditlog.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.test import TestCase, override_settings
 from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
+
+from cases.models import Case, Document, Export
 
 from .exception_handler import api_exception_handler
 from .views import MediaServeView
@@ -63,6 +66,70 @@ class MediaServeViewTests(TestCase):
         for path in ("exports/test-case", "exports/test-case/", ""):
             response = self._get(path, user=self.user)
             self.assertEqual(response.status_code, 404)
+
+
+@override_settings(MEDIA_ROOT=MEDIA_ROOT)
+class MediaDownloadAuditTests(TestCase):
+    """Downloading an original document or a disclosure package is audited."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="downloader", password="password"
+        )
+        self.case = Case.objects.create(
+            case_reference="300001", data_subject_name="Jane Doe"
+        )
+
+    def tearDown(self):
+        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
+
+    def _download(self, path):
+        request = APIRequestFactory().get(f"/media/{path}")
+        force_authenticate(request, user=self.user)
+        return MediaServeView.as_view()(request, path=path)
+
+    def _downloads(self, obj):
+        return LogEntry.objects.get_for_object(obj).filter(
+            action=LogEntry.Action.ACCESS
+        )
+
+    def test_original_document_download_is_audited(self):
+        document = Document.objects.create(
+            case=self.case,
+            original_file=ContentFile(b"original", name="statement.txt"),
+        )
+
+        self._download(document.original_file.name)
+
+        entry = self._downloads(document).get()
+        self.assertEqual(entry.actor, self.user)
+        self.assertEqual(entry.additional_data["event"], "download")
+
+    def test_disclosure_package_download_is_audited(self):
+        export = Export.objects.create(
+            case=self.case,
+            export_file=ContentFile(b"zip", name="disclosure.zip"),
+            sequence=1,
+        )
+
+        self._download(export.export_file.name)
+
+        self.assertEqual(self._downloads(export).count(), 1)
+
+    def test_a_file_no_record_owns_logs_nothing(self):
+        path = default_storage.save("stray/file.txt", ContentFile(b"x"))
+        before = LogEntry.objects.filter(action=LogEntry.Action.ACCESS)
+
+        self._download(path)
+
+        self.assertFalse(before.exists())
+
+    def test_a_missing_file_logs_nothing(self):
+        self._download("originals/missing.txt")
+
+        self.assertFalse(
+            LogEntry.objects.filter(action=LogEntry.Action.ACCESS).exists()
+        )
 
 
 class ApiExceptionHandlerTests(TestCase):

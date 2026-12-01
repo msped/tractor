@@ -14,6 +14,7 @@ from training.models import Model, TrainingRun, TrainingRunCaseDoc
 from training.tests.base import NetworkBlockerMixin
 
 from ..admin import CaseAdmin
+from ..audit import log_access
 from ..models import (
     Case,
     Document,
@@ -97,6 +98,20 @@ class CaseDeletionPurgesAuditLogTests(NetworkBlockerMixin, TestCase):
                 object_pk__in=[str(model.pk), str(run.pk)]
             ).values_list("id", flat=True)
         )
+
+        self.case.delete()
+
+        self._assert_only_other_case_entries_remain()
+
+    def test_views_and_downloads_of_its_records_are_purged(self):
+        log_access(self.document, "view", self.admin)
+        export = Export.objects.create(
+            case=self.case,
+            export_file=SimpleUploadedFile("e.zip", b"zip"),
+            sequence=1,
+        )
+        log_access(export, "download", self.admin)
+        export.delete()
 
         self.case.delete()
 

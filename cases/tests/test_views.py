@@ -340,6 +340,20 @@ class ViewTests(NetworkBlockerMixin, APITestCase):
         self.assertIn("extracted_text", response.data)
         self.assertEqual(len(response.data["redactions"]), 1)
 
+    def test_opening_a_document_for_review_is_audited(self):
+        url = reverse(
+            "document-review",
+            kwargs={"case_id": self.case.id, "document_id": self.document.id},
+        )
+
+        self.client.get(url)
+
+        entry = LogEntry.objects.get_for_object(self.document).get(
+            action=LogEntry.Action.ACCESS
+        )
+        self.assertEqual(entry.actor, self.user)
+        self.assertEqual(entry.additional_data["event"], "view")
+
     def test_list_redactions_for_document(self):
         """Test listing all redactions for a specific document."""
         url = reverse(

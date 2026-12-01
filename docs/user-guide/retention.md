@@ -57,6 +57,8 @@ Click the **open in new tab** icon on any row to open the case in a new browser 
 !!! warning
     Deletion is permanent and cannot be undone. All documents, redactions, and exports associated with a case are removed when it is deleted.
 
+    The case's audit history is deleted too: every audit log entry about the case and its records, including who viewed or downloaded them. Nothing records that the case was deleted or who deleted it. See [ADR-0006](../adr/0006-audit-history-goes-with-its-case.md).
+
 ### Delete a single case
 
 Click the **delete** icon on the case's row, then confirm the prompt.

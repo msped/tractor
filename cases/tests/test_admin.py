@@ -174,3 +174,13 @@ class AuditLogEntryAdminTests(NetworkBlockerMixin, TestCase):
         for user in (self.staff_user, self.superuser):
             request = self._make_request(user)
             self.assertFalse(self.admin.has_change_permission(request))
+
+    def test_event_column_shows_how_an_entry_was_accessed(self):
+        entry = LogEntry(additional_data={"event": "download"})
+        self.assertEqual(self.admin.event(entry), "download")
+
+    def test_event_column_is_blank_without_an_event(self):
+        for data in (None, {}, ["not", "a", "dict"]):
+            with self.subTest(data=data):
+                entry = LogEntry(additional_data=data)
+                self.assertEqual(self.admin.event(entry), "")
