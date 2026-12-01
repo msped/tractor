@@ -5,6 +5,7 @@ import uuid
 from datetime import date
 from unittest.mock import patch
 
+from auditlog.models import LogEntry
 from auditlog.registry import auditlog
 from dateutil.relativedelta import relativedelta
 from django.contrib.auth import get_user_model
@@ -753,7 +754,9 @@ class DisclosureLockTests(NetworkBlockerMixin, TestCase):
     def test_system_actor_write_runs_no_lock_queries(self):
         """System writes short-circuit before touching the database."""
         self._disclose()
-        with self.assertNumQueries(1):  # only the UPDATE itself
+        # Only the decision's own writes: savepoint, row lock, UPDATE,
+        # audit entry, release.
+        with self.assertNumQueries(5):
             self._qs().accept(by=Redaction.DecidedBy.AUTO_ACCEPT)
 
     def test_empty_queryset_is_allowed_when_disclosed(self):
@@ -905,3 +908,96 @@ class AuditRegistrationTests(TestCase):
         ):
             with self.subTest(model=model.__name__):
                 self.assertTrue(auditlog.contains(model))
+
+
+@override_settings(MEDIA_ROOT=MEDIA_ROOT)
+class RedactionDecisionAuditTests(NetworkBlockerMixin, TestCase):
+    """
+    The decision methods write with a single queryset UPDATE, which sends no
+    model signals, so they write the audit entries themselves.
+    """
+
+    def setUp(self):
+        self.case = Case.objects.create(
+            case_reference="202541", data_subject_name="Audit Test"
+        )
+        self.document = Document.objects.create(
+            case=self.case,
+            original_file=SimpleUploadedFile("audit.txt", b"content"),
+        )
+
+    def tearDown(self):
+        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
+
+    def _make_redaction(self, **kwargs):
+        defaults = {
+            "document": self.document,
+            "start_char": 0,
+            "end_char": 4,
+            "text": "test",
+            "redaction_type": Redaction.RedactionType.THIRD_PARTY_PII,
+        }
+        defaults.update(kwargs)
+        return Redaction.objects.create(**defaults)
+
+    def _updates(self, redaction):
+        return LogEntry.objects.get_for_object(redaction).filter(
+            action=LogEntry.Action.UPDATE
+        )
+
+    def test_accept_logs_one_entry_per_redaction(self):
+        r1 = self._make_redaction()
+        r2 = self._make_redaction(start_char=5, end_char=9)
+
+        Redaction.objects.filter(pk__in=[r1.pk, r2.pk]).accept(
+            by=Redaction.DecidedBy.HUMAN
+        )
+
+        for r in (r1, r2):
+            with self.subTest(redaction=r.pk):
+                entry = self._updates(r).get()
+                self.assertEqual(
+                    entry.changes_dict,
+                    {
+                        "is_accepted": ["False", "True"],
+                        "decided_by": ["None", "HUMAN"],
+                    },
+                )
+
+    def test_accept_under_an_exemption_logs_the_exemption(self):
+        template = ExemptionTemplate.objects.create(name="S.31")
+        r = self._make_redaction(
+            redaction_type=Redaction.RedactionType.OPERATIONAL_DATA
+        )
+
+        Redaction.objects.filter(pk=r.pk).accept(
+            by=Redaction.DecidedBy.HUMAN, exemption=template
+        )
+
+        changes = self._updates(r).get().changes_dict
+        self.assertEqual(changes["exemption"], ["None", str(template.pk)])
+
+    def test_reject_and_reset_are_logged(self):
+        r = self._make_redaction()
+        qs = Redaction.objects.filter(pk=r.pk)
+
+        qs.reject(by=Redaction.DecidedBy.HUMAN)
+        qs.reset()
+
+        changes = [e.changes_dict for e in self._updates(r).order_by("id")]
+        self.assertEqual(
+            changes,
+            [
+                {"decided_by": ["None", "HUMAN"]},
+                {"decided_by": ["HUMAN", "None"]},
+            ],
+        )
+
+    def test_a_decision_that_changes_nothing_is_not_logged(self):
+        r = self._make_redaction()
+        qs = Redaction.objects.filter(pk=r.pk)
+        qs.accept(by=Redaction.DecidedBy.HUMAN)
+
+        qs.accept(by=Redaction.DecidedBy.HUMAN)
+
+        self.assertEqual(self._updates(r).count(), 1)

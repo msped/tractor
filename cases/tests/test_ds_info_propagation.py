@@ -3,7 +3,9 @@ import tempfile
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
 from training.tests.base import NetworkBlockerMixin
 
@@ -285,10 +287,16 @@ class ApplyPlanTests(PlanApplyTestCase):
             self.document, build_term_patterns(["Alice", "Bob", "party"])
         )
 
-        # Savepoint + one bulk_create + one bulk_update + one accept
-        # UPDATE + release.
-        with self.assertNumQueries(5):
+        with CaptureQueriesContext(connection) as ctx:
             apply_plan(plan)
+
+        sql = [q["sql"] for q in ctx.captured_queries]
+        audit = [q for q in sql if 'INSERT INTO "auditlog_logentry"' in q]
+        # Savepoint + one bulk_create + the accept (savepoint, row lock,
+        # UPDATE, release) + one bulk_update + release.
+        self.assertEqual(len(sql) - len(audit), 8)
+        # The accept writes one audit entry per redaction it changed.
+        self.assertEqual(len(audit), 2)
 
     def test_failure_rolls_back_whole_document(self):
         to_accept = self._redaction(

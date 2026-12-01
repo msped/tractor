@@ -12,6 +12,8 @@ from django_q.tasks import async_task
 
 from training.models import Model, SingletonModel
 
+from .audit import log_bulk_update
+
 
 def case_export_upload_to(instance, filename):
     return f"exports/{instance.id}/{filename}"
@@ -298,10 +300,11 @@ class RedactionQuerySet(models.QuerySet):
         row flips it to human-decided.  A plain accept clears any earlier
         exemption.  Only Operational Data may carry one; the check
         constraint refuses the UPDATE otherwise.  Scope with .pending() first
-        if prior decisions must be preserved.  Single UPDATE.
+        if prior decisions must be preserved.  Single UPDATE, plus one
+        audit entry per redaction it changes.
         """
         self.assert_disclosure_unlocked(by)
-        return super().update(
+        return self._decide(
             is_accepted=True, exemption=exemption, decided_by=by
         )
 
@@ -311,16 +314,28 @@ class RedactionQuerySet(models.QuerySet):
         needs no reason: disclosing text is the default.
         """
         self.assert_disclosure_unlocked(by)
-        return super().update(is_accepted=False, exemption=None, decided_by=by)
+        return self._decide(is_accepted=False, exemption=None, decided_by=by)
 
     def reset(self):
         """Return all redactions in the queryset to pending (no decision)."""
         # No actor is passed to reset(); it is only ever a human withdrawal of
         # a decision, so it is always subject to the post-disclosure lock.
         self.assert_disclosure_unlocked(None)
-        return super().update(
-            is_accepted=False, exemption=None, decided_by=None
-        )
+        return self._decide(is_accepted=False, exemption=None, decided_by=None)
+
+    def _decide(self, **fields):
+        """
+        Write a decision with one UPDATE and log it.  A queryset update
+        sends no signals, so the audit entries are written here; the rows
+        are locked first so the entries record exactly what was overwritten.
+        """
+        with transaction.atomic():
+            before = list(
+                self.select_related("document").select_for_update(of=("self",))
+            )
+            count = super().update(**fields)
+            log_bulk_update(before, fields)
+        return count
 
     # ---- post-disclosure lock ----
     def assert_disclosure_unlocked(self, by):

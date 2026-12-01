@@ -12,6 +12,7 @@ re-lock the case.
 from django.db import transaction
 from django.utils import timezone
 
+from .audit import log_bulk_update
 from .models import Case, InternalReview
 from .snapshots import restore_redactions
 
@@ -42,9 +43,19 @@ def open_review(case, by):
 
     review = InternalReview.objects.create(case=case, opened_by=by)
     # Documents remain COMPLETED and editable; only the case status moves.
-    Case.objects.filter(pk=case.pk).update(status=Case.Status.UNDER_REVIEW)
-    case.status = Case.Status.UNDER_REVIEW
+    _set_case_status(case, Case.Status.UNDER_REVIEW)
     return review
+
+
+def _set_case_status(case, status):
+    """
+    Move the case to ``status`` with a single-column UPDATE, so no other
+    field on a possibly stale ``case`` is written back, and log the change.
+    """
+    before = Case.objects.get(pk=case.pk)
+    Case.objects.filter(pk=case.pk).update(status=status)
+    log_bulk_update([before], {"status": status})
+    case.status = status
 
 
 def _clean_outcome(outcome):
@@ -73,8 +84,7 @@ def _relock(case, closed_review, *, status, outcome, by):
     closed_review.save(
         update_fields=["status", "outcome", "closed_by", "closed_at"]
     )
-    Case.objects.filter(pk=case.pk).update(status=Case.Status.COMPLETED)
-    case.status = Case.Status.COMPLETED
+    _set_case_status(case, Case.Status.COMPLETED)
 
 
 @transaction.atomic
