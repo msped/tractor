@@ -354,7 +354,9 @@ def extract_with_gemma(
         held = None if cancelled else _acquire_slot(is_cancelled)
         if held is None:
             logger.info(
-                "Run cancelled; skipping Gemma's remaining %d of %d chunks.",
+                "Gemma: %s — run cancelled; skipping the remaining %d of %d "
+                "chunks",
+                name,
                 len(chunks) - done,
                 len(chunks),
             )
