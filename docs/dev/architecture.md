@@ -294,6 +294,8 @@ This stage is **optional**. Set `OLLAMA_ENABLED=False` to disable it. Document p
 
 Large documents are automatically split into overlapping chunks (`OLLAMA_CHUNK_SIZE` / `OLLAMA_CHUNK_OVERLAP`) before being sent to Ollama, with character offsets corrected before results are merged.
 
+Ollama answers `OLLAMA_NUM_PARALLEL` requests at a time (1 by default) and queues the rest, so the workers take turns rather than queueing inside it. Before each chunk, a worker waits for one of `OLLAMA_MAX_CONCURRENT` Postgres advisory locks (`pg_try_advisory_lock`, polled once a second), sends the chunk while holding it, and releases it once the reply is in. The read timeout (`OLLAMA_TIMEOUT`) therefore covers only Gemma's own work. Previously a chunk queued behind other documents' chunks could time out before Gemma reached it. An advisory lock locks no table or row, and a crashed worker's lock is released with its connection. The lock is taken per chunk, not per document, so no wait lasts longer than a few chunks whatever the document sizes. A cancelled run stops waiting.
+
 The system prompt sent to Gemma is configurable from the Settings page (**Contextual AI Prompt** card) and stored in the `LLMPromptSettings` singleton model. Changing the prompt takes effect on the next document processed.
 
 ### GPU Acceleration
