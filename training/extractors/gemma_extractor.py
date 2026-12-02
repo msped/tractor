@@ -182,10 +182,11 @@ def _release_slot(slot):
 
 def _call_ollama(
     chunk_text: str, chunk_offset: int, user_context: str, system_prompt: str
-) -> list[dict]:
+) -> list[dict] | None:
     """
     Send one chunk to Ollama and return spans with offsets corrected to the
-    full document's coordinate space. Returns an empty list on failure.
+    full document's coordinate space. Returns None if the chunk got no answer
+    (the error is logged), and an empty list if Gemma found nothing.
     """
     user_message = f"{user_context}\n\nDocument text:\n{chunk_text}"
 
@@ -215,14 +216,14 @@ def _call_ollama(
                 "chunk's suggestions are lost. Raise OLLAMA_NUM_CTX.",
                 settings.OLLAMA_NUM_CTX,
             )
-            return []
+            return None
         content = body["message"]["content"]
         if isinstance(content, str):
             if not content.strip():
                 # Under a JSON schema "nothing to redact" is an empty list,
                 # so empty content means no answer was produced at all.
                 logger.warning("Gemma returned an empty reply for a chunk")
-                return []
+                return None
             content = json.loads(content)
         redactions_raw = content["redactions"]
     except requests.exceptions.ReadTimeout:
@@ -232,10 +233,10 @@ def _call_ollama(
             "it does and the GPU is just slow, raise OLLAMA_TIMEOUT.",
             settings.OLLAMA_TIMEOUT,
         )
-        return []
+        return None
     except Exception as exc:
         logger.error("Gemma extractor failed: %s", exc)
-        return []
+        return None
 
     logger.debug("Gemma raw redactions: %s", redactions_raw)
 
@@ -268,7 +269,11 @@ def _call_ollama(
 
 
 def extract_with_gemma(
-    text: str, data_subject_name: str, data_subject_dob=None, is_cancelled=None
+    text: str,
+    data_subject_name: str,
+    data_subject_dob=None,
+    is_cancelled=None,
+    document_name=None,
 ) -> list[dict]:
     """
     Calls Ollama with a structured output schema. Splits large documents into
@@ -283,6 +288,9 @@ def extract_with_gemma(
     ``is_cancelled``, if given, is called before each chunk and while waiting
     for a slot; once it returns True the remaining chunks are skipped and the
     spans found so far are returned. The caller must then discard them.
+
+    Progress is logged at INFO, each line naming ``document_name``, since
+    several workers' lines interleave in one log.
 
     Returns an empty list if OLLAMA_ENABLED is falsy or if all requests fail.
     """
@@ -299,6 +307,12 @@ def extract_with_gemma(
     system_prompt = LLMPromptSettings.get().system_prompt
     chunks = _chunk_text(text, chunk_size, overlap)
 
+    name = document_name or "document"
+    total = len(chunks)
+    started = time.monotonic()
+    waited_total = 0.0
+    lost = 0
+
     seen = set()
     results = []
     for done, (chunk_text, chunk_offset) in enumerate(chunks):
@@ -313,17 +327,55 @@ def extract_with_gemma(
                 len(chunks),
             )
             break
-        slot, _waited = held
+        slot, waited = held
+        waited_total += waited
+        if waited >= 1:
+            logger.info(
+                "Gemma: %s — chunk %d/%d waited %.1fs for Ollama",
+                name,
+                done + 1,
+                total,
+                waited,
+            )
+        chunk_started = time.monotonic()
         try:
             spans = _call_ollama(
                 chunk_text, chunk_offset, user_context, system_prompt
             )
         finally:
             _release_slot(slot)
+        took = time.monotonic() - chunk_started
+        if spans is None:
+            lost += 1
+            logger.info(
+                "Gemma: %s — chunk %d/%d lost after %.1fs",
+                name,
+                done + 1,
+                total,
+                took,
+            )
+            continue
+        logger.info(
+            "Gemma: %s — chunk %d/%d done in %.1fs, %d suggestions",
+            name,
+            done + 1,
+            total,
+            took,
+            len(spans),
+        )
         for span in spans:
             key = (span["start_char"], span["end_char"])
             if key not in seen:
                 seen.add(key)
                 results.append(span)
+    else:
+        logger.info(
+            "Gemma: %s — %d chunks in %.1fs (%.1fs waiting), %d lost",
+            name,
+            total,
+            time.monotonic() - started,
+            waited_total,
+            lost,
+        )
 
     return results

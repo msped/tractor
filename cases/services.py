@@ -169,6 +169,7 @@ def process_document_and_create_redactions(document_id):
             data_subject_name=case.data_subject_name,
             data_subject_dob=case.data_subject_dob,
             is_cancelled=run.is_lost,
+            document_name=document.filename,
         )
     )
 

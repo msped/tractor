@@ -465,7 +465,9 @@ class GemmaChunkingTests(NetworkBlockerMixin, TestCase):
             self._three_chunks(lambda: next(checks))
 
         self.assertEqual(mock_post.call_count, 1)
-        self.assertIn("remaining 2 of 3 chunks", logs.output[0])
+        self.assertTrue(
+            any("remaining 2 of 3 chunks" in line for line in logs.output)
+        )
 
     @patch("training.extractors.gemma_extractor.requests.post")
     def test_run_cancelled_before_gemma_sends_nothing(self, mock_post):
@@ -481,6 +483,69 @@ class GemmaChunkingTests(NetworkBlockerMixin, TestCase):
         self._three_chunks(lambda: False)
 
         self.assertEqual(mock_post.call_count, 3)
+
+    def _logged_three_chunks(self, **kwargs):
+        with (
+            override_settings(
+                **self.OLLAMA_SETTINGS,
+                OLLAMA_CHUNK_SIZE=20,
+                OLLAMA_CHUNK_OVERLAP=0,
+            ),
+            self.assertLogs(
+                "training.extractors.gemma_extractor", level="INFO"
+            ) as logs,
+        ):
+            extract_with_gemma("x" * 60, "Jane Doe", **kwargs)
+        return [line.split(":", 2)[2] for line in logs.output]
+
+    @patch("training.extractors.gemma_extractor.requests.post")
+    def test_each_chunk_and_the_total_are_logged_by_document(self, mock_post):
+        mock_post.return_value = self._ollama_response([])
+
+        lines = self._logged_three_chunks(document_name="log.docx")
+
+        self.assertEqual(len(lines), 4)
+        for n, line in enumerate(lines[:3], start=1):
+            self.assertRegex(
+                line,
+                rf"^Gemma: log.docx — chunk {n}/3 done in .*s, 0 suggestions$",
+            )
+        self.assertRegex(
+            lines[3],
+            r"^Gemma: log.docx — 3 chunks in .*s \(.*s waiting\), 0 lost$",
+        )
+
+    @patch("training.extractors.gemma_extractor.requests.post")
+    def test_a_lost_chunk_is_counted(self, mock_post):
+        mock_post.side_effect = [
+            self._ollama_response([]),
+            requests.exceptions.ReadTimeout(),
+            self._ollama_response([]),
+        ]
+
+        lines = self._logged_three_chunks()
+
+        self.assertTrue(
+            any("Gemma: document — chunk 2/3 lost after" in x for x in lines)
+        )
+        self.assertTrue(lines[-1].endswith(", 1 lost"))
+
+    @patch("training.extractors.gemma_extractor._release_slot")
+    @patch(
+        "training.extractors.gemma_extractor._acquire_slot",
+        side_effect=[(0, 0.4), (0, 2.5), (0, 0.0)],
+    )
+    @patch("training.extractors.gemma_extractor.requests.post")
+    def test_only_a_wait_of_a_second_or_more_is_logged(self, mock_post, *_):
+        mock_post.return_value = self._ollama_response([])
+
+        lines = self._logged_three_chunks(document_name="log.docx")
+
+        waits = [x for x in lines if "waited" in x]
+        self.assertEqual(
+            waits, ["Gemma: log.docx — chunk 2/3 waited 2.5s for Ollama"]
+        )
+        self.assertIn("(2.9s waiting)", lines[-1])
 
 
 class FindPhraseInChunkTests(TestCase):

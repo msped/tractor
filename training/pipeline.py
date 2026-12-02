@@ -239,6 +239,7 @@ class ExtractionPipeline:
     gap_fill_min_chars: int = 0
     max_workers: int = 4
     span_rules: list = field(default_factory=list)
+    document_name: str | None = None
 
     def run(self, text: str) -> list[dict]:
         with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
@@ -258,9 +259,17 @@ class ExtractionPipeline:
         for i, results in enumerate(stage_results):
             if i in self.gap_fill_stage_indices:
                 # Rule spans are already in combined, so they block here.
+                before = len(combined)
                 combined = _fill_gaps(
                     combined, results, text, self.gap_fill_min_chars
                 )
+                if results:
+                    logger.info(
+                        "Gap-fill: %s — kept %d suggestions from %d Gemma spans",
+                        self.document_name or "document",
+                        len(combined) - before,
+                        len(results),
+                    )
                 continue
             if rule_spans:
                 results = [
@@ -280,6 +289,7 @@ def build_default_pipeline(
     *,
     presidio_snapshot=None,
     is_cancelled=None,
+    document_name=None,
 ):
     """Build the standard four-extractor pipeline from singleton model managers.
 
@@ -299,6 +309,7 @@ def build_default_pipeline(
 
     ``is_cancelled`` is handed to the Gemma stage, the only one that runs
     long enough to be worth stopping part-way (see extract_with_gemma).
+    ``document_name`` only labels the Gemma and gap-fill log lines.
     """
     # Lazy imports — keep Django models and heavy extractor deps away from module load time
     from django.conf import settings
@@ -354,6 +365,7 @@ def build_default_pipeline(
             data_subject_name,
             data_subject_dob,
             is_cancelled=is_cancelled,
+            document_name=document_name,
         )
 
     gemma_stage_index = len(stages)
@@ -372,4 +384,5 @@ def build_default_pipeline(
         span_rules=[
             build_occurrence_report_rule(data_subject_name, data_subject_dob)
         ],
+        document_name=document_name,
     )
