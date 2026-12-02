@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 import requests
 from django.conf import settings
-from django.db import connection
+from django.db import OperationalError, connection, transaction
 
 from training.models import LLMPromptSettings
 
@@ -21,7 +21,10 @@ logger = logging.getLogger(__name__)
 # time; nothing in the database is locked, and a crashed worker's lock goes
 # with its connection.
 _SLOT_LOCK_NAMESPACE = 0x47454D  # "GEM"
-_SLOT_POLL_SECONDS = 1.0
+# How long one wait in Postgres's lock queue lasts before the worker checks
+# whether its run was cancelled and queues again.
+_SLOT_WAIT_SECONDS = 5.0
+_LOCK_NOT_AVAILABLE = "55P03"
 
 # Hostnames that are permitted as OLLAMA_HOST targets.
 # Prevents SSRF if the env var is misconfigured or tampered with.
@@ -156,21 +159,50 @@ def _acquire_slot(is_cancelled=None):
 
     Returns ``(slot, seconds_waited)``, or None if the run was cancelled while
     waiting. The caller must pass the slot to _release_slot.
+
+    A free slot is taken at once. Otherwise the worker waits in Postgres's own
+    lock queue, which hands a released lock to a request already waiting, and
+    puts a new request behind those. So a worker that has just sent a chunk
+    can't take the slot straight back from one that was waiting: workers get
+    turns, chunk by chunk. (Polling with pg_try_advisory_lock instead let the
+    worker that had just released win nearly every time, so one document held
+    Ollama for its whole run.) Each wait lasts _SLOT_WAIT_SECONDS, so a
+    cancelled run notices within that.
     """
     slots = max(1, settings.OLLAMA_MAX_CONCURRENT)
     started = time.monotonic()
+    with connection.cursor() as cursor:
+        for slot in range(slots):
+            cursor.execute(
+                "SELECT pg_try_advisory_lock(%s, %s)",
+                [_SLOT_LOCK_NAMESPACE, slot],
+            )
+            if cursor.fetchone()[0]:
+                return slot, 0.0
+
+    attempt = 0
     while True:
-        with connection.cursor() as cursor:
-            for slot in range(slots):
-                cursor.execute(
-                    "SELECT pg_try_advisory_lock(%s, %s)",
-                    [_SLOT_LOCK_NAMESPACE, slot],
-                )
-                if cursor.fetchone()[0]:
-                    return slot, time.monotonic() - started
         if is_cancelled is not None and is_cancelled():
             return None
-        time.sleep(_SLOT_POLL_SECONDS)
+        slot = attempt % slots
+        attempt += 1
+        try:
+            with transaction.atomic(), connection.cursor() as cursor:
+                # Local to this transaction; the lock itself is session-level
+                # and outlives it.
+                cursor.execute(
+                    "SELECT set_config('lock_timeout', %s, true)",
+                    [f"{int(_SLOT_WAIT_SECONDS * 1000)}ms"],
+                )
+                cursor.execute(
+                    "SELECT pg_advisory_lock(%s, %s)",
+                    [_SLOT_LOCK_NAMESPACE, slot],
+                )
+        except OperationalError as exc:
+            if getattr(exc.__cause__, "pgcode", None) != _LOCK_NOT_AVAILABLE:
+                raise
+            continue
+        return slot, time.monotonic() - started
 
 
 def _release_slot(slot):
