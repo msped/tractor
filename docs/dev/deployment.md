@@ -142,7 +142,7 @@ The `backend` and `worker` containers reach Ollama at `http://ollama:11434` (the
 
 Ollama works on one request at a time, and the workers take turns at it. A worker sends a chunk only while it holds one of `OLLAMA_MAX_CONCURRENT` slots (default `1`), so `OLLAMA_TIMEOUT` measures Gemma's own work, not time spent waiting behind other documents' chunks. `docker-compose-prod.yml` sets Ollama's `OLLAMA_NUM_PARALLEL` from `OLLAMA_MAX_CONCURRENT`, so the two always match: set only `OLLAMA_MAX_CONCURRENT`. Each extra slot needs its own context in VRAM, so check `nvidia-smi` with every worker busy before raising it. With four workers' SpanCat and GLiNER and Gemma loaded, a 20GB card had about 5GB free.
 
-`docker-compose-prod.yml` also sets `OLLAMA_KEEP_ALIVE=-1`, so Gemma stays loaded instead of unloading after 5 idle minutes. Loading it again took 55 seconds on the first chunk after a quiet spell. The cost is that Gemma holds its VRAM all the time.
+`docker-compose-prod.yml` also sets `OLLAMA_KEEP_ALIVE=-1`, so Gemma stays loaded instead of unloading after 5 idle minutes. Loading it again took 55 seconds on the first chunk after a quiet spell. The cost is that Gemma holds its VRAM all the time. Gemma still loads once whenever the `ollama` container is created or restarted, for example after an upgrade that changes its settings, so the first document after that takes about 50 seconds longer.
 
 The worker logs Gemma's progress for each document: a line per chunk (`Gemma: report.docx — chunk 2/3 done in 16.5s, 4 suggestions`), a wait for Ollama of a second or more, a total with the number of chunks lost, and how many suggestions gap-fill kept (`Gap-fill: report.docx — kept 5 suggestions from 7 Gemma spans`).
 
