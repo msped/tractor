@@ -1,14 +1,27 @@
 import json
 import logging
 import re
+import time
 from urllib.parse import urlparse
 
 import requests
 from django.conf import settings
+from django.db import connection
 
 from training.models import LLMPromptSettings
 
 logger = logging.getLogger(__name__)
+
+# Ollama works through OLLAMA_NUM_PARALLEL requests at a time and queues the
+# rest, and the read timeout counted that queue time: with four workers
+# processing at once, chunks timed out while still waiting their turn. So the
+# workers take turns here instead. A chunk is sent only while its worker holds
+# one of OLLAMA_MAX_CONCURRENT Postgres advisory locks, and the timeout starts
+# then. An advisory lock is a number Postgres hands to one connection at a
+# time; nothing in the database is locked, and a crashed worker's lock goes
+# with its connection.
+_SLOT_LOCK_NAMESPACE = 0x47454D  # "GEM"
+_SLOT_POLL_SECONDS = 1.0
 
 # Hostnames that are permitted as OLLAMA_HOST targets.
 # Prevents SSRF if the env var is misconfigured or tampered with.
@@ -138,6 +151,35 @@ def _chunk_text(
     return chunks
 
 
+def _acquire_slot(is_cancelled=None):
+    """Wait for a free Gemma slot.
+
+    Returns ``(slot, seconds_waited)``, or None if the run was cancelled while
+    waiting. The caller must pass the slot to _release_slot.
+    """
+    slots = max(1, settings.OLLAMA_MAX_CONCURRENT)
+    started = time.monotonic()
+    while True:
+        with connection.cursor() as cursor:
+            for slot in range(slots):
+                cursor.execute(
+                    "SELECT pg_try_advisory_lock(%s, %s)",
+                    [_SLOT_LOCK_NAMESPACE, slot],
+                )
+                if cursor.fetchone()[0]:
+                    return slot, time.monotonic() - started
+        if is_cancelled is not None and is_cancelled():
+            return None
+        time.sleep(_SLOT_POLL_SECONDS)
+
+
+def _release_slot(slot):
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_unlock(%s, %s)", [_SLOT_LOCK_NAMESPACE, slot]
+        )
+
+
 def _call_ollama(
     chunk_text: str, chunk_offset: int, user_context: str, system_prompt: str
 ) -> list[dict]:
@@ -235,9 +277,12 @@ def extract_with_gemma(
     ``entity_type`` is always None — the prompt asks only for a coarse redaction
     type, so there is no fine-grained label to carry.
 
-    ``is_cancelled``, if given, is called before each chunk; once it returns
-    True the remaining chunks are skipped and the spans found so far are
-    returned. The caller must then discard them.
+    Each chunk waits for a free slot first (see _acquire_slot), so workers
+    processing at once take turns at Ollama rather than queueing inside it.
+
+    ``is_cancelled``, if given, is called before each chunk and while waiting
+    for a slot; once it returns True the remaining chunks are skipped and the
+    spans found so far are returned. The caller must then discard them.
 
     Returns an empty list if OLLAMA_ENABLED is falsy or if all requests fail.
     """
@@ -259,16 +304,23 @@ def extract_with_gemma(
     for done, (chunk_text, chunk_offset) in enumerate(chunks):
         # A chunk can take tens of seconds on the GPU, so a cancelled run
         # stops here rather than keeping it busy for the rest of the document.
-        if is_cancelled is not None and is_cancelled():
+        cancelled = is_cancelled is not None and is_cancelled()
+        held = None if cancelled else _acquire_slot(is_cancelled)
+        if held is None:
             logger.info(
                 "Run cancelled; skipping Gemma's remaining %d of %d chunks.",
                 len(chunks) - done,
                 len(chunks),
             )
             break
-        for span in _call_ollama(
-            chunk_text, chunk_offset, user_context, system_prompt
-        ):
+        slot, _waited = held
+        try:
+            spans = _call_ollama(
+                chunk_text, chunk_offset, user_context, system_prompt
+            )
+        finally:
+            _release_slot(slot)
+        for span in spans:
             key = (span["start_char"], span["end_char"])
             if key not in seen:
                 seen.add(key)

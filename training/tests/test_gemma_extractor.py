@@ -1,9 +1,12 @@
+import threading
 from unittest.mock import patch
 
 import requests
+from django.db import connection
 from django.test import TestCase, override_settings
 
 from training.extractors.gemma_extractor import (
+    _SLOT_LOCK_NAMESPACE,
     _chunk_text,
     _find_phrase_in_chunk,
     extract_with_gemma,
@@ -586,3 +589,149 @@ class FindPhraseNormalisedIntegrationTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(
             text[span["start_char"] : span["end_char"]], "John   Doe"
         )
+
+
+class _OtherWorker:
+    """Holds a Gemma slot on its own connection, as another worker would."""
+
+    def __init__(self, slot=0):
+        self.slot = slot
+        self._held = threading.Event()
+        self._release = threading.Event()
+        self._thread = threading.Thread(target=self._run)
+
+    def _run(self):
+        from django.db import connection as thread_connection
+
+        try:
+            with thread_connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_lock(%s, %s)",
+                    [_SLOT_LOCK_NAMESPACE, self.slot],
+                )
+            self._held.set()
+            self._release.wait(timeout=10)
+            with thread_connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_unlock(%s, %s)",
+                    [_SLOT_LOCK_NAMESPACE, self.slot],
+                )
+        finally:
+            thread_connection.close()
+
+    def release(self):
+        self._release.set()
+        self._thread.join(timeout=10)
+
+    def __enter__(self):
+        self._thread.start()
+        self._held.wait(timeout=10)
+        return self
+
+    def __exit__(self, *exc):
+        self.release()
+
+
+@override_settings(
+    OLLAMA_ENABLED="true",
+    OLLAMA_HOST="http://ollama:11434",
+    OLLAMA_MODEL="gemma4:e4b",
+    OLLAMA_MAX_CONCURRENT=1,
+)
+@patch("training.extractors.gemma_extractor._SLOT_POLL_SECONDS", 0.01)
+class GemmaSlotTests(NetworkBlockerMixin, TestCase):
+    """Workers take turns at Ollama rather than queueing inside it."""
+
+    def _reply(self):
+        reply = type("R", (), {})()
+        reply.json = lambda: {"message": {"content": {"redactions": []}}}
+        reply.raise_for_status = lambda: None
+        return reply
+
+    def _gemma_locks_held(self):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT count(*) FROM pg_locks "
+                "WHERE locktype = 'advisory' AND classid = %s",
+                [_SLOT_LOCK_NAMESPACE],
+            )
+            return cursor.fetchone()[0]
+
+    @patch("training.extractors.gemma_extractor.requests.post")
+    def test_chunk_waits_while_another_worker_holds_the_slot(self, mock_post):
+        events = []
+
+        def send(*args, **kwargs):
+            events.append("sent")
+            return self._reply()
+
+        mock_post.side_effect = send
+
+        with _OtherWorker() as other:
+            polls = iter(range(100))
+
+            def is_cancelled():
+                # The first call is the check before the chunk; later calls
+                # come from waiting for the slot.
+                if next(polls) == 3:
+                    events.append("other worker done")
+                    other.release()
+                return False
+
+            extract_with_gemma(
+                "Some text.", "Jane Doe", is_cancelled=is_cancelled
+            )
+
+        self.assertEqual(events, ["other worker done", "sent"])
+
+    @patch("training.extractors.gemma_extractor.requests.post")
+    def test_cancel_while_waiting_sends_nothing(self, mock_post):
+        checks = iter([False, False, True])
+
+        with (
+            _OtherWorker(),
+            self.assertLogs(
+                "training.extractors.gemma_extractor", level="INFO"
+            ) as logs,
+        ):
+            result = extract_with_gemma(
+                "Some text.", "Jane Doe", is_cancelled=lambda: next(checks)
+            )
+
+        mock_post.assert_not_called()
+        self.assertEqual(result, [])
+        self.assertTrue(
+            any("remaining 1 of 1 chunks" in line for line in logs.output)
+        )
+
+    @override_settings(OLLAMA_MAX_CONCURRENT=2)
+    @patch("training.extractors.gemma_extractor.time.sleep")
+    @patch("training.extractors.gemma_extractor.requests.post")
+    def test_a_free_second_slot_is_used_without_waiting(
+        self, mock_post, mock_sleep
+    ):
+        mock_post.return_value = self._reply()
+
+        with _OtherWorker(slot=0):
+            extract_with_gemma("Some text.", "Jane Doe")
+
+        mock_post.assert_called_once()
+        mock_sleep.assert_not_called()
+
+    @patch("training.extractors.gemma_extractor.requests.post")
+    def test_slot_is_released_after_each_chunk(self, mock_post):
+        mock_post.return_value = self._reply()
+
+        extract_with_gemma("Some text.", "Jane Doe")
+
+        self.assertEqual(self._gemma_locks_held(), 0)
+
+    @patch(
+        "training.extractors.gemma_extractor._call_ollama",
+        side_effect=RuntimeError("boom"),
+    )
+    def test_slot_is_released_when_a_chunk_raises(self, _mock_call):
+        with self.assertRaises(RuntimeError):
+            extract_with_gemma("Some text.", "Jane Doe")
+
+        self.assertEqual(self._gemma_locks_held(), 0)
