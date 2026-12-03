@@ -176,6 +176,8 @@ A custom SpanCat (Span Categorisation) model. It can identify both:
 
 SpanCat is loaded as a singleton (`SpanCatModelManager`) and takes the **second-highest priority** in deduplication, after custom Presidio recognizers. If no SpanCat model has been trained yet, this step is skipped and the system falls back to GLiNER + Presidio. Trained models are stored in `nlp_models/`.
 
+Long documents run through SpanCat in pieces (`training/extractors/spancat_extractor.py`). The ngram suggester proposes every span up to the ceiling, so memory grows with the length of what the model is given. A 97k-character document needed 12.4GB of GPU memory in one call. The document is tokenised once and divided into windows of 1,500 tokens. Each piece is its window, plus 64 tokens of context before it, and the ceiling plus 64 tokens after it. A span belongs to the piece its first token falls in. A span's score depends only on its own tokens and the encoder's four tokens of context either side, so the pieces give exactly the spans a whole-document run would. The spans are put back in the order a whole-document run lists them, all one-token spans first, then two-token spans, and so on. Deduplication keeps the first of two overlapping SpanCat spans, so that order decides which one wins. Pieces run one at a time, because batching them through `nlp.pipe` would bring back the whole document's peak.
+
 #### Training Code Layout
 
 SpanCat training is split in two so that it can run with or without the application:
