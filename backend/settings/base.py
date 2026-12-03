@@ -242,8 +242,14 @@ OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", 16384))
 # answers a 4000-char chunk in well under a minute; CPU and Apple Metal hosts
 # can take several. Every chunk of a document runs inside one processing task,
 # which django-q stops after Q_CLUSTER["timeout"] (1800s), so keep
-# chunks-per-document x OLLAMA_TIMEOUT comfortably below that.
+# chunks-per-document x OLLAMA_TIMEOUT comfortably below that. The timeout
+# starts once the chunk holds a Gemma slot (see OLLAMA_MAX_CONCURRENT), so it
+# no longer counts time spent waiting behind other documents' chunks.
 OLLAMA_TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", 120))
+# How many chunks all workers together send to Ollama at once. Must match
+# Ollama's own OLLAMA_NUM_PARALLEL: any more and the extra requests queue
+# inside Ollama, where their wait counts against OLLAMA_TIMEOUT again.
+OLLAMA_MAX_CONCURRENT = int(os.environ.get("OLLAMA_MAX_CONCURRENT", 1))
 # Gemma's Operational Data spans fill only the characters no other detector
 # covers (ADR-0005). A span or leftover piece shorter than this, after
 # trimming whitespace and separators, is dropped so reviewers don't get

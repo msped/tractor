@@ -1290,6 +1290,7 @@ class GemmaIntegrationTests(NetworkBlockerMixin, TestCase):
             "Jane Doe",
             "1990-01-01",
             is_cancelled=None,
+            document_name=None,
         )
 
     @patch("training.extractors.gemma_extractor.extract_with_gemma")
@@ -1701,6 +1702,24 @@ class GapFillStageTests(NetworkBlockerMixin, TestCase):
             self.assertEqual(s["label"], "OPERATIONAL")
             self.assertIsNone(s["entity_type"])
         return [s["text"] for s in pieces]
+
+    def test_kept_pieces_are_logged_with_the_document_name(self):
+        pipeline = ExtractionPipeline(
+            stages=[
+                _stage([self._at("SMITH, Jane")]),
+                _stage([self._gemma("spoke to SMITH, Jane ** and gave")]),
+            ],
+            gap_fill_stage_indices=frozenset({1}),
+            document_name="log.docx",
+        )
+
+        with self.assertLogs("training.pipeline", level="INFO") as logs:
+            pipeline.run(self.TEXT)
+
+        self.assertIn(
+            "Gap-fill: log.docx — kept 2 suggestions from 1 Gemma spans",
+            logs.output[0],
+        )
 
     def test_uncovered_span_is_kept_whole(self):
         gemma = self._gemma("spoke to SMITH, Jane ** and gave")

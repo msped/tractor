@@ -91,6 +91,13 @@ services:
     restart: unless-stopped
     volumes:
       - ollama_data:/root/.ollama
+    environment:
+      # Keep Gemma loaded. Ollama unloads a model after 5 idle minutes by
+      # default, and loading it again took 55s on the first chunk after a lull.
+      OLLAMA_KEEP_ALIVE: "-1"
+      # How many requests Ollama works on at once, set from the app's own
+      # OLLAMA_MAX_CONCURRENT so the two always match.
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_MAX_CONCURRENT:-1}
     # For an NVIDIA GPU, add the docker-compose-prod.gpu.yml override.
 
 volumes:

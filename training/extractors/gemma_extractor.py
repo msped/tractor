@@ -1,14 +1,30 @@
 import json
 import logging
 import re
+import time
 from urllib.parse import urlparse
 
 import requests
 from django.conf import settings
+from django.db import OperationalError, connection, transaction
 
 from training.models import LLMPromptSettings
 
 logger = logging.getLogger(__name__)
+
+# Ollama works through OLLAMA_NUM_PARALLEL requests at a time and queues the
+# rest, and the read timeout counted that queue time: with four workers
+# processing at once, chunks timed out while still waiting their turn. So the
+# workers take turns here instead. A chunk is sent only while its worker holds
+# one of OLLAMA_MAX_CONCURRENT Postgres advisory locks, and the timeout starts
+# then. An advisory lock is a number Postgres hands to one connection at a
+# time; nothing in the database is locked, and a crashed worker's lock goes
+# with its connection.
+_SLOT_LOCK_NAMESPACE = 0x47454D  # "GEM"
+# How long one wait in Postgres's lock queue lasts before the worker checks
+# whether its run was cancelled and queues again.
+_SLOT_WAIT_SECONDS = 5.0
+_LOCK_NOT_AVAILABLE = "55P03"
 
 # Hostnames that are permitted as OLLAMA_HOST targets.
 # Prevents SSRF if the env var is misconfigured or tampered with.
@@ -138,12 +154,71 @@ def _chunk_text(
     return chunks
 
 
+def _acquire_slot(is_cancelled=None):
+    """Wait for a free Gemma slot.
+
+    Returns ``(slot, seconds_waited)``, or None if the run was cancelled while
+    waiting. The caller must pass the slot to _release_slot.
+
+    A free slot is taken at once. Otherwise the worker waits in Postgres's own
+    lock queue, which hands a released lock to a request already waiting, and
+    puts a new request behind those. So a worker that has just sent a chunk
+    can't take the slot straight back from one that was waiting: workers get
+    turns, chunk by chunk. (Polling with pg_try_advisory_lock instead let the
+    worker that had just released win nearly every time, so one document held
+    Ollama for its whole run.) Each wait lasts _SLOT_WAIT_SECONDS, so a
+    cancelled run notices within that.
+    """
+    slots = max(1, settings.OLLAMA_MAX_CONCURRENT)
+    started = time.monotonic()
+    with connection.cursor() as cursor:
+        for slot in range(slots):
+            cursor.execute(
+                "SELECT pg_try_advisory_lock(%s, %s)",
+                [_SLOT_LOCK_NAMESPACE, slot],
+            )
+            if cursor.fetchone()[0]:
+                return slot, 0.0
+
+    attempt = 0
+    while True:
+        if is_cancelled is not None and is_cancelled():
+            return None
+        slot = attempt % slots
+        attempt += 1
+        try:
+            with transaction.atomic(), connection.cursor() as cursor:
+                # Local to this transaction; the lock itself is session-level
+                # and outlives it.
+                cursor.execute(
+                    "SELECT set_config('lock_timeout', %s, true)",
+                    [f"{int(_SLOT_WAIT_SECONDS * 1000)}ms"],
+                )
+                cursor.execute(
+                    "SELECT pg_advisory_lock(%s, %s)",
+                    [_SLOT_LOCK_NAMESPACE, slot],
+                )
+        except OperationalError as exc:
+            if getattr(exc.__cause__, "pgcode", None) != _LOCK_NOT_AVAILABLE:
+                raise
+            continue
+        return slot, time.monotonic() - started
+
+
+def _release_slot(slot):
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_unlock(%s, %s)", [_SLOT_LOCK_NAMESPACE, slot]
+        )
+
+
 def _call_ollama(
     chunk_text: str, chunk_offset: int, user_context: str, system_prompt: str
-) -> list[dict]:
+) -> list[dict] | None:
     """
     Send one chunk to Ollama and return spans with offsets corrected to the
-    full document's coordinate space. Returns an empty list on failure.
+    full document's coordinate space. Returns None if the chunk got no answer
+    (the error is logged), and an empty list if Gemma found nothing.
     """
     user_message = f"{user_context}\n\nDocument text:\n{chunk_text}"
 
@@ -173,14 +248,14 @@ def _call_ollama(
                 "chunk's suggestions are lost. Raise OLLAMA_NUM_CTX.",
                 settings.OLLAMA_NUM_CTX,
             )
-            return []
+            return None
         content = body["message"]["content"]
         if isinstance(content, str):
             if not content.strip():
                 # Under a JSON schema "nothing to redact" is an empty list,
                 # so empty content means no answer was produced at all.
                 logger.warning("Gemma returned an empty reply for a chunk")
-                return []
+                return None
             content = json.loads(content)
         redactions_raw = content["redactions"]
     except requests.exceptions.ReadTimeout:
@@ -190,10 +265,10 @@ def _call_ollama(
             "it does and the GPU is just slow, raise OLLAMA_TIMEOUT.",
             settings.OLLAMA_TIMEOUT,
         )
-        return []
+        return None
     except Exception as exc:
         logger.error("Gemma extractor failed: %s", exc)
-        return []
+        return None
 
     logger.debug("Gemma raw redactions: %s", redactions_raw)
 
@@ -226,7 +301,11 @@ def _call_ollama(
 
 
 def extract_with_gemma(
-    text: str, data_subject_name: str, data_subject_dob=None, is_cancelled=None
+    text: str,
+    data_subject_name: str,
+    data_subject_dob=None,
+    is_cancelled=None,
+    document_name=None,
 ) -> list[dict]:
     """
     Calls Ollama with a structured output schema. Splits large documents into
@@ -235,9 +314,15 @@ def extract_with_gemma(
     ``entity_type`` is always None — the prompt asks only for a coarse redaction
     type, so there is no fine-grained label to carry.
 
-    ``is_cancelled``, if given, is called before each chunk; once it returns
-    True the remaining chunks are skipped and the spans found so far are
-    returned. The caller must then discard them.
+    Each chunk waits for a free slot first (see _acquire_slot), so workers
+    processing at once take turns at Ollama rather than queueing inside it.
+
+    ``is_cancelled``, if given, is called before each chunk and while waiting
+    for a slot; once it returns True the remaining chunks are skipped and the
+    spans found so far are returned. The caller must then discard them.
+
+    Progress is logged at INFO, each line naming ``document_name``, since
+    several workers' lines interleave in one log.
 
     Returns an empty list if OLLAMA_ENABLED is falsy or if all requests fail.
     """
@@ -254,24 +339,77 @@ def extract_with_gemma(
     system_prompt = LLMPromptSettings.get().system_prompt
     chunks = _chunk_text(text, chunk_size, overlap)
 
+    name = document_name or "document"
+    total = len(chunks)
+    started = time.monotonic()
+    waited_total = 0.0
+    lost = 0
+
     seen = set()
     results = []
     for done, (chunk_text, chunk_offset) in enumerate(chunks):
         # A chunk can take tens of seconds on the GPU, so a cancelled run
         # stops here rather than keeping it busy for the rest of the document.
-        if is_cancelled is not None and is_cancelled():
+        cancelled = is_cancelled is not None and is_cancelled()
+        held = None if cancelled else _acquire_slot(is_cancelled)
+        if held is None:
             logger.info(
-                "Run cancelled; skipping Gemma's remaining %d of %d chunks.",
+                "Gemma: %s — run cancelled; skipping the remaining %d of %d "
+                "chunks",
+                name,
                 len(chunks) - done,
                 len(chunks),
             )
             break
-        for span in _call_ollama(
-            chunk_text, chunk_offset, user_context, system_prompt
-        ):
+        slot, waited = held
+        waited_total += waited
+        if waited >= 1:
+            logger.info(
+                "Gemma: %s — chunk %d/%d waited %.1fs for Ollama",
+                name,
+                done + 1,
+                total,
+                waited,
+            )
+        chunk_started = time.monotonic()
+        try:
+            spans = _call_ollama(
+                chunk_text, chunk_offset, user_context, system_prompt
+            )
+        finally:
+            _release_slot(slot)
+        took = time.monotonic() - chunk_started
+        if spans is None:
+            lost += 1
+            logger.info(
+                "Gemma: %s — chunk %d/%d lost after %.1fs",
+                name,
+                done + 1,
+                total,
+                took,
+            )
+            continue
+        logger.info(
+            "Gemma: %s — chunk %d/%d done in %.1fs, %d suggestions",
+            name,
+            done + 1,
+            total,
+            took,
+            len(spans),
+        )
+        for span in spans:
             key = (span["start_char"], span["end_char"])
             if key not in seen:
                 seen.add(key)
                 results.append(span)
+    else:
+        logger.info(
+            "Gemma: %s — %d chunks in %.1fs (%.1fs waiting), %d lost",
+            name,
+            total,
+            time.monotonic() - started,
+            waited_total,
+            lost,
+        )
 
     return results

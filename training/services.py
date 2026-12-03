@@ -34,6 +34,7 @@ def extract_entities_from_text(
     *,
     pipeline=None,
     is_cancelled=None,
+    document_name=None,
 ):
     """Run the full NLP pipeline (SpanCat → GLiNER → Presidio → Gemma) on a document file.
 
@@ -44,12 +45,17 @@ def extract_entities_from_text(
     start and between Gemma chunks. Once it returns True the work stops early
     and the suggestions returned are incomplete: the caller must discard them.
 
+    ``document_name`` only labels the Gemma and gap-fill log lines.
+
     Returns:
         Tuple of (extracted_text, entity_suggestions, tables, spacy_model_entry).
     """
     if pipeline is None:
         pipeline = build_default_pipeline(
-            data_subject_name, data_subject_dob, is_cancelled=is_cancelled
+            data_subject_name,
+            data_subject_dob,
+            is_cancelled=is_cancelled,
+            document_name=document_name,
         )
 
     if path.lower().endswith(".txt"):
