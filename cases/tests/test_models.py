@@ -1,6 +1,7 @@
 import os
 import shutil
 import tempfile
+import tracemalloc
 import uuid
 from datetime import date
 from unittest.mock import patch
@@ -963,6 +964,43 @@ class RedactionDecisionAuditTests(NetworkBlockerMixin, TestCase):
                         "decided_by": ["None", "HUMAN"],
                     },
                 )
+
+    def test_bulk_accept_does_not_copy_the_documents_content_per_redaction(
+        self,
+    ):
+        """
+        A long document can have thousands of suggestions and a megabyte of
+        extracted tables. Reading the document's content once per redaction
+        to write the audit entries ran a worker out of memory (#219).
+        """
+        self.document.extracted_tables = [
+            {"rows": [["cell " * 20] * 10 for _ in range(500)]}
+        ]  # ~1MB of JSON
+        self.document.save()
+        for i in range(30):
+            self._make_redaction(start_char=i * 10, end_char=i * 10 + 4)
+
+        tracemalloc.start()
+        try:
+            Redaction.objects.filter(document=self.document).accept(
+                by=Redaction.DecidedBy.AUTO_ACCEPT
+            )
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+
+        # A copy of the tables per redaction peaked at ~40MB here; without
+        # them it is well under 1MB.
+        self.assertLess(peak, 5 * 1024 * 1024)
+
+    def test_bulk_accept_audit_entry_names_the_document(self):
+        r = self._make_redaction()
+
+        Redaction.objects.filter(pk=r.pk).accept(by=Redaction.DecidedBy.HUMAN)
+
+        self.assertIn(
+            self.document.filename, self._updates(r).get().object_repr
+        )
 
     def test_accept_under_an_exemption_logs_the_exemption(self):
         template = ExemptionTemplate.objects.create(name="S.31")
