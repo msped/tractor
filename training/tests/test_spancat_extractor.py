@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock
 
+import spacy
 from django.test import TestCase
 
 from ..extractors.spancat_extractor import extract_with_spancat
@@ -106,3 +107,87 @@ class ExtractWithSpanCatTests(NetworkBlockerMixin, TestCase):
         nlp = _make_nlp(spans)
         results = extract_with_spancat(nlp, "Jane Doe attended the scene")
         self.assertEqual([r["entity_type"] for r in results], [None, None])
+
+
+_SENTENCE = (
+    "Officer Jane Doe attended the scene at night and spoke to "
+    "John Smith about the incident on Mill Lane.\n"
+)
+
+
+def _make_random_spancat():
+    """
+    A real, untrained SpanCat pipeline with fixed random weights.
+
+    Its scores scatter either side of the threshold, so a piece that loses
+    context or offsets would change which spans come back. The encoder sees
+    four tokens either side, as the deployed model's does.
+    """
+    spacy.util.fix_random_seed(0)
+    nlp = spacy.blank("en")
+    spancat = nlp.add_pipe(
+        "spancat",
+        config={
+            "suggester": {
+                "@misc": "spacy.ngram_suggester.v1",
+                "sizes": [1, 2, 3, 4, 5],
+            }
+        },
+    )
+    spancat.add_label("THIRD_PARTY")
+    spancat.add_label("OPERATIONAL")
+    nlp.initialize()
+    return nlp
+
+
+class _RecordingPipeline:
+    """Passes calls through to *nlp*, noting how many tokens each call saw."""
+
+    def __init__(self, nlp):
+        self._nlp = nlp
+        self.call_lengths = []
+
+    def __call__(self, text_or_doc):
+        doc = self._nlp(text_or_doc)
+        self.call_lengths.append(len(doc))
+        return doc
+
+    def __getattr__(self, name):
+        return getattr(self._nlp, name)
+
+
+class LongDocumentTests(NetworkBlockerMixin, TestCase):
+    """
+    SpanCat's memory grows with the length of what it is given, so long
+    documents are run in pieces — and the pieces must agree with a single
+    whole-document run.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.nlp = _make_random_spancat()
+        # Varied text so neighbouring pieces don't see identical context.
+        cls.text = "".join(
+            _SENTENCE.replace("Jane", f"Jane{i}") for i in range(40)
+        )
+
+    def _whole(self):
+        return extract_with_spancat(self.nlp, self.text, piece_tokens=10**6)
+
+    def test_pieces_give_the_same_spans_as_one_whole_run(self):
+        whole = self._whole()
+        pieced = extract_with_spancat(self.nlp, self.text, piece_tokens=25)
+
+        self.assertGreater(len(whole), 100)
+        self.assertEqual(pieced, whole)
+
+    def test_no_single_run_sees_the_whole_document(self):
+        """Memory follows the largest single call, so each must stay small."""
+        recording = _RecordingPipeline(self.nlp)
+        document_tokens = len(self.nlp.make_doc(self.text))
+
+        extract_with_spancat(recording, self.text, piece_tokens=25)
+
+        self.assertGreater(len(recording.call_lengths), 1)
+        self.assertLess(max(recording.call_lengths), document_tokens / 3)
