@@ -400,7 +400,7 @@ Tractor calculates a retention date for every case when it is created. For adult
 
 ### Automatic deletion
 
-When `AUTO_CASE_DELETION_ENABLED=true`, the `delete_cases_past_retention_date` task runs once per day via the `worker` service. It deletes all cases where `retention_review_date < today`. The current status of this setting is visible to administrators on the **Settings** page under the **Auto Case Deletion** card.
+When `AUTO_CASE_DELETION_ENABLED=true`, the `delete_cases_past_retention_date` task runs once a day at 02:00 UTC via the `worker` service. It deletes all cases where `retention_review_date < today`. The job's schedule (`delete_old_cases_daily`) is written to the database every time migrations run, and the task checks the setting each time it runs, so changing it needs only a worker restart. The current status of this setting is visible to administrators on the **Settings** page under the **Auto Case Deletion** card.
 
 > **Note:** Automatic deletion is permanent. Ensure your `CASE_RETENTION_YEARS` value meets your organisation's data retention obligations before enabling.
 
@@ -421,7 +421,7 @@ DELETE_ORIGINAL_FILES = True
 DELETE_ORIGINAL_FILES_AFTER_DAYS = 30  # adjust as needed
 ```
 
-A scheduled task (`delete_original_files_daily`) runs once per day via the `worker` service. It finds all documents where:
+A scheduled task (`delete_original_files_daily`) runs once a day at 02:00 UTC via the `worker` service. It finds all documents where:
 
 - the parent case status is terminal, **and**
 - the case's `updated_at` timestamp is older than the configured threshold.
