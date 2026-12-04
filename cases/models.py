@@ -352,8 +352,18 @@ class RedactionQuerySet(models.QuerySet):
         are locked first so the entries record exactly what was overwritten.
         """
         with transaction.atomic():
+            # The document is only there for each entry's label (its
+            # filename). Every row gets its own copy, so its extracted content
+            # is left behind: on a long document it is megabytes per copy,
+            # and thousands of rows ran a worker out of memory.
             before = list(
-                self.select_related("document").select_for_update(of=("self",))
+                self.select_related("document")
+                .defer(
+                    "document__extracted_text",
+                    "document__extracted_tables",
+                    "document__extracted_structure",
+                )
+                .select_for_update(of=("self",))
             )
             count = super().update(**fields)
             log_bulk_update(before, fields)
