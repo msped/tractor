@@ -261,13 +261,6 @@ OLLAMA_MAX_CONCURRENT = int(os.environ.get("OLLAMA_MAX_CONCURRENT", 1))
 # characters start to fall.
 GEMMA_GAP_FILL_MIN_CHARS = int(os.environ.get("GEMMA_GAP_FILL_MIN_CHARS", 30))
 
-_retention_schedule = {}
-if AUTO_CASE_DELETION_ENABLED:
-    _retention_schedule["delete_old_cases_daily"] = {
-        "func": "cases.tasks.delete_cases_past_retention_date",
-        "schedule_type": "D",
-    }
-
 Q_CLUSTER = {
     "name": "DjangORM",
     "workers": 4,
@@ -292,13 +285,8 @@ Q_CLUSTER = {
     "queue_limit": 50,
     "bulk": 10,
     "orm": "default",
-    "schedule": {
-        **_retention_schedule,
-        "delete_original_files_daily": {
-            "func": "cases.tasks.delete_original_files_past_threshold",
-            "schedule_type": "D",
-        },
-    },
+    # Recurring jobs are Schedule rows, which django-q has no setting for;
+    # see cases/schedules.py.
 }
 
 

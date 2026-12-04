@@ -1149,6 +1149,9 @@ def export_case_documents(case_id, review_id=None):
 
 def delete_cases_past_retention_date():
     """Delete all cases whose retention_review_date is in the past."""
+    if not getattr(settings, "AUTO_CASE_DELETION_ENABLED", True):
+        return "Automatic case deletion is disabled."
+
     today = timezone.now().date()
 
     cases_to_delete_qs = Case.objects.filter(retention_review_date__lt=today)

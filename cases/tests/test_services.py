@@ -1738,6 +1738,24 @@ class DeleteOldCasesServiceTest(NetworkBlockerMixin, TestCase):
                 "No cases are due for deletion."
             )
 
+    @override_settings(AUTO_CASE_DELETION_ENABLED=False)
+    def test_deletes_nothing_when_auto_deletion_is_off(self):
+        """
+        The daily job is always scheduled; the setting decides at run time,
+        so turning it off and restarting the worker is enough.
+        """
+        Case.objects.create(
+            case_reference="PAST01",
+            data_subject_name="Past Person",
+            retention_review_date=timezone.now().date()
+            - relativedelta(days=1),
+        )
+
+        result = delete_cases_past_retention_date()
+
+        self.assertEqual(result, "Automatic case deletion is disabled.")
+        self.assertEqual(Case.objects.count(), 1)
+
     def test_deletes_case_past_retention_date(self):
         """
         Test that a single case past its retention date is correctly deleted,
