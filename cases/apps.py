@@ -6,4 +6,10 @@ class CasesConfig(AppConfig):
     name = "cases"
 
     def ready(self):
+        from django.db.models.signals import post_migrate
+
         import cases.signals  # noqa: F401
+
+        from .schedules import register_schedules
+
+        post_migrate.connect(register_schedules, sender=self)
