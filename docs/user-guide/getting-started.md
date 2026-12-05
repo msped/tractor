@@ -51,6 +51,17 @@ Drag and drop files into the area, or click to open the file browser. Supported 
 
 Once files are selected they will appear below the drop area, where you can rename each file before it is saved. Click 'Upload' to submit — the modal will close and the document will appear under 'Case Documents' with the status of 'Processing'.
 
+### When a document shows Error
+
+If processing can't finish, the document shows **Error** with the reason underneath:
+
+- **Processing took longer than the time limit.** Processing has a 30-minute limit, and several long documents at once can reach it.
+- **No text could be read from this file.** For example, a scanned PDF with no text layer.
+- **Processing stopped before it finished.** The server running it stopped, for example during a restart. The document shows this within about 35 minutes.
+- **Processing failed.** Something else went wrong; the worker log has the details.
+
+Click the re-submit button next to the document to process it again. Its earlier suggestions are removed first.
+
 ### Paste Text (Alpha)
 
 !!! warning

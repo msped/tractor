@@ -20,6 +20,16 @@ DAILY_JOBS = {
     ),
 }
 
+# name → (task path, every N minutes). These start straight away.
+FREQUENT_JOBS = {
+    "mark_stalled_processing": ("cases.tasks.mark_stalled_processing", 5),
+}
+
+# django-q keeps only the newest 250 successful Task rows, so a job running
+# hundreds of times a day would push every other task's history out. Its
+# successful runs aren't saved; failures still are.
+_DONT_SAVE_SUCCESSES = "q_options={'save': False}"
+
 # Daily jobs run at this time (UTC), out of working hours, rather than at
 # whatever time the deploy happened.
 DAILY_RUN_TIME = time(2, 0)
@@ -31,6 +41,22 @@ def _next_daily_run():
     return run if run > now else run + timedelta(days=1)
 
 
+def _ensure(name, first_run, **fields):
+    """Create the row, or bring an existing one's fields up to date."""
+    from django_q.models import Schedule
+
+    schedule, created = Schedule.objects.get_or_create(
+        name=name, defaults={**fields, "next_run": first_run}
+    )
+    if created:
+        return
+    changed = [k for k, v in fields.items() if getattr(schedule, k) != v]
+    if changed:
+        for k in changed:
+            setattr(schedule, k, fields[k])
+        schedule.save(update_fields=changed)
+
+
 def register_schedules(**kwargs):
     """
     Make sure each recurring job has its Schedule row. An existing row keeps
@@ -39,17 +65,18 @@ def register_schedules(**kwargs):
     from django_q.models import Schedule
 
     for name, func in DAILY_JOBS.items():
-        schedule, created = Schedule.objects.get_or_create(
-            name=name,
-            defaults={
-                "func": func,
-                "schedule_type": Schedule.DAILY,
-                "next_run": _next_daily_run(),
-            },
+        _ensure(
+            name,
+            _next_daily_run(),
+            func=func,
+            schedule_type=Schedule.DAILY,
         )
-        if not created and (
-            schedule.func != func or schedule.schedule_type != Schedule.DAILY
-        ):
-            schedule.func = func
-            schedule.schedule_type = Schedule.DAILY
-            schedule.save(update_fields=["func", "schedule_type"])
+    for name, (func, minutes) in FREQUENT_JOBS.items():
+        _ensure(
+            name,
+            timezone.now(),
+            func=func,
+            schedule_type=Schedule.MINUTES,
+            minutes=minutes,
+            kwargs=_DONT_SAVE_SUCCESSES,
+        )
