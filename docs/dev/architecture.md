@@ -46,6 +46,18 @@ tractor/
 8. **Internal review**: Opening a review moves the case to `UNDER_REVIEW` and unlocks its redactions in place; completing re-exports (new `Export` + snapshot) and re-locks, while abandoning restores the latest snapshot and re-locks. See the [Internal Review user guide](../user-guide/internal-review.md).
 9. **Training**: Accepted redactions from completed documents feed into the SpanCat training pipeline
 
+### When processing dies
+
+A processing run that can't finish leaves its document in `ERROR`, never stuck in `PROCESSING`:
+
+- **Timeout.** django-q raises its task timeout (`Q_CLUSTER["timeout"]`, 1800 s) as `TimeoutException`, a `SystemExit`, which `except Exception` misses. `cases.tasks.process_document_and_create_redactions` catches it as well, marks the document and re-raises.
+- **A killed worker** (out of memory, restart, deploy) records nothing. The `mark_stalled_processing` sweep runs every 5 minutes. It marks `ERROR` any `PROCESSING` document whose run started more than the timeout plus 5 minutes ago. A document still queued has no start time and is left alone; the queue lives in Postgres and survives restarts. There is no sweep at worker start-up, because with more than one worker container it would mark live runs.
+- **A re-delivered task.** django-q re-delivers a task whose worker died without reporting a result after `retry` (7500 s). A task that failed is acknowledged at once (`ack_failures`), so it isn't run again. `start_processing` clears `processing_started_at`, so a run that finds it already set is a re-delivery. It marks `ERROR` instead of processing again, because the first attempt may have saved its suggestions already.
+
+The reason is read back from django-q's `Task` row for the document's `processing_task_id` (`cases.processing_errors.processing_error`), so there's no column for it. django-q prunes successful `Task` rows but keeps failed ones, so each way a run ends in `ERROR` ends its task as a failure: the no-text and re-delivery paths raise `ProcessingFailed` after marking the document. A failure message starting with django-q's timeout wording is `timed_out`, our own messages are `no_text` or `interrupted`, any other failure is `failed`, and no row (or a successful one) is `interrupted`. The API gives the reason as `processing_error`; the failure text is never passed on, because its traceback can hold document text.
+
+Recurring jobs are `Schedule` rows written from `post_migrate` (`cases/schedules.py`); django-q has no setting for them. The sweep's successful runs aren't saved, so 288 runs a day don't push other tasks' history out of django-q's 250-row limit.
+
 ## API Endpoints
 
 All endpoints are prefixed with `/api/`.
