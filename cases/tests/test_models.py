@@ -1002,6 +1002,44 @@ class RedactionDecisionAuditTests(NetworkBlockerMixin, TestCase):
             self.document.filename, self._updates(r).get().object_repr
         )
 
+    def test_deleting_a_document_does_not_reload_it_per_redaction(self):
+        """
+        A delete cascades to every redaction, and each gets an audit entry
+        labelled with its document's filename. Loading the whole document for
+        each label grew a server process to 9GB on long documents (#224).
+        """
+        self.document.extracted_tables = [
+            {"rows": [["cell " * 20] * 10 for _ in range(500)]}
+        ]  # ~1MB of JSON
+        self.document.save()
+        for i in range(30):
+            self._make_redaction(start_char=i * 10, end_char=i * 10 + 4)
+
+        tracemalloc.start()
+        try:
+            Document.objects.get(pk=self.document.pk).delete()
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+
+        # Reloading the document per redaction peaked at ~30MB here.
+        self.assertLess(peak, 5 * 1024 * 1024)
+
+    def test_a_deleted_redactions_audit_entry_names_its_document(self):
+        r = self._make_redaction(text="Jane Doe")
+        filename = self.document.filename
+
+        Document.objects.get(pk=self.document.pk).delete()
+
+        entry = LogEntry.objects.get(
+            content_type__model="redaction",
+            object_pk=str(r.pk),
+            action=LogEntry.Action.DELETE,
+        )
+        self.assertEqual(
+            entry.object_repr, f"Redaction in {filename}: 'Jane Doe...'"
+        )
+
     def test_accept_under_an_exemption_logs_the_exemption(self):
         template = ExemptionTemplate.objects.create(name="S.31")
         r = self._make_redaction(
