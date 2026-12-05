@@ -38,6 +38,13 @@ const getStatusChipColor = (status) => {
     }
 };
 
+// Why a document is in Error, from the API's `processing_error`.
+const PROCESSING_ERROR_MESSAGES = {
+    timed_out: 'Processing took longer than the time limit. Re-submit to try again.',
+    no_text: 'No text could be read from this file.',
+    interrupted: 'Processing stopped before it finished. Re-submit to try again.',
+    failed: 'Processing failed. Re-submit to try again.',
+};
 
 export const DocumentListItem = ({
     doc,
@@ -146,7 +153,16 @@ export const DocumentListItem = ({
                         />
                     </Stack>
                 }
-                secondary={`Uploaded: ${new Date(doc.uploaded_at).toLocaleDateString('en-GB')}`}
+                secondary={
+                    <>
+                        {`Uploaded: ${new Date(doc.uploaded_at).toLocaleDateString('en-GB')}`}
+                        {doc.status === 'Error' && PROCESSING_ERROR_MESSAGES[doc.processing_error] && (
+                            <Typography component="span" variant="body2" color="error" display="block">
+                                {PROCESSING_ERROR_MESSAGES[doc.processing_error]}
+                            </Typography>
+                        )}
+                    </>
+                }
             />
         </ListItem>
     )
