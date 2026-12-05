@@ -126,7 +126,9 @@ def process_document_and_create_redactions(document_id):
     try:
         document = Document.objects.get(id=document_id)
     except Document.DoesNotExist:
-        logger.error(
+        # Expected when a document is deleted before a queued or re-delivered
+        # run of it starts.
+        logger.warning(
             "Document with id %s not found — aborting redaction processing.",
             document_id,
         )

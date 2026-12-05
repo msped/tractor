@@ -279,8 +279,9 @@ Q_CLUSTER = {
     "timeout": 1800,
     "retry": 7500,
     # A task that failed is acknowledged rather than put back on the queue.
-    # Without this a genuinely broken long task retries indefinitely.
-    "ack_failure": True,
+    # The key is plural: django-q ignores "ack_failure" here, and a failed
+    # task then ran once more after `retry` until max_attempts acked it.
+    "ack_failures": True,
     "max_attempts": 2,
     "queue_limit": 50,
     "bulk": 10,

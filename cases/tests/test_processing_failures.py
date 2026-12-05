@@ -7,13 +7,20 @@ import shutil
 import tempfile
 import uuid
 from datetime import timedelta
+from multiprocessing import Value
+from queue import Queue
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from django_q.brokers import get_broker
 from django_q.exceptions import TimeoutException
-from django_q.models import Task
+from django_q.models import OrmQ, Task
+from django_q.monitor import monitor
+from django_q.signing import SignedPackage
+from django_q.tasks import async_task
+from django_q.worker import worker
 
 from training.tests.base import NetworkBlockerMixin
 
@@ -268,3 +275,39 @@ class ProcessingFailureTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(
             self.document.status, Document.Status.READY_FOR_REVIEW
         )
+
+
+def _fails():
+    raise RuntimeError("boom")
+
+
+class FailedTaskTests(TestCase):
+    """
+    django-q must clear a failed task from its queue. If it doesn't, the
+    task runs again a couple of hours later; for processing, that re-run
+    stops early as a success and wipes the failure the Error reason is
+    read from.
+    """
+
+    def test_a_failed_task_is_not_put_back_on_the_queue(self):
+        broker = get_broker()
+        async_task(f"{__name__}._fails")
+        [(ack_id, payload)] = broker.dequeue()
+        queued = SignedPackage.loads(payload)
+        queued["ack_id"] = ack_id
+
+        tasks, results = Queue(), Queue()
+        tasks.put(queued)
+        tasks.put("STOP")
+        # django-q closes the DB connection between tasks, which would end
+        # the test's transaction.
+        with (
+            patch("django_q.worker.close_old_django_connections"),
+            patch("django_q.monitor.close_old_django_connections"),
+        ):
+            worker(tasks, results, Value("f", -1))
+            results.put("STOP")
+            monitor(results, broker)
+
+        self.assertFalse(Task.objects.get(id=queued["id"]).success)
+        self.assertFalse(OrmQ.objects.exists())
