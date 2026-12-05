@@ -30,6 +30,7 @@ from ..models import (
     RedactionSnapshot,
     ReviewWorkflowSettings,
 )
+from ..processing_errors import ProcessingFailed
 from ..resolution import _matches_data_subject
 from ..services import (
     _apply_case_ds_info_to_document,
@@ -285,7 +286,8 @@ class ServiceTests(NetworkBlockerMixin, TestCase):
             get_model_entry=MagicMock(return_value=None)
         )
 
-        process_document_and_create_redactions(self.document.id)
+        with self.assertRaises(ProcessingFailed):
+            process_document_and_create_redactions(self.document.id)
 
         self.document.refresh_from_db()
         self.assertEqual(self.document.status, Document.Status.ERROR)
@@ -351,7 +353,9 @@ class ServiceTests(NetworkBlockerMixin, TestCase):
         )
 
     def test_failed_extraction_still_records_when_it_finished(self):
-        self._process_taking(7, (None, [], [], None))
+        with self.assertRaises(ProcessingFailed):
+            self._process_taking(7, (None, [], [], None))
+        self.document.refresh_from_db()
 
         self.assertEqual(self.document.status, Document.Status.ERROR)
         self.assertEqual(

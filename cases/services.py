@@ -36,6 +36,7 @@ from .models import (
     Redaction,
     ReviewWorkflowSettings,
 )
+from .processing_errors import INTERRUPTED, NO_TEXT, ProcessingFailed
 from .resolution import resolve_spans
 from .snapshots import snapshot_redactions
 from .span_merging import absorb_prefix_symbols, merge_spans_for_removal
@@ -146,6 +147,25 @@ def process_document_and_create_redactions(document_id):
     # instead of keeping the GPU busy until the end.
     run = _RunOwnership(document.id, document.processing_task_id)
 
+    # start_processing clears the start time, so finding one means an earlier
+    # attempt of this same task already began: django-q re-delivered it after
+    # its worker died. That attempt may have saved its suggestions, so
+    # running again would add them twice.
+    if document.processing_started_at is not None:
+        with transaction.atomic():
+            if run.lock() is None:
+                _log_discarded_run(document.id)
+                return
+            logger.warning(
+                "Document %s: an earlier attempt of this run died part-way; "
+                "marking ERROR instead of processing it again.",
+                document.id,
+            )
+            document.status = Document.Status.ERROR
+            document.processing_finished_at = timezone.now()
+            document.save(update_fields=["status", "processing_finished_at"])
+        raise ProcessingFailed(INTERRUPTED)
+
     document.processing_started_at = timezone.now()
     document.save(update_fields=["processing_started_at"])
 
@@ -181,7 +201,7 @@ def process_document_and_create_redactions(document_id):
             document.status = Document.Status.ERROR
             document.processing_finished_at = timezone.now()
             document.save(update_fields=["status", "processing_finished_at"])
-        return
+        raise ProcessingFailed(NO_TEXT)
 
     # Resolve every span against the case record and the document's layout
     # before anything is written: a name or date of birth held on the case is
@@ -259,6 +279,45 @@ def process_document_and_create_redactions(document_id):
             document.processing_finished_at - document.processing_started_at
         ).total_seconds(),
     )
+
+
+# How long past the task time limit a run must be before the sweep calls it
+# dead: django-q's guard allows a few seconds over, and the sweep itself only
+# runs every 5 minutes.
+_STALLED_MARGIN = timedelta(minutes=5)
+
+
+def mark_stalled_processing():
+    """
+    Mark ERROR every document still PROCESSING under a run that started
+    longer ago than the task time limit allows. A worker that was killed
+    (out of memory, restart, deploy) records nothing, so without this the
+    document waits for django-q to re-deliver the task hours later.
+
+    Documents queued but not started yet (no start time) are left alone: the
+    queue lives in the database and survives restarts.
+    """
+    limit = timedelta(seconds=settings.Q_CLUSTER["timeout"]) + _STALLED_MARGIN
+    now = timezone.now()
+    stalled = Document.objects.filter(
+        status=Document.Status.PROCESSING,
+        processing_started_at__lt=now - limit,
+    )
+    ids = list(stalled.values_list("id", flat=True))
+    # One conditional UPDATE, so a cancel or resubmit that lands meanwhile
+    # (status or start time changed) is never overwritten.
+    count = stalled.filter(id__in=ids).update(
+        status=Document.Status.ERROR, processing_finished_at=now
+    )
+    if count:
+        logger.warning(
+            "Marked %d document(s) ERROR: processing started over %d minutes "
+            "ago and never finished (worker stopped?): %s",
+            count,
+            limit.total_seconds() // 60,
+            ", ".join(str(i) for i in ids),
+        )
+    return count
 
 
 def _apply_existing_case_decisions(document):
