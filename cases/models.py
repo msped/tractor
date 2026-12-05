@@ -549,7 +549,19 @@ class Redaction(models.Model):
         return {"document_id": str(self.document_id)}
 
     def __str__(self):
-        return f"Redaction in {self.document.filename}: '{self.text[:30]}...'"
+        # This is the audit entry's label. A delete cascading from a document
+        # or case labels every redaction without their document loaded, and
+        # loading it means its extracted content too: megabytes per row on a
+        # long document. So only the filename is read then.
+        if Redaction.document.is_cached(self):
+            filename = self.document.filename
+        else:
+            filename = (
+                Document.objects.filter(pk=self.document_id)
+                .values_list("filename", flat=True)
+                .first()
+            )
+        return f"Redaction in {filename}: '{self.text[:30]}...'"
 
     class Meta:
         ordering = ["start_char"]
