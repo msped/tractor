@@ -252,4 +252,37 @@ describe('<DocumentListItem />', () => {
             cy.get('button[aria-label="resubmit"]').should('be.disabled');
         });
     });
+
+    context('Why a document is in Error', () => {
+        const reasons = [
+            ['timed_out', 'Processing took longer than the time limit. Re-submit to try again.'],
+            ['no_text', 'No text could be read from this file.'],
+            ['interrupted', 'Processing stopped before it finished. Re-submit to try again.'],
+            ['failed', 'Processing failed. Re-submit to try again.'],
+        ];
+
+        reasons.forEach(([reason, message]) => {
+            it(`explains "${reason}"`, () => {
+                const errorDoc = { ...baseDoc, status: 'Error', processing_error: reason };
+                cy.fullMount(
+                    <DocumentListItem doc={errorDoc} caseId={caseId} onDelete={() => {}} onResubmit={() => {}} handleDocumentUpdate={() => {}} isCaseFinalised={false} />,
+                    mountOpts
+                );
+
+                cy.contains(message).should('be.visible');
+                cy.contains('Uploaded: 15/01/2024').should('be.visible');
+            });
+        });
+
+        it('shows no reason when there is none', () => {
+            const errorDoc = { ...baseDoc, status: 'Error', processing_error: null };
+            cy.fullMount(
+                <DocumentListItem doc={errorDoc} caseId={caseId} onDelete={() => {}} onResubmit={() => {}} handleDocumentUpdate={() => {}} isCaseFinalised={false} />,
+                mountOpts
+            );
+
+            cy.contains('Uploaded: 15/01/2024').should('be.visible');
+            cy.contains('Re-submit to try again').should('not.exist');
+        });
+    });
 });
