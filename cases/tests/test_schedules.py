@@ -34,6 +34,17 @@ class DailyScheduleTests(NetworkBlockerMixin, TestCase):
                 self.assertEqual(schedule.schedule_type, Schedule.DAILY)
                 self.assertTrue(callable(pydoc.locate(schedule.func)))
 
+    def test_stalled_processing_sweep_runs_every_five_minutes(self):
+        schedule = Schedule.objects.get(name="mark_stalled_processing")
+
+        self.assertEqual(schedule.func, "cases.tasks.mark_stalled_processing")
+        self.assertEqual(schedule.schedule_type, Schedule.MINUTES)
+        self.assertEqual(schedule.minutes, 5)
+        # 288 runs a day would push other tasks' history out of django-q's
+        # 250-row limit on successful tasks.
+        self.assertEqual(schedule.kwargs, "q_options={'save': False}")
+        self.assertTrue(callable(pydoc.locate(schedule.func)))
+
     def test_registering_again_keeps_one_row_and_its_next_run(self):
         before = dict(Schedule.objects.values_list("name", "next_run"))
 

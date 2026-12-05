@@ -15,6 +15,7 @@ from .models import (
     RedactionContext,
     ReviewWorkflowSettings,
 )
+from .processing_errors import processing_error
 from .serializer_fields import MediaFileFieldsMixin
 from .span_merging import serialize_merge_structure
 
@@ -123,6 +124,11 @@ class DocumentSerializer(MediaFileFieldsMixin, serializers.ModelSerializer):
     redactions = serializers.SerializerMethodField(
         read_only=True, source="redaction_set"
     )
+    # Why the document is in Error (see cases.processing_errors), else null.
+    processing_error = serializers.SerializerMethodField()
+
+    def get_processing_error(self, obj):
+        return processing_error(obj)
 
     def get_redactions(self, obj):
         """
@@ -173,6 +179,7 @@ class DocumentSerializer(MediaFileFieldsMixin, serializers.ModelSerializer):
             "extracted_structure",
             "uploaded_at",
             "redactions",
+            "processing_error",
         ]
         read_only_fields = [
             "id",

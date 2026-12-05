@@ -10,27 +10,59 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-def process_document_and_create_redactions(document_id):
+def _mark_error(document_id):
     from django.utils import timezone
 
     from .models import Document
+
+    # A document cancelled before the run died stays cancelled.
+    Document.objects.filter(
+        pk=document_id, status=Document.Status.PROCESSING
+    ).update(
+        status=Document.Status.ERROR,
+        processing_finished_at=timezone.now(),
+    )
+
+
+def process_document_and_create_redactions(document_id):
+    from django_q.exceptions import TimeoutException
+
+    from .processing_errors import ProcessingFailed
     from .services import process_document_and_create_redactions as _impl
 
     try:
         return _impl(document_id)
+    except ProcessingFailed as failure:
+        # Already marked ERROR; re-raised so django-q keeps the reason.
+        logger.warning(
+            "Processing document %s ended in error: %s",
+            document_id,
+            failure.reason,
+        )
+        raise
+    except TimeoutException:
+        # django-q raises its timeout as a SystemExit, which `except
+        # Exception` doesn't catch. Re-raised so django-q records the run as
+        # timed out (see cases.processing_errors).
+        logger.error(
+            "Processing document %s ran past the task time limit — marking ERROR",
+            document_id,
+        )
+        _mark_error(document_id)
+        raise
     except Exception:
         logger.exception(
             "Unhandled exception processing document %s — marking ERROR",
             document_id,
         )
-        # A document cancelled before the crash stays cancelled.
-        Document.objects.filter(
-            pk=document_id, status=Document.Status.PROCESSING
-        ).update(
-            status=Document.Status.ERROR,
-            processing_finished_at=timezone.now(),
-        )
+        _mark_error(document_id)
         raise
+
+
+def mark_stalled_processing():
+    from .services import mark_stalled_processing as _impl
+
+    return _impl()
 
 
 def find_and_flag_matching_text_in_case(redaction_id):

@@ -293,6 +293,10 @@ class TrainingScheduleViewTests(BaseTrainingAPITestCase):
         """A schedule posted as the card sends it queues training on its source."""
         from django_q.scheduler import scheduler
 
+        # migrate registers the app's own recurring jobs (cases/schedules.py),
+        # some due at once; only the training schedule is under test here.
+        Schedule.objects.all().delete()
+
         self.client.force_authenticate(user=self.admin_user)
         response = self.client.post(
             reverse("schedule-list"),
