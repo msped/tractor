@@ -210,6 +210,20 @@ Only the `backend` container runs startup setup (database migrations, `collectst
 
 All services except `nginx` use `restart: unless-stopped`, and `nginx` uses `restart: always`, so the stack comes back after a host reboot.
 
+### Training and memory
+
+SpanCat training runs on the CPU, inside one of the worker processes. At the default span-length ceiling of 40 (`SPANCAT_MAX_SPAN_TOKENS`), it peaked at about 16GB of RAM on the corpus it was measured with. The peak grows with the ceiling and with the size of the corpus, so leave headroom as more documents are reviewed. See [Span-Length Ceiling](architecture.md#span-length-ceiling).
+
+Before training begins, the other worker processes restart and load no models until training ends, and the training worker drops its own. This was measured on a 32GB host with four workers. With every worker's models still loaded, available memory fell to about 1.5GB during training. With the workers restarted, about 28GB was available. So a 32GB host has room for training at ceiling 40. On a smaller host, or at a higher ceiling, check the worker log at the start of a run:
+
+```bash
+docker compose -f docker-compose-prod.yml logs worker | grep "Available memory before training"
+```
+
+The figure takes the container's memory limit into account. If a run dies partway through and the host's kernel log shows the out-of-memory killer, the host needs more RAM or a lower ceiling.
+
+**Document processing pauses while training runs.** Users can still upload and resubmit documents. Those documents show **Waiting for training** and start automatically, oldest first, when the run ends, and the case page shows a banner meanwhile. Training first waits for any document already processing to finish, then took about 35 minutes on that 32GB host at ceiling 40. Exports keep working throughout. Schedule training out of hours, and avoid starting a manual run while people are processing documents. See [The training window](architecture.md#the-training-window) for how it works.
+
 ### Database
 
 For production, use a managed PostgreSQL service (e.g. RDS, Azure Database for PostgreSQL). It handles backups, upgrades and failover, none of which the bundled container does. The bundled `db` service, behind the Docker Compose `db` profile, is for trying Tractor out or for small deployments where you take on those jobs yourself.
