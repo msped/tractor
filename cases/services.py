@@ -173,6 +173,11 @@ def process_document_and_create_redactions(document_id):
     # upload, before any model is loaded (see TrainingControl.holds_processing).
     # The training row is locked before the document, the same order as
     # release_waiting_documents, so the two can't deadlock.
+    #
+    # The start time is written under the same lock. A training run waits
+    # for documents that have one (Document.being_processed), and claiming
+    # a run updates the locked row, so a run can't be claimed between this
+    # check and the start time and then miss this document.
     with transaction.atomic():
         if TrainingControl.holds_processing(lock=True):
             if run.lock() is None:
@@ -187,8 +192,8 @@ def process_document_and_create_redactions(document_id):
             )
             return
 
-    document.processing_started_at = timezone.now()
-    document.save(update_fields=["processing_started_at"])
+        document.processing_started_at = timezone.now()
+        document.save(update_fields=["processing_started_at"])
 
     gliner_manager = GLiNERModelManager.get_instance()
     spancat_manager = SpanCatModelManager.get_instance()

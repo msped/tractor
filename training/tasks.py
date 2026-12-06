@@ -2,6 +2,7 @@ import logging
 import os
 import random
 import shutil
+import time
 from datetime import timedelta
 from pathlib import Path
 
@@ -273,6 +274,13 @@ def train_model(source="redactions", user=None):
         return
 
     try:
+        try:
+            _wait_for_running_documents()
+        except TrainingStopped as stop:
+            print(
+                f"Training stopped on request ({stop}). Nothing was trained."
+            )
+            return
         _train_model_inner(source)
     finally:
         # Whatever happened — finished, stopped, or raised — the slot is
@@ -280,6 +288,34 @@ def train_model(source="redactions", user=None):
         # precisely the case the stale heartbeat is there to reveal.
         _release_run()
         _release_held_documents()
+
+
+# How often a run waiting for documents checks whether they have finished.
+_WAIT_POLL_SECONDS = 5
+
+
+def _wait_for_running_documents():
+    """Let documents a worker is processing finish before training begins.
+
+    Claiming the run has already stopped new ones starting (see
+    TrainingControl.holds_processing), so this ends once the last running
+    document finishes. A processing task can't outlive the cluster timeout,
+    and mark_stalled_processing moves one whose worker died to Error, so it
+    always ends. Beats and honours Stop like any other stage.
+    """
+    last_count = None
+    while True:
+        _abort_if_stopped("while waiting for documents to finish processing")
+        count = Document.being_processed().count()
+        if count == 0:
+            return
+        if count != last_count:
+            print(
+                f"Waiting for {count} document(s) to finish processing "
+                "before training."
+            )
+            last_count = count
+        time.sleep(_WAIT_POLL_SECONDS)
 
 
 def _release_held_documents():

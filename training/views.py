@@ -15,6 +15,8 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from cases.models import Document
+
 from .models import (
     CustomRecognizer,
     LLMPromptSettings,
@@ -309,12 +311,19 @@ class TrainingStatusView(APIView):
             for q in OrmQ.objects.all()
         )
         control = TrainingControl.get()
+        # A live run doesn't begin training until documents already being
+        # processed finish, and none can start while it is live, so a count
+        # above zero means it is still waiting for them.
+        waiting_for = (
+            Document.being_processed().count() if control.is_running else 0
+        )
         return Response(
             {
                 "is_running": control.is_running or queued,
                 "stop_requested": control.cancel_requested,
                 "started_at": control.started_at,
                 "is_stale": control.is_stale,
+                "waiting_for_documents": waiting_for,
             }
         )
 

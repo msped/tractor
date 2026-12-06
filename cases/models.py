@@ -296,6 +296,19 @@ class Document(models.Model):
         self.processing_task_id = task_id
         return task_id
 
+    @classmethod
+    def being_processed(cls):
+        """
+        Documents a worker has started on and not yet finished.
+
+        A document still in the queue is PROCESSING too, but has no start
+        time. It isn't included: it holds no memory yet, and when a worker
+        picks it up during a training run its task holds it as WAITING.
+        """
+        return cls.objects.filter(
+            status=cls.Status.PROCESSING, processing_started_at__isnull=False
+        )
+
     def get_additional_data(self):
         # Tags the audit entry with its case, so a case's deletion can find
         # it after this record is gone (see cases.audit.case_audit_entries).

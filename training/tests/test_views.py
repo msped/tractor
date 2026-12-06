@@ -758,3 +758,41 @@ class ValidateRegexViewTests(BaseTrainingAPITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class TrainingStatusWaitingCountTests(BaseTrainingAPITestCase):
+    """Before a run begins it waits for documents a worker is processing,
+    and the Training page says how many."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_authenticate(user=self.admin_user)
+        case = Case.objects.create(
+            case_reference="202614", data_subject_name="Count Test"
+        )
+        with patch("cases.models.async_task", return_value="task-id"):
+            started, self.queued = (
+                Document.objects.create(
+                    case=case,
+                    original_file=SimpleUploadedFile(f"{n}.txt", b"text"),
+                )
+                for n in ("started", "queued")
+            )
+        Document.objects.filter(pk=started.pk).update(
+            processing_started_at=timezone.now()
+        )
+
+    def test_a_live_run_reports_the_documents_still_processing(self):
+        control = TrainingControl.get()
+        control.started_at = control.heartbeat_at = timezone.now()
+        control.save()
+
+        response = self.client.get(reverse("training-status"))
+
+        # The queued one has no start time, so isn't waited for.
+        self.assertEqual(response.data["waiting_for_documents"], 1)
+
+    def test_no_run_reports_nothing_to_wait_for(self):
+        response = self.client.get(reverse("training-status"))
+
+        self.assertEqual(response.data["waiting_for_documents"], 0)

@@ -10,6 +10,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from docx import Document as DocxDocument
 from docx.enum.text import WD_COLOR_INDEX
+from freezegun import freeze_time
 
 from cases.models import Case, ExemptionTemplate, Redaction
 from cases.models import Document as CaseDocument
@@ -1263,3 +1264,96 @@ class TrainingHeartbeatTests(NetworkBlockerMixin, TestCase):
         train_model(source="training_docs")
 
         self.assertFalse(TrainingControl.get().cancel_requested)
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_media_wait"))
+class TrainingWaitsForProcessingTests(NetworkBlockerMixin, TestCase):
+    """
+    Training needs the host's memory, so it doesn't begin while a worker is
+    still processing a document. It lets the document finish rather than
+    cancel someone's work.
+    """
+
+    def setUp(self):
+        case = Case.objects.create(
+            case_reference="202613", data_subject_name="Wait Test"
+        )
+        with patch("cases.models.async_task", return_value="task-id"):
+            self.doc = CaseDocument.objects.create(
+                case=case,
+                original_file=SimpleUploadedFile("running.txt", b"text"),
+            )
+
+    def _mark_started(self):
+        CaseDocument.objects.filter(pk=self.doc.pk).update(
+            processing_started_at=timezone.now()
+        )
+
+    def _finish(self):
+        CaseDocument.objects.filter(pk=self.doc.pk).update(
+            status=CaseDocument.Status.READY_FOR_REVIEW
+        )
+
+    @patch("training.tasks.time.sleep")
+    @patch("training.tasks._train_model_inner")
+    def test_training_begins_once_the_running_document_finishes(
+        self, inner, sleep
+    ):
+        self._mark_started()
+        sleep.side_effect = lambda _seconds: self._finish()
+
+        train_model(source="training_docs")
+
+        sleep.assert_called_once()
+        inner.assert_called_once_with("training_docs")
+
+    @patch("training.tasks.time.sleep")
+    @patch("training.tasks._train_model_inner")
+    def test_a_document_still_in_the_queue_is_not_waited_for(
+        self, inner, sleep
+    ):
+        """It has no start time and holds no memory; its task holds it for
+        training when a worker picks it up. Waiting for it would never end
+        if training had the only worker."""
+        train_model(source="training_docs")
+
+        sleep.assert_not_called()
+        inner.assert_called_once()
+
+    @patch("training.tasks._train_model_inner")
+    def test_the_run_stays_visible_while_it_waits(self, inner):
+        self._mark_started()
+        seen = []
+
+        with freeze_time(timezone.now()) as frozen:
+
+            def _sleep(_seconds):
+                # Longer than STALE_AFTER in total, so a run that stopped
+                # beating while it waited would look dead.
+                frozen.tick(timedelta(minutes=10))
+                seen.append(TrainingControl.get().is_running)
+                if len(seen) == 3:
+                    self._finish()
+
+            with patch("training.tasks.time.sleep", side_effect=_sleep):
+                train_model(source="training_docs")
+
+        self.assertEqual(seen, [True, True, True])
+        inner.assert_called_once()
+
+    @patch("cases.services.release_waiting_documents")
+    @patch("training.tasks.time.sleep")
+    @patch("training.tasks._train_model_inner")
+    def test_stop_while_waiting_ends_the_run_without_training(
+        self, inner, sleep, release
+    ):
+        self._mark_started()
+        sleep.side_effect = lambda _seconds: TrainingControl.objects.filter(
+            pk=1
+        ).update(cancel_requested=True)
+
+        train_model(source="training_docs")
+
+        inner.assert_not_called()
+        self.assertFalse(TrainingControl.get().is_running)
+        release.assert_called_once()
