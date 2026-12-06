@@ -1219,6 +1219,41 @@ class TrainingHeartbeatTests(NetworkBlockerMixin, TestCase):
         self.assertFalse(TrainingControl.get().is_running)
         self.assertIsNone(TrainingControl.get().started_at)
 
+    @patch("cases.services.release_waiting_documents")
+    @patch("training.tasks._train_model_inner")
+    def test_held_documents_are_released_however_the_run_ends(
+        self, inner, release
+    ):
+        """Finished, stopped (TrainingStopped is handled inside) or raised,
+        the documents held for the run start once the slot is free."""
+        seen = []
+        release.side_effect = lambda: seen.append(
+            TrainingControl.get().is_running
+        )
+
+        for outcome in (None, RuntimeError("boom")):
+            with self.subTest(outcome=outcome):
+                inner.side_effect = outcome
+                try:
+                    train_model(source="training_docs")
+                except RuntimeError:
+                    pass
+
+        # Released after the slot was given back, or start_processing would
+        # only hold them again.
+        self.assertEqual(seen, [False, False])
+
+    @patch("cases.services.release_waiting_documents")
+    @patch("training.tasks._train_model_inner")
+    def test_a_failed_release_does_not_hide_the_training_error(
+        self, inner, release
+    ):
+        inner.side_effect = RuntimeError("training broke")
+        release.side_effect = RuntimeError("release broke")
+
+        with self.assertRaisesMessage(RuntimeError, "training broke"):
+            train_model(source="training_docs")
+
     @patch("training.tasks._train_model_inner")
     def test_claiming_clears_a_stale_stop_request(self, inner):
         control = TrainingControl.get()

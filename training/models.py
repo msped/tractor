@@ -93,6 +93,25 @@ class TrainingControl(SingletonModel):
         """A run that claimed to start but has stopped checking in."""
         return self.heartbeat_at is not None and not self.is_running
 
+    @classmethod
+    def holds_processing(cls, *, lock=False):
+        """Whether document processing waits for a live training run.
+
+        This is the training window: training needs the host's memory, so
+        while a run is live no document starts processing. Keyed on the
+        heartbeat, so a run that died stops holding once it goes stale.
+
+        With ``lock=True`` the row is locked until the caller's transaction
+        ends, so a run can't be released between this check and whatever the
+        caller writes because of it. Must then be called inside
+        transaction.atomic().
+        """
+        control = cls.objects.filter(pk=1)
+        if lock:
+            control = control.select_for_update()
+        control = control.first()
+        return control is not None and control.is_running
+
     def __str__(self):
         if self.is_running:
             return f"Training running since {self.started_at} (pid {self.pid})"

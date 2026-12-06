@@ -279,6 +279,25 @@ def train_model(source="redactions", user=None):
         # given back. Only an outright kill can leave it held, and that is
         # precisely the case the stale heartbeat is there to reveal.
         _release_run()
+        _release_held_documents()
+
+
+def _release_held_documents():
+    """Start the documents held while the run was live.
+
+    After _release_run, or start_processing would only hold them again. A
+    failure here is logged, not raised, so it can't hide the training
+    error; the schedule's backstop picks them up a few minutes later.
+    """
+    from cases.services import release_waiting_documents
+
+    try:
+        release_waiting_documents()
+    except Exception:
+        logger.exception(
+            "Could not start the documents held for training; the "
+            "scheduled release will retry."
+        )
 
 
 def _train_model_inner(source):
