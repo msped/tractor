@@ -328,6 +328,20 @@ class TrainingStatusView(APIView):
         )
 
 
+class TrainingWindowView(APIView):
+    """Whether document processing is held for a training run.
+
+    For the case page's banner, so any signed-in user can read it; the
+    training status above stays admin-only. Open exactly when processing is
+    held: a live run, not a queued or abandoned one.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({"is_open": TrainingControl.holds_processing()})
+
+
 class StopTrainingView(APIView):
     """Ask an in-progress or queued training run to stop.
 

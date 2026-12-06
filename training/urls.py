@@ -13,6 +13,7 @@ from .views import (
     TrainingRunViewSet,
     TrainingScheduleViewSet,
     TrainingStatusView,
+    TrainingWindowView,
     ValidateRegexView,
 )
 
@@ -92,6 +93,11 @@ urlpatterns = [
         "model-management/status",
         TrainingStatusView.as_view(),
         name="training-status",
+    ),
+    path(
+        "training-window",
+        TrainingWindowView.as_view(),
+        name="training-window",
     ),
     path(
         "model-management/training/stop",

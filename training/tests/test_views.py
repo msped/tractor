@@ -476,6 +476,48 @@ class TrainingStatusViewTests(BaseTrainingAPITestCase):
         self.assertTrue(response.data["stop_requested"])
 
 
+class TrainingWindowViewTests(BaseTrainingAPITestCase):
+    """The case page's banner reads this, so every signed-in user can."""
+
+    def _run(self, heartbeat_at):
+        control = TrainingControl.get()
+        control.started_at = heartbeat_at
+        control.heartbeat_at = heartbeat_at
+        control.pid = 321
+        control.save()
+
+    def test_anonymous_users_are_refused(self):
+        response = self.client.get(reverse("training-window"))
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_a_regular_user_can_read_it(self):
+        self.client.force_authenticate(user=self.regular_user)
+
+        response = self.client.get(reverse("training-window"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {"is_open": False})
+
+    def test_open_while_a_run_is_live(self):
+        self._run(timezone.now())
+        self.client.force_authenticate(user=self.regular_user)
+
+        response = self.client.get(reverse("training-window"))
+
+        self.assertTrue(response.data["is_open"])
+
+    def test_closed_when_the_run_has_died(self):
+        """A stale run no longer holds documents, so the banner mustn't
+        say they're waiting for it."""
+        self._run(timezone.now() - timedelta(hours=3))
+        self.client.force_authenticate(user=self.regular_user)
+
+        response = self.client.get(reverse("training-window"))
+
+        self.assertFalse(response.data["is_open"])
+
+
 class StopTrainingViewTests(BaseTrainingAPITestCase):
     def test_unauthenticated_access_fails(self):
         self.assertEqual(
