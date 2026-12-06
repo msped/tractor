@@ -12,6 +12,8 @@ export const TrainingStatusBanner = ({ initialIsRunning = false, pollInterval = 
     const [isRunning, setIsRunning] = useState(initialIsRunning);
     const [stopRequested, setStopRequested] = useState(false);
     const [stopping, setStopping] = useState(false);
+    // Documents the run is letting finish before it starts training.
+    const [waitingFor, setWaitingFor] = useState(0);
 
     // Only poll while a run is actually in progress. The initial state comes
     // from the server (page load), so an idle page makes no status requests;
@@ -22,9 +24,10 @@ export const TrainingStatusBanner = ({ initialIsRunning = false, pollInterval = 
         let active = true;
         const checkStatus = async () => {
             try {
-                const { is_running, stop_requested } = await getTrainingStatus();
+                const { is_running, stop_requested, waiting_for_documents } = await getTrainingStatus();
                 if (!active) return;
                 setStopRequested(Boolean(stop_requested));
+                setWaitingFor(waiting_for_documents ?? 0);
                 if (!is_running) {
                     setIsRunning(false);
                     router.refresh();
@@ -34,6 +37,8 @@ export const TrainingStatusBanner = ({ initialIsRunning = false, pollInterval = 
             }
         };
 
+        // Once straight away, so a run waiting for documents says so on load.
+        checkStatus();
         const intervalId = setInterval(checkStatus, pollInterval);
         return () => {
             active = false;
@@ -78,7 +83,9 @@ export const TrainingStatusBanner = ({ initialIsRunning = false, pollInterval = 
                 <Typography variant="body2" sx={{ mb: 1 }}>
                     {stopRequested
                         ? 'Stopping training. The run is finishing its current step; no model will be saved.'
-                        : 'Training is in progress. This page will update automatically when complete.'}
+                        : waitingFor > 0
+                            ? `Waiting for ${waitingFor} ${waitingFor === 1 ? 'document' : 'documents'} to finish processing before training starts.`
+                            : 'Training is in progress. This page will update automatically when complete.'}
                 </Typography>
                 <LinearProgress />
             </Alert>

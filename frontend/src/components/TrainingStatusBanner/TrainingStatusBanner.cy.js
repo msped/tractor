@@ -71,6 +71,44 @@ describe('<TrainingStatusBanner />', () => {
         });
     });
 
+    context('when the run is waiting for documents to finish', () => {
+        it('says how many it is waiting for, as soon as the page loads', () => {
+            cy.intercept('GET', '/api/model-management/status', {
+                body: { is_running: true, waiting_for_documents: 2 },
+            }).as('status');
+            cy.fullMount(<TrainingStatusBanner initialIsRunning={true} />, mountOpts);
+
+            cy.wait('@status');
+            cy.contains('Waiting for 2 documents to finish processing before training starts.').should('be.visible');
+            cy.contains('button', 'Stop training').should('be.enabled');
+        });
+
+        it('uses the singular for one document', () => {
+            cy.intercept('GET', '/api/model-management/status', {
+                body: { is_running: true, waiting_for_documents: 1 },
+            }).as('status');
+            cy.fullMount(<TrainingStatusBanner initialIsRunning={true} />, mountOpts);
+
+            cy.wait('@status');
+            cy.contains('Waiting for 1 document to finish processing').should('be.visible');
+        });
+
+        it('goes back to the usual message once training starts', () => {
+            cy.intercept('GET', '/api/model-management/status', {
+                body: { is_running: true, waiting_for_documents: 0 },
+            });
+            cy.intercept(
+                { method: 'GET', url: '/api/model-management/status', times: 1 },
+                { body: { is_running: true, waiting_for_documents: 1 } }
+            ).as('waiting');
+            cy.fullMount(<TrainingStatusBanner initialIsRunning={true} pollInterval={100} />, mountOpts);
+
+            cy.wait('@waiting');
+            cy.contains('Training is in progress').should('be.visible');
+            cy.contains('Waiting for').should('not.exist');
+        });
+    });
+
     context('when training transitions from running to complete', () => {
         it('calls router.refresh() and hides the banner', () => {
             cy.intercept('GET', '/api/model-management/status', { body: { is_running: false } }).as('secondStatus');
