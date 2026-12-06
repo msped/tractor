@@ -180,6 +180,71 @@ describe('<DocumentListItem />', () => {
         });
     });
 
+    context('Waiting for training', () => {
+        const waitingDoc = { ...baseDoc, status: 'Waiting for training' };
+
+        it('shows the status, a cancel button and no resubmit or open buttons', () => {
+            const onCancelProcessing = cy.stub().as('onCancelStub');
+            cy.fullMount(
+                <DocumentListItem
+                    doc={waitingDoc}
+                    caseId={caseId}
+                    onDelete={() => {}}
+                    onResubmit={() => {}}
+                    onCancelProcessing={onCancelProcessing}
+                    handleDocumentUpdate={() => {}}
+                    isCaseFinalised={false}
+                />,
+                mountOpts
+            );
+
+            cy.contains('Waiting for training').should('be.visible');
+            cy.get('button[aria-label="resubmit"]').should('not.exist');
+            cy.contains('a', 'Review').should('not.exist');
+            cy.contains('a', 'Open').should('not.exist');
+
+            cy.get('button[aria-label="cancel processing"]').click();
+            cy.get('@onCancelStub').should('have.been.calledOnceWith', waitingDoc.id);
+        });
+
+        it('keeps polling and updates once training releases it', () => {
+            cy.clock();
+            const handleUpdate = cy.stub().as('handleUpdateStub');
+            cy.intercept('GET', `/api/cases/documents/${waitingDoc.id}`, {
+                statusCode: 200,
+                body: { ...waitingDoc, status: 'Processing' },
+            });
+
+            cy.fullMount(
+                <DocumentListItem doc={waitingDoc} caseId={caseId} onDelete={() => {}} handleDocumentUpdate={handleUpdate} isCaseFinalised={false} />,
+                mountOpts
+            );
+
+            cy.contains('Waiting for training').should('be.visible');
+            cy.tick(5000);
+            cy.get('@handleUpdateStub').should('have.been.calledOnce');
+        });
+
+        it('does not update while it is still waiting', () => {
+            cy.clock();
+            const handleUpdate = cy.stub().as('handleUpdateStub');
+            cy.intercept('GET', `/api/cases/documents/${waitingDoc.id}`, {
+                statusCode: 200,
+                body: waitingDoc,
+            }).as('getDocument');
+
+            cy.fullMount(
+                <DocumentListItem doc={waitingDoc} caseId={caseId} onDelete={() => {}} handleDocumentUpdate={handleUpdate} isCaseFinalised={false} />,
+                mountOpts
+            );
+
+            cy.contains('Waiting for training').should('be.visible');
+            cy.tick(5000);
+            cy.wait('@getDocument');
+            cy.get('@handleUpdateStub').should('not.have.been.called');
+        });
+    });
+
     context('Unprocessed status', () => {
         it('shows a resubmit button for "Unprocessed" status', () => {
             const unprocessedDoc = { ...baseDoc, status: 'Unprocessed' };
