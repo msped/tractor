@@ -120,6 +120,31 @@ class TrainingControl(SingletonModel):
         return "No training running"
 
 
+class WorkerRecycle(models.Model):
+    """
+    A worker that has taken one of a training run's recycle tasks.
+
+    Before training, the run asks every other worker to restart (see
+    training.worker_memory). Each recycle task records its process here and
+    waits until all of them have arrived, so one idle worker can't finish one
+    and take a second while another idle worker keeps its models. The rows
+    are only a meeting point: the next round clears them.
+    """
+
+    group = models.CharField(max_length=64)
+    pid = models.IntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group", "pid"], name="unique_worker_recycle_pid"
+            )
+        ]
+
+    def __str__(self):
+        return f"Worker {self.pid} in {self.group}"
+
+
 class Model(models.Model):
     """
     Represents a trained SpanCat model version.

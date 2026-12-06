@@ -36,6 +36,21 @@ from .base import NetworkBlockerMixin
 User = get_user_model()
 
 
+class WorkerMemoryPatchedMixin:
+    """Stand in for freeing worker memory around a run.
+
+    Unpatched, a run would queue recycle tasks no worker runs here, wait out
+    the timeout for them, and leave Conf.MAX_RSS set for the rest of the
+    suite. What it does is covered in test_worker_memory.
+    """
+
+    def setUp(self):
+        super().setUp()
+        patcher = patch("training.tasks.worker_memory")
+        self.worker_memory = patcher.start()
+        self.addCleanup(patcher.stop)
+
+
 def create_test_docx(path, highlights, multi_paragraph=False):
     """Helper to create a docx file with highlighted text.
 
@@ -560,10 +575,11 @@ class CollectTrainingDataTableTests(NetworkBlockerMixin, TestCase):
 
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_model_train"))
-class TrainModelTests(NetworkBlockerMixin, TestCase):
+class TrainModelTests(WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase):
     """Tests for the full SpanCat training pipeline."""
 
     def setUp(self):
+        super().setUp()
         self.user = User.objects.create_user("trainuser", password="password")
 
     @classmethod
@@ -909,7 +925,9 @@ class CollectTrainingDataDetailedEdgeCasesTests(NetworkBlockerMixin, TestCase):
 
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_media_stop"))
-class TrainingStopTests(NetworkBlockerMixin, TestCase):
+class TrainingStopTests(
+    WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase
+):
     """Stopping a run must leave nothing behind and nothing registered."""
 
     def _nlp(self):
@@ -1160,7 +1178,9 @@ class SplitLongAnnotationTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(len(spans), 1)
 
 
-class TrainingHeartbeatTests(NetworkBlockerMixin, TestCase):
+class TrainingHeartbeatTests(
+    WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase
+):
     """
     A run has to say it is alive. Inferring it from the task queue was wrong
     in the way that mattered: when django-q reaped a task at its timeout the
@@ -1256,6 +1276,56 @@ class TrainingHeartbeatTests(NetworkBlockerMixin, TestCase):
             train_model(source="training_docs")
 
     @patch("training.tasks._train_model_inner")
+    def test_the_training_worker_restarts_however_the_run_ends(self, inner):
+        """It hands back what is left of the training peak instead of
+        holding it until the next deploy."""
+        for outcome in (None, RuntimeError("boom")):
+            with self.subTest(outcome=outcome):
+                self.worker_memory.reset_mock()
+                inner.side_effect = outcome
+                try:
+                    train_model(source="training_docs")
+                except RuntimeError:
+                    pass
+
+                self.worker_memory.recycle_this_worker.assert_called_once()
+
+    @patch("training.tasks._train_model_inner")
+    def test_memory_is_freed_before_training_begins(self, inner):
+        inner.side_effect = lambda _source: (
+            self.worker_memory.free_memory_for_training.assert_called_once()
+        )
+
+        train_model(source="training_docs")
+
+        inner.assert_called_once()
+
+    @patch("training.tasks._train_model_inner")
+    def test_stop_while_freeing_memory_ends_the_run_without_training(
+        self, inner
+    ):
+        self.worker_memory.free_memory_for_training.side_effect = (
+            TrainingStopped("while restarting the other workers")
+        )
+
+        train_model(source="training_docs")
+
+        inner.assert_not_called()
+        self.assertFalse(TrainingControl.get().is_running)
+        self.worker_memory.recycle_this_worker.assert_called_once()
+
+    @patch("training.tasks._train_model_inner")
+    def test_a_run_that_never_started_leaves_its_worker_alone(self, inner):
+        control = TrainingControl.get()
+        control.heartbeat_at = timezone.now()
+        control.save()
+
+        train_model(source="training_docs")
+
+        self.worker_memory.free_memory_for_training.assert_not_called()
+        self.worker_memory.recycle_this_worker.assert_not_called()
+
+    @patch("training.tasks._train_model_inner")
     def test_claiming_clears_a_stale_stop_request(self, inner):
         control = TrainingControl.get()
         control.cancel_requested = True
@@ -1267,7 +1337,9 @@ class TrainingHeartbeatTests(NetworkBlockerMixin, TestCase):
 
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_media_wait"))
-class TrainingWaitsForProcessingTests(NetworkBlockerMixin, TestCase):
+class TrainingWaitsForProcessingTests(
+    WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase
+):
     """
     Training needs the host's memory, so it doesn't begin while a worker is
     still processing a document. It lets the document finish rather than
@@ -1275,6 +1347,7 @@ class TrainingWaitsForProcessingTests(NetworkBlockerMixin, TestCase):
     """
 
     def setUp(self):
+        super().setUp()
         case = Case.objects.create(
             case_reference="202613", data_subject_name="Wait Test"
         )
@@ -1306,6 +1379,26 @@ class TrainingWaitsForProcessingTests(NetworkBlockerMixin, TestCase):
 
         sleep.assert_called_once()
         inner.assert_called_once_with("training_docs")
+
+    @patch("training.tasks.time.sleep")
+    @patch("training.tasks._train_model_inner")
+    def test_workers_restart_only_once_no_document_is_processing(
+        self, inner, sleep
+    ):
+        """A worker mid-document isn't idle, so it couldn't take its
+        recycle task and would keep its models through training."""
+        self._mark_started()
+        sleep.side_effect = lambda _seconds: self._finish()
+        processing_when_freed = []
+        self.worker_memory.free_memory_for_training.side_effect = (
+            lambda _should_stop: processing_when_freed.append(
+                CaseDocument.being_processed().count()
+            )
+        )
+
+        train_model(source="training_docs")
+
+        self.assertEqual(processing_when_freed, [0])
 
     @patch("training.tasks.time.sleep")
     @patch("training.tasks._train_model_inner")

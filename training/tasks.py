@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from cases.models import Document
 
+from . import worker_memory
 from .extraction import extract_annotated_text
 from .models import (
     Model,
@@ -276,6 +277,7 @@ def train_model(source="redactions", user=None):
     try:
         try:
             _wait_for_running_documents()
+            worker_memory.free_memory_for_training(_abort_if_stopped)
         except TrainingStopped as stop:
             print(
                 f"Training stopped on request ({stop}). Nothing was trained."
@@ -288,6 +290,9 @@ def train_model(source="redactions", user=None):
         # precisely the case the stale heartbeat is there to reveal.
         _release_run()
         _release_held_documents()
+        # This worker restarts once the task returns, handing back what is
+        # left of the training peak instead of holding it until a redeploy.
+        worker_memory.recycle_this_worker()
 
 
 # How often a run waiting for documents checks whether they have finished.
