@@ -295,6 +295,70 @@ def train_model(source="redactions", user=None):
         worker_memory.recycle_this_worker()
 
 
+_TRAIN_MODEL = "training.tasks.train_model"
+
+
+def training_queue_entries():
+    """django-q queue rows for training runs, including ones in progress.
+
+    A worker's pusher locks a row when it takes the task, until pickup plus
+    Q_CLUSTER["retry"], and the row is only deleted when the task finishes.
+    """
+    from django_q.models import OrmQ
+
+    return [q for q in OrmQ.objects.all() if q.func() == _TRAIN_MODEL]
+
+
+def abandoned_queue_entries(control, entries=None):
+    """The queue rows a run that died left behind.
+
+    A killed run never finishes, so its row stays locked until django-q
+    re-delivers it, about two hours after pickup, and training would start
+    again on its own. Only once the run's heartbeat is stale, and only rows
+    a worker took (locked into the future) no later than the run claimed the
+    slot: a row still waiting, or one a worker took since, is a new run.
+    """
+    from django_q.conf import Conf
+
+    if not control.is_stale or control.started_at is None:
+        return []
+    if entries is None:
+        entries = training_queue_entries()
+    now = timezone.now()
+    retry = timedelta(seconds=Conf.RETRY)
+    return [
+        q
+        for q in entries
+        if q.lock > now and q.lock - retry <= control.started_at
+    ]
+
+
+def forget_abandoned_run():
+    """Scheduled: remove the queue row of a training run that died.
+
+    Returns how many were removed. Within about 20 minutes of a kill (the
+    heartbeat going stale plus the schedule's interval), well before
+    django-q would re-deliver it.
+    """
+    from django_q.models import OrmQ
+
+    from .models import TrainingControl
+
+    control = TrainingControl.get()
+    abandoned = abandoned_queue_entries(control)
+    if not abandoned:
+        return 0
+    OrmQ.objects.filter(pk__in=[q.pk for q in abandoned]).delete()
+    logger.warning(
+        "Removed %d training task(s) left in the queue by a run that stopped "
+        "responding (pid %s, last seen %s), so it isn't started again.",
+        len(abandoned),
+        control.pid,
+        control.heartbeat_at,
+    )
+    return len(abandoned)
+
+
 # How often a run waiting for documents checks whether they have finished.
 _WAIT_POLL_SECONDS = 5
 

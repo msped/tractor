@@ -17,6 +17,7 @@ from cases.models import Case, Document
 
 from ..models import Model, TrainingControl, TrainingDocument, TrainingRun
 from .base import NetworkBlockerMixin
+from .test_tasks import _picked_up_at, _queue_training_run
 
 User = get_user_model()
 MEDIA_ROOT = tempfile.mkdtemp()
@@ -464,6 +465,32 @@ class TrainingStatusViewTests(BaseTrainingAPITestCase):
 
         self.assertFalse(response.data["is_running"])
         self.assertTrue(response.data["is_stale"])
+
+    def test_a_dead_runs_leftover_task_doesnt_count_as_running(self):
+        """Otherwise the banner says training is in progress until someone
+        presses Stop, long after the run died."""
+        started = timezone.now() - timedelta(hours=1)
+        control = TrainingControl.get()
+        control.started_at = started
+        control.heartbeat_at = timezone.now() - timedelta(minutes=40)
+        control.pid = 321
+        control.save()
+        _queue_training_run(_picked_up_at(started - timedelta(seconds=1)))
+        self.client.force_authenticate(user=self.admin_user)
+
+        response = self.client.get(reverse("training-status"))
+
+        self.assertFalse(response.data["is_running"])
+        self.assertTrue(response.data["is_stale"])
+
+    def test_a_run_waiting_for_a_free_worker_counts_as_running(self):
+        """Taken from the queue but not started: every worker is busy."""
+        _queue_training_run(_picked_up_at(timezone.now()))
+        self.client.force_authenticate(user=self.admin_user)
+
+        response = self.client.get(reverse("training-status"))
+
+        self.assertTrue(response.data["is_running"])
 
     def test_reports_a_pending_stop_request(self):
         control = TrainingControl.get()

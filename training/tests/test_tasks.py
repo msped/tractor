@@ -1,5 +1,6 @@
 import os
 import tempfile
+import uuid
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -29,7 +30,9 @@ from ..tasks import (
     _prepare_examples,
     _run_training_loop,
     collect_training_data_detailed,
+    forget_abandoned_run,
     train_model,
+    training_queue_entries,
 )
 from .base import NetworkBlockerMixin
 
@@ -1450,3 +1453,101 @@ class TrainingWaitsForProcessingTests(
         inner.assert_not_called()
         self.assertFalse(TrainingControl.get().is_running)
         release.assert_called_once()
+
+
+def _queue_training_run(lock):
+    """A train_model row in django-q's queue, as its broker writes one.
+
+    *lock* is when it is next due: the enqueue time while it waits, or
+    pickup plus Q_CLUSTER["retry"] once a worker has taken it.
+    """
+    from django_q.models import OrmQ
+    from django_q.signing import SignedPackage
+
+    return OrmQ.objects.create(
+        key="test",
+        payload=SignedPackage.dumps(
+            {
+                "id": uuid.uuid4().hex,
+                "name": "train",
+                "func": "training.tasks.train_model",
+                "args": (),
+                "kwargs": {"source": "training_docs"},
+            }
+        ),
+        lock=lock,
+    )
+
+
+def _picked_up_at(when):
+    from django_q.conf import Conf
+
+    return when + timedelta(seconds=Conf.RETRY)
+
+
+class AbandonedRunTests(NetworkBlockerMixin, TestCase):
+    """
+    A killed run never finishes, so its task stays in django-q's queue,
+    locked until pickup plus `retry`, then django-q starts it again: about
+    two hours later, training would begin by itself.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.started = timezone.now() - timedelta(hours=1)
+
+    def _run(self, heartbeat_at):
+        control = TrainingControl.get()
+        control.started_at = self.started
+        control.heartbeat_at = heartbeat_at
+        control.pid = 4242
+        control.save()
+
+    def _dead_run(self):
+        self._run(timezone.now() - timedelta(minutes=40))
+        return _queue_training_run(
+            _picked_up_at(self.started - timedelta(seconds=1))
+        )
+
+    def test_a_dead_runs_task_is_removed_so_it_isnt_started_again(self):
+        self._dead_run()
+
+        with self.assertLogs("training.tasks", "WARNING") as logs:
+            removed = forget_abandoned_run()
+
+        self.assertEqual(removed, 1)
+        self.assertEqual(training_queue_entries(), [])
+        self.assertIn("pid 4242", logs.output[0])
+
+    def test_a_live_runs_task_is_left_alone(self):
+        self._run(timezone.now())
+        _queue_training_run(_picked_up_at(self.started - timedelta(seconds=1)))
+
+        self.assertEqual(forget_abandoned_run(), 0)
+        self.assertEqual(len(training_queue_entries()), 1)
+
+    def test_a_run_still_waiting_to_be_picked_up_is_left_alone(self):
+        self._run(timezone.now() - timedelta(minutes=40))
+        _queue_training_run(timezone.now() - timedelta(minutes=1))
+
+        self.assertEqual(forget_abandoned_run(), 0)
+        self.assertEqual(len(training_queue_entries()), 1)
+
+    def test_a_newer_run_waiting_for_a_worker_is_left_alone(self):
+        """Taken by a worker after the dead run began, so it isn't the dead
+        run's; it is a new run every worker is too busy to start yet."""
+        self._dead_run()
+        newer = _queue_training_run(
+            _picked_up_at(timezone.now() - timedelta(minutes=5))
+        )
+
+        with self.assertLogs("training.tasks", "WARNING"):
+            self.assertEqual(forget_abandoned_run(), 1)
+
+        self.assertEqual([q.pk for q in training_queue_entries()], [newer.pk])
+
+    def test_nothing_happens_when_no_run_has_ever_started(self):
+        _queue_training_run(timezone.now())
+
+        self.assertEqual(forget_abandoned_run(), 0)
+        self.assertEqual(len(training_queue_entries()), 1)

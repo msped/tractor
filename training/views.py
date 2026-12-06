@@ -304,13 +304,14 @@ class TrainingStatusView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
-        from django_q.models import OrmQ
+        from .tasks import abandoned_queue_entries, training_queue_entries
 
-        queued = any(
-            q.func() == "training.tasks.train_model"
-            for q in OrmQ.objects.all()
-        )
         control = TrainingControl.get()
+        entries = training_queue_entries()
+        # A run that died leaves its row in the queue until it is cleared
+        # up; it isn't a run waiting to start.
+        abandoned = abandoned_queue_entries(control, entries)
+        queued = len(entries) > len(abandoned)
         # A live run doesn't begin training until documents already being
         # processed finish, and none can start while it is live, so a count
         # above zero means it is still waiting for them.
