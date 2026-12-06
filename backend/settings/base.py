@@ -263,7 +263,10 @@ GEMMA_GAP_FILL_MIN_CHARS = int(os.environ.get("GEMMA_GAP_FILL_MIN_CHARS", 30))
 
 Q_CLUSTER = {
     "name": "DjangORM",
-    "workers": 4,
+    # Worker processes, each processing one document at a time. Every worker
+    # loads its own copy of the models (about 3.6GB of RAM and 1.6GB of GPU
+    # memory each), so raise it only with memory to spare.
+    "workers": int(os.environ.get("QCLUSTER_WORKERS", 4)),
     # `timeout` is the default a worker may spend on a task and CAN be raised
     # per task (model training enqueues itself with timeout=7200). `retry` is
     # cluster-wide and cannot, so it has to exceed the longest per-task
