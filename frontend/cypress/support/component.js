@@ -18,6 +18,16 @@ import './commands'
 import '@cypress/code-coverage/support'
 
 import { mount } from 'cypress/react'
+import toast from 'react-hot-toast'
+
+// react-hot-toast keeps its toasts in one store for the whole spec file, and
+// every test mounts a fresh <Toaster /> that shows them. Without this a toast
+// from the previous test is still on screen: it covers buttons (Cypress waits
+// up to 4s for an error toast to leave before clicking) and makes "toast X
+// does not appear" checks wait for the old one to expire.
+beforeEach(() => {
+    toast.remove()
+})
 
 Cypress.Commands.add('mount', mount)
 
