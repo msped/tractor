@@ -55,4 +55,4 @@ jobs:
       - name: Generate and check coverage
         working-directory: ./frontend
         run: |
-          npx nyc report --reporter=lcov --reporter=text --check-coverage --lines 80 --functions 80 -- branches 80
+          npx nyc report --reporter=lcov --reporter=text --check-coverage --lines 80 --functions 80 --branches 80
