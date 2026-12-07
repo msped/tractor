@@ -123,6 +123,19 @@ class _ModelManagerBase:
                 cls._instance = cls()
             return cls._instance
 
+    @classmethod
+    def unload_cached(cls):
+        """Drop this process's cached model, if it has loaded one.
+
+        Doesn't create the singleton: SpanCat's loads the active model when
+        it is built, which is the opposite of what unloading is for. The next
+        get_model() loads it again.
+        """
+        with cls._lock:
+            instance = cls._instance
+        if instance is not None:
+            instance.model = instance.model_name = instance.model_entry = None
+
 
 class GLiNERModelManager(_ModelManagerBase):
     """Manages the GLiNER model singleton.

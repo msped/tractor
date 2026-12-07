@@ -387,6 +387,19 @@ class PresidioEngineProvider:
             return self._snapshot
 
     @classmethod
+    def drop_cached_snapshot(cls):
+        """Let go of the current snapshot and its spaCy model, if there is one.
+
+        The next acquire_snapshot() builds a new one. Documents still holding
+        the old snapshot keep it until they finish.
+        """
+        with cls._instance_lock:
+            instance = cls._instance
+        if instance is not None:
+            with instance._lock:
+                instance._snapshot = None
+
+    @classmethod
     def reset_for_tests(cls):
         with cls._instance_lock:
             cls._instance = None

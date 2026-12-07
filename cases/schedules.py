@@ -23,6 +23,15 @@ DAILY_JOBS = {
 # name → (task path, every N minutes). These start straight away.
 FREQUENT_JOBS = {
     "mark_stalled_processing": ("cases.tasks.mark_stalled_processing", 5),
+    # A training run starts the documents it held when it ends; this catches
+    # the ones held by a run that was killed before it could.
+    "release_waiting_documents": ("cases.tasks.release_waiting_documents", 5),
+    # A killed training run leaves its task in django-q's queue, which would
+    # start it again about two hours later. This removes it.
+    "forget_abandoned_training_run": (
+        "training.tasks.forget_abandoned_run",
+        5,
+    ),
 }
 
 # django-q keeps only the newest 250 successful Task rows, so a job running

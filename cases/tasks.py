@@ -65,6 +65,12 @@ def mark_stalled_processing():
     return _impl()
 
 
+def release_waiting_documents():
+    from .services import release_waiting_documents as _impl
+
+    return _impl()
+
+
 def find_and_flag_matching_text_in_case(redaction_id):
     from .services import find_and_flag_matching_text_in_case as _impl
 

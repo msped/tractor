@@ -15,6 +15,8 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from cases.models import Document
+
 from .models import (
     CustomRecognizer,
     LLMPromptSettings,
@@ -302,21 +304,43 @@ class TrainingStatusView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
-        from django_q.models import OrmQ
+        from .tasks import abandoned_queue_entries, training_queue_entries
 
-        queued = any(
-            q.func() == "training.tasks.train_model"
-            for q in OrmQ.objects.all()
-        )
         control = TrainingControl.get()
+        entries = training_queue_entries()
+        # A run that died leaves its row in the queue until it is cleared
+        # up; it isn't a run waiting to start.
+        abandoned = abandoned_queue_entries(control, entries)
+        queued = len(entries) > len(abandoned)
+        # A live run doesn't begin training until documents already being
+        # processed finish, and none can start while it is live, so a count
+        # above zero means it is still waiting for them.
+        waiting_for = (
+            Document.being_processed().count() if control.is_running else 0
+        )
         return Response(
             {
                 "is_running": control.is_running or queued,
                 "stop_requested": control.cancel_requested,
                 "started_at": control.started_at,
                 "is_stale": control.is_stale,
+                "waiting_for_documents": waiting_for,
             }
         )
+
+
+class TrainingWindowView(APIView):
+    """Whether document processing is held for a training run.
+
+    For the case page's banner, so any signed-in user can read it; the
+    training status above stays admin-only. Open exactly when processing is
+    held: a live run, not a queued or abandoned one.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({"is_open": TrainingControl.holds_processing()})
 
 
 class StopTrainingView(APIView):

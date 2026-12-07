@@ -447,7 +447,9 @@ class DocumentResubmitView(APIView):
 
 class DocumentCancelProcessingView(APIView):
     """
-    API view to cancel a document that is currently processing.
+    API view to cancel a document that is processing or waiting for a
+    training run. Either way it becomes Unprocessed, so a waiting document
+    is not started when the run ends.
     """
 
     permission_classes = [IsAuthenticated]
@@ -459,9 +461,14 @@ class DocumentCancelProcessingView(APIView):
         document = get_object_or_404(
             Document.objects.select_for_update(), id=document_id
         )
-        if document.status != Document.Status.PROCESSING:
+        if document.status not in (
+            Document.Status.PROCESSING,
+            Document.Status.WAITING,
+        ):
             return Response(
-                {"detail": "Document is not currently processing."},
+                {
+                    "detail": "Document is not processing or waiting for training."
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 

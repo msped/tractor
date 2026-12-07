@@ -17,6 +17,7 @@ from cases.models import Case, Document
 
 from ..models import Model, TrainingControl, TrainingDocument, TrainingRun
 from .base import NetworkBlockerMixin
+from .test_tasks import _picked_up_at, _queue_training_run
 
 User = get_user_model()
 MEDIA_ROOT = tempfile.mkdtemp()
@@ -465,6 +466,32 @@ class TrainingStatusViewTests(BaseTrainingAPITestCase):
         self.assertFalse(response.data["is_running"])
         self.assertTrue(response.data["is_stale"])
 
+    def test_a_dead_runs_leftover_task_doesnt_count_as_running(self):
+        """Otherwise the banner says training is in progress until someone
+        presses Stop, long after the run died."""
+        started = timezone.now() - timedelta(hours=1)
+        control = TrainingControl.get()
+        control.started_at = started
+        control.heartbeat_at = timezone.now() - timedelta(minutes=40)
+        control.pid = 321
+        control.save()
+        _queue_training_run(_picked_up_at(started - timedelta(seconds=1)))
+        self.client.force_authenticate(user=self.admin_user)
+
+        response = self.client.get(reverse("training-status"))
+
+        self.assertFalse(response.data["is_running"])
+        self.assertTrue(response.data["is_stale"])
+
+    def test_a_run_waiting_for_a_free_worker_counts_as_running(self):
+        """Taken from the queue but not started: every worker is busy."""
+        _queue_training_run(_picked_up_at(timezone.now()))
+        self.client.force_authenticate(user=self.admin_user)
+
+        response = self.client.get(reverse("training-status"))
+
+        self.assertTrue(response.data["is_running"])
+
     def test_reports_a_pending_stop_request(self):
         control = TrainingControl.get()
         control.cancel_requested = True
@@ -474,6 +501,48 @@ class TrainingStatusViewTests(BaseTrainingAPITestCase):
         response = self.client.get(reverse("training-status"))
 
         self.assertTrue(response.data["stop_requested"])
+
+
+class TrainingWindowViewTests(BaseTrainingAPITestCase):
+    """The case page's banner reads this, so every signed-in user can."""
+
+    def _run(self, heartbeat_at):
+        control = TrainingControl.get()
+        control.started_at = heartbeat_at
+        control.heartbeat_at = heartbeat_at
+        control.pid = 321
+        control.save()
+
+    def test_anonymous_users_are_refused(self):
+        response = self.client.get(reverse("training-window"))
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_a_regular_user_can_read_it(self):
+        self.client.force_authenticate(user=self.regular_user)
+
+        response = self.client.get(reverse("training-window"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {"is_open": False})
+
+    def test_open_while_a_run_is_live(self):
+        self._run(timezone.now())
+        self.client.force_authenticate(user=self.regular_user)
+
+        response = self.client.get(reverse("training-window"))
+
+        self.assertTrue(response.data["is_open"])
+
+    def test_closed_when_the_run_has_died(self):
+        """A stale run no longer holds documents, so the banner mustn't
+        say they're waiting for it."""
+        self._run(timezone.now() - timedelta(hours=3))
+        self.client.force_authenticate(user=self.regular_user)
+
+        response = self.client.get(reverse("training-window"))
+
+        self.assertFalse(response.data["is_open"])
 
 
 class StopTrainingViewTests(BaseTrainingAPITestCase):
@@ -758,3 +827,41 @@ class ValidateRegexViewTests(BaseTrainingAPITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class TrainingStatusWaitingCountTests(BaseTrainingAPITestCase):
+    """Before a run begins it waits for documents a worker is processing,
+    and the Training page says how many."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_authenticate(user=self.admin_user)
+        case = Case.objects.create(
+            case_reference="202614", data_subject_name="Count Test"
+        )
+        with patch("cases.models.async_task", return_value="task-id"):
+            started, self.queued = (
+                Document.objects.create(
+                    case=case,
+                    original_file=SimpleUploadedFile(f"{n}.txt", b"text"),
+                )
+                for n in ("started", "queued")
+            )
+        Document.objects.filter(pk=started.pk).update(
+            processing_started_at=timezone.now()
+        )
+
+    def test_a_live_run_reports_the_documents_still_processing(self):
+        control = TrainingControl.get()
+        control.started_at = control.heartbeat_at = timezone.now()
+        control.save()
+
+        response = self.client.get(reverse("training-status"))
+
+        # The queued one has no start time, so isn't waited for.
+        self.assertEqual(response.data["waiting_for_documents"], 1)
+
+    def test_no_run_reports_nothing_to_wait_for(self):
+        response = self.client.get(reverse("training-status"))
+
+        self.assertEqual(response.data["waiting_for_documents"], 0)

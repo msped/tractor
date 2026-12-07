@@ -147,6 +147,8 @@ On a GPU host, more slots pay off when several documents process at once. A docu
 
 `docker-compose-prod.yml` also sets `OLLAMA_KEEP_ALIVE=-1`, so Gemma stays loaded instead of unloading after 5 idle minutes. Loading it again took 55 seconds on the first chunk after a quiet spell. The cost is that Gemma holds its VRAM all the time. Gemma still loads once whenever the `ollama` container is created or restarted, for example after an upgrade that changes its settings, so the first document after that takes about 50 seconds longer.
 
+It also sets `LLAMA_ARG_CACHE_RAM=0`, which turns off the prompt cache in Ollama's llama-server. By default that cache grows to 8GB of host RAM as documents are processed, and restarting the workers doesn't free it, because it lives in the `ollama` container. Each document is different, so the cache saved about 1 second a chunk at most. With it on, it left SpanCat training without enough memory on a 32GB host (see [Training and memory](#training-and-memory)). With it off, llama-server stayed at about 4GB instead of 10–11GB, and the log says `prompt cache is disabled`.
+
 The worker logs Gemma's progress for each document: a line per chunk (`Gemma: report.docx — chunk 2/3 done in 16.5s, 4 suggestions`), a wait for Ollama of a second or more, a total with the number of chunks lost, and how many suggestions gap-fill kept (`Gap-fill: report.docx — kept 5 suggestions from 7 Gemma spans`).
 
 #### NVIDIA GPU passthrough
@@ -238,6 +240,26 @@ These are short test documents. Long documents take longer and use more memory p
 Only the `backend` container runs startup setup (database migrations, `collectstatic` and the first-run GLiNER download). The `worker` starts once the backend reports healthy, so on a fresh deployment it waits until that setup has finished, which can take several minutes while GLiNER downloads. If setup fails, the backend never becomes healthy and the worker does not start. Check `docker compose -f docker-compose-prod.yml logs backend`.
 
 All services except `nginx` use `restart: unless-stopped`, and `nginx` uses `restart: always`, so the stack comes back after a host reboot.
+
+### Training and memory
+
+SpanCat training runs on the CPU, inside one of the worker processes. At the default span-length ceiling of 40 (`SPANCAT_MAX_SPAN_TOKENS`), the training process peaked at 16–19GB of RAM in the runs measured so far. The peak grows with the ceiling and with the size of the corpus, so leave headroom as more documents are reviewed. See [Span-Length Ceiling](architecture.md#span-length-ceiling).
+
+Before training begins, the other worker processes restart and load no models until training ends, and the training worker drops its own. Measured on a 32GB host with four workers and Gemma loaded:
+
+- With every worker's models still loaded, available memory fell to about 1.5GB during training.
+- With the workers restarted, about 16.6GB was available before training. That rose to about 24.5GB with Ollama's prompt cache turned off, which `docker-compose-prod.yml` now does (see [Ollama](#ollama-contextual-ai)).
+- With the cache still on, available memory fell to about 1.7GB at the training peak of 18.6GB. With it off, the peak should leave about 9GB free. That figure is an estimate; it hasn't been measured during a full run yet.
+
+So a 32GB host has room for training at ceiling 40 only with the cache off, and not much to spare. On a smaller host, or at a higher ceiling, check the worker log at the start of a run:
+
+```bash
+docker compose -f docker-compose-prod.yml logs worker | grep "Available memory before training"
+```
+
+The figure takes the container's memory limit into account. If a run dies partway through and the host's kernel log shows the out-of-memory killer, the host needs more RAM or a lower ceiling.
+
+**Document processing pauses while training runs.** Users can still upload and resubmit documents. Those documents show **Waiting for training** and start automatically, oldest first, when the run ends, and the case page shows a banner meanwhile. Training first waits for any document already processing to finish, then took 33–45 minutes on that 32GB host at ceiling 40. Exports keep working throughout. Schedule training out of hours, and avoid starting a manual run while people are processing documents. See [The training window](architecture.md#the-training-window) for how it works.
 
 ### Database
 

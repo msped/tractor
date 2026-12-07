@@ -16,6 +16,7 @@ import SubjectIcon from '@mui/icons-material/Subject';
 import CloseIcon from '@mui/icons-material/Close';
 import DeleteIcon from '@mui/icons-material/Delete';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
 import NextLink from 'next/link';
 import { useSession } from "@/contexts/SessionContext";
 
@@ -25,6 +26,8 @@ const getStatusChipColor = (status) => {
     switch (status) {
         case 'Unprocessed':
             return 'default';
+        case 'Waiting for training':
+            return 'info';
         case 'Processing':
             return 'primary';
         case 'Ready for Review':
@@ -36,6 +39,16 @@ const getStatusChipColor = (status) => {
         default:
             return 'default';
     }
+};
+
+// Statuses that change without the user doing anything, so are polled.
+// A document held for training moves to Processing when the run ends.
+const POLLED_STATUSES = ['Processing', 'Waiting for training'];
+
+const getStatusChipIcon = (status) => {
+    if (status === 'Processing') return <CircularProgress size={10} />;
+    if (status === 'Waiting for training') return <HourglassEmptyIcon />;
+    return undefined;
 };
 
 // Why a document is in Error, from the API's `processing_error`.
@@ -59,18 +72,19 @@ export const DocumentListItem = ({
 
     const { session } = useSession();
 
-    // This useEffect handles polling for a newly uploaded document.
-    // Once the status is no longer 'Processing', it calls the parent's update function
-    // and stops its own polling.
+    // Polls a document whose status will change by itself (processing, or
+    // waiting for training). Once the status changes, it calls the parent's
+    // update function and stops its own polling; the refreshed document
+    // starts polling again if it is still in one of those statuses.
     useEffect(() => {
-        if (doc.status !== 'Processing' || !session?.user) {
+        if (!POLLED_STATUSES.includes(doc.status) || !session?.user) {
             return;
         }
 
         const intervalId = setInterval(async () => {
             try {
                 const updatedDoc = await getDocument(doc.id);
-                if (updatedDoc.status !== 'Processing') {
+                if (updatedDoc.status !== doc.status) {
                     clearInterval(intervalId);
                     handleDocumentUpdate();
                 }
@@ -117,7 +131,7 @@ export const DocumentListItem = ({
                             </span>
                         </Tooltip>
                     )}
-                    {doc.status === 'Processing' && (
+                    {POLLED_STATUSES.includes(doc.status) && (
                         <Tooltip title="Cancel processing">
                             <span>
                                 <IconButton aria-label="cancel processing" onClick={() => onCancelProcessing(doc.id)}>
@@ -144,9 +158,7 @@ export const DocumentListItem = ({
                     <Stack direction="row" spacing={2} alignItems="center">
                         <Typography variant="body1">{doc.filename}</Typography>
                         <Chip
-                            icon={doc.status === 'Processing' && (
-                                <CircularProgress size={10} />
-                            )}
+                            icon={getStatusChipIcon(doc.status)}
                             label={doc.status}
                             color={getStatusChipColor(doc.status)}
                             size="small"

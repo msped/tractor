@@ -110,6 +110,15 @@ export const getTrainingStatus = async () => {
     }
 };
 
+export const getTrainingWindow = async () => {
+    try {
+        const response = await apiClient.get(`/training-window`);
+        return response.data;
+    } catch (error) {
+        throwApiError(error, 'Failed to check whether training is in progress.');
+    }
+};
+
 export const stopTraining = async () => {
     try {
         const response = await apiClient.post(`/model-management/training/stop`);

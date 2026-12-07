@@ -93,12 +93,56 @@ class TrainingControl(SingletonModel):
         """A run that claimed to start but has stopped checking in."""
         return self.heartbeat_at is not None and not self.is_running
 
+    @classmethod
+    def holds_processing(cls, *, lock=False):
+        """Whether document processing waits for a live training run.
+
+        This is the training window: training needs the host's memory, so
+        while a run is live no document starts processing. Keyed on the
+        heartbeat, so a run that died stops holding once it goes stale.
+
+        With ``lock=True`` the row is locked until the caller's transaction
+        ends, so a run can't be released between this check and whatever the
+        caller writes because of it. Must then be called inside
+        transaction.atomic().
+        """
+        control = cls.objects.filter(pk=1)
+        if lock:
+            control = control.select_for_update()
+        control = control.first()
+        return control is not None and control.is_running
+
     def __str__(self):
         if self.is_running:
             return f"Training running since {self.started_at} (pid {self.pid})"
         if self.is_stale:
             return f"Training abandoned, last seen {self.heartbeat_at}"
         return "No training running"
+
+
+class WorkerRecycle(models.Model):
+    """
+    A worker that has taken one of a training run's recycle tasks.
+
+    Before training, the run asks every other worker to restart (see
+    training.worker_memory). Each recycle task records its process here and
+    waits until all of them have arrived, so one idle worker can't finish one
+    and take a second while another idle worker keeps its models. The rows
+    are only a meeting point: the next round clears them.
+    """
+
+    group = models.CharField(max_length=64)
+    pid = models.IntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group", "pid"], name="unique_worker_recycle_pid"
+            )
+        ]
+
+    def __str__(self):
+        return f"Worker {self.pid} in {self.group}"
 
 
 class Model(models.Model):

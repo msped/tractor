@@ -18,6 +18,7 @@ from training.loader import (
     GLiNERModelManager,
     SpanCatModelManager,
 )
+from training.models import TrainingControl
 from training.services import extract_entities_from_text
 
 from .disclosure import withheld_spans
@@ -168,8 +169,31 @@ def process_document_and_create_redactions(document_id):
             document.save(update_fields=["status", "processing_finished_at"])
         raise ProcessingFailed(INTERRUPTED)
 
-    document.processing_started_at = timezone.now()
-    document.save(update_fields=["processing_started_at"])
+    # A run queued before a training run started waits for it like a new
+    # upload, before any model is loaded (see TrainingControl.holds_processing).
+    # The training row is locked before the document, the same order as
+    # release_waiting_documents, so the two can't deadlock.
+    #
+    # The start time is written under the same lock. A training run waits
+    # for documents that have one (Document.being_processed), and claiming
+    # a run updates the locked row, so a run can't be claimed between this
+    # check and the start time and then miss this document.
+    with transaction.atomic():
+        if TrainingControl.holds_processing(lock=True):
+            if run.lock() is None:
+                _log_discarded_run(document.id)
+                return
+            document.status = Document.Status.WAITING
+            document.processing_task_id = None
+            document.save(update_fields=["status", "processing_task_id"])
+            logger.info(
+                "Document %s is waiting for the training run to finish.",
+                document.id,
+            )
+            return
+
+        document.processing_started_at = timezone.now()
+        document.save(update_fields=["processing_started_at"])
 
     gliner_manager = GLiNERModelManager.get_instance()
     spancat_manager = SpanCatModelManager.get_instance()
@@ -287,6 +311,46 @@ def process_document_and_create_redactions(document_id):
 # dead: django-q's guard allows a few seconds over, and the sweep itself only
 # runs every 5 minutes.
 _STALLED_MARGIN = timedelta(minutes=5)
+
+
+def release_waiting_documents():
+    """
+    Start every document held for a training run, oldest upload first, and
+    return how many were started.
+
+    A run calls this when it ends. A run killed outright never gets that
+    far, so the schedule also calls it every few minutes. Nothing is started
+    while a run is live, so calling it then is harmless.
+
+    Each document is re-read under a row lock so one cancelled meanwhile
+    stays cancelled. The training row is locked first, in the same order as
+    the processing task's own check, so the two can't deadlock.
+    """
+    waiting = (
+        Document.objects.filter(status=Document.Status.WAITING)
+        .order_by("uploaded_at")
+        .values_list("pk", flat=True)
+    )
+    released = 0
+    for pk in list(waiting):
+        with transaction.atomic():
+            if TrainingControl.holds_processing(lock=True):
+                # A new run has started; it releases them when it ends.
+                break
+            document = (
+                Document.objects.select_for_update()
+                .filter(pk=pk, status=Document.Status.WAITING)
+                .first()
+            )
+            if document is None:
+                continue
+            document.start_processing()
+            released += 1
+    if released:
+        logger.info(
+            "Started %d document(s) held for the training run.", released
+        )
+    return released
 
 
 def mark_stalled_processing():

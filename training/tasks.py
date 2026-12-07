@@ -2,6 +2,7 @@ import logging
 import os
 import random
 import shutil
+import time
 from datetime import timedelta
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from django.utils import timezone
 
 from cases.models import Document
 
+from . import worker_memory
 from .extraction import extract_annotated_text
 from .models import (
     Model,
@@ -273,12 +275,134 @@ def train_model(source="redactions", user=None):
         return
 
     try:
+        try:
+            _wait_for_running_documents()
+            worker_memory.free_memory_for_training(_abort_if_stopped)
+        except TrainingStopped as stop:
+            print(
+                f"Training stopped on request ({stop}). Nothing was trained."
+            )
+            return
         _train_model_inner(source)
     finally:
         # Whatever happened — finished, stopped, or raised — the slot is
         # given back. Only an outright kill can leave it held, and that is
         # precisely the case the stale heartbeat is there to reveal.
         _release_run()
+        _release_held_documents()
+        # This worker restarts once the task returns, handing back what is
+        # left of the training peak instead of holding it until a redeploy.
+        worker_memory.recycle_this_worker()
+
+
+_TRAIN_MODEL = "training.tasks.train_model"
+
+
+def training_queue_entries():
+    """django-q queue rows for training runs, including ones in progress.
+
+    A worker's pusher locks a row when it takes the task, until pickup plus
+    Q_CLUSTER["retry"], and the row is only deleted when the task finishes.
+    """
+    from django_q.models import OrmQ
+
+    return [q for q in OrmQ.objects.all() if q.func() == _TRAIN_MODEL]
+
+
+def abandoned_queue_entries(control, entries=None):
+    """The queue rows a run that died left behind.
+
+    A killed run never finishes, so its row stays locked until django-q
+    re-delivers it, about two hours after pickup, and training would start
+    again on its own. Only once the run's heartbeat is stale, and only rows
+    a worker took (locked into the future) no later than the run claimed the
+    slot: a row still waiting, or one a worker took since, is a new run.
+    """
+    from django_q.conf import Conf
+
+    if not control.is_stale or control.started_at is None:
+        return []
+    if entries is None:
+        entries = training_queue_entries()
+    now = timezone.now()
+    retry = timedelta(seconds=Conf.RETRY)
+    return [
+        q
+        for q in entries
+        if q.lock > now and q.lock - retry <= control.started_at
+    ]
+
+
+def forget_abandoned_run():
+    """Scheduled: remove the queue row of a training run that died.
+
+    Returns how many were removed. Within about 20 minutes of a kill (the
+    heartbeat going stale plus the schedule's interval), well before
+    django-q would re-deliver it.
+    """
+    from django_q.models import OrmQ
+
+    from .models import TrainingControl
+
+    control = TrainingControl.get()
+    abandoned = abandoned_queue_entries(control)
+    if not abandoned:
+        return 0
+    OrmQ.objects.filter(pk__in=[q.pk for q in abandoned]).delete()
+    logger.warning(
+        "Removed %d training task(s) left in the queue by a run that stopped "
+        "responding (pid %s, last seen %s), so it isn't started again.",
+        len(abandoned),
+        control.pid,
+        control.heartbeat_at,
+    )
+    return len(abandoned)
+
+
+# How often a run waiting for documents checks whether they have finished.
+_WAIT_POLL_SECONDS = 5
+
+
+def _wait_for_running_documents():
+    """Let documents a worker is processing finish before training begins.
+
+    Claiming the run has already stopped new ones starting (see
+    TrainingControl.holds_processing), so this ends once the last running
+    document finishes. A processing task can't outlive the cluster timeout,
+    and mark_stalled_processing moves one whose worker died to Error, so it
+    always ends. Beats and honours Stop like any other stage.
+    """
+    last_count = None
+    while True:
+        _abort_if_stopped("while waiting for documents to finish processing")
+        count = Document.being_processed().count()
+        if count == 0:
+            return
+        if count != last_count:
+            print(
+                f"Waiting for {count} document(s) to finish processing "
+                "before training."
+            )
+            last_count = count
+        time.sleep(_WAIT_POLL_SECONDS)
+
+
+def _release_held_documents():
+    """Start the documents held while the run was live.
+
+    After _release_run, or start_processing would only hold them again. A
+    failure here is logged, not raised, so it can't hide the training
+    error; the schedule's backstop picks them up a few minutes later.
+    """
+    from cases.services import release_waiting_documents
+
+    try:
+        release_waiting_documents()
+    except Exception:
+        logger.exception(
+            "Could not start the documents held for training; the "
+            "scheduled release will retry."
+        )
 
 
 def _train_model_inner(source):

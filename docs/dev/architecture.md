@@ -58,6 +58,39 @@ The reason is read back from django-q's `Task` row for the document's `processin
 
 Recurring jobs are `Schedule` rows written from `post_migrate` (`cases/schedules.py`); django-q has no setting for them. The sweep's successful runs aren't saved, so 288 runs a day don't push other tasks' history out of django-q's 250-row limit.
 
+### The training window
+
+SpanCat training runs on the CPU inside one of the django-q workers and peaks at about 16GB of RAM. Every worker also keeps the models it loaded while processing documents, about 3.6GB each on a GPU host. To stop a training run from running the host out of memory, document processing is held while a run is live, and the workers' memory is freed before training begins. This period is the **training window**. It is always on and has no setting.
+
+**Open and closed.** The window is open while `TrainingControl.is_running` is true: a run has claimed the training slot and its heartbeat is fresh. It opens when `train_model` claims the slot in a worker, not when the task is queued or scheduled. It closes when the run releases the slot in its `finally` block, whether it finished, failed or was stopped. A run that is killed outright stops holding once its heartbeat is older than `STALE_AFTER` (15 minutes), without anything clearing it.
+
+**Holding documents.** While the window is open:
+
+- `Document.start_processing`, the single enqueue point for uploads and resubmits, sets the document to `WAITING` ("Waiting for training") instead of queueing it.
+- The processing task checks the window when it starts, before loading any models, and sets `WAITING` if it is open. This covers documents queued before the window opened. The check and the document's start time are written under a lock on the `TrainingControl` row, so a run can't claim the slot in between. Locks are always taken in the same order, `TrainingControl` row first and then `Document` row, so the two paths can't deadlock.
+- Cancelling a `WAITING` document makes it `UNPROCESSED`, so it isn't released later.
+- Exports and every other task run as normal. Only document processing is held.
+
+**Waiting for running documents.** Once the run has claimed the slot, it waits until `Document.being_processed()` is empty: documents that are `PROCESSING` and have a start time. A queued document has no start time and holds no memory, so the run doesn't wait for it. Its task holds it as `WAITING` when a worker picks it up. While it waits, the run keeps its heartbeat fresh and honours Stop, and the Training page shows how many documents it is waiting for. The wait counts against training's 7200-second task timeout. That leaves plenty of room, because a processing task can't outlive the 1800-second cluster timeout.
+
+**Freeing worker memory** (`training/worker_memory.py`). Dropping a worker's cached models frees at most about 1.3GB, because the rest is held by the process itself. Restarting it frees about 3.6GB. A django-q worker can only be restarted from inside: after each task, django-q2's worker loop calls `rss_check()`, which reads `Conf.MAX_RSS`, and leaves cleanly if it is over the limit. A task that sets `Conf.MAX_RSS = 1` therefore makes its own worker leave once the task's result is queued. The sentinel starts a replacement, which loads no models until its next document. A test pins this behaviour, so a django-q2 upgrade that changes it fails loudly. Never kill an idle worker from outside. An idle worker holds the task queue's read lock while it waits on the queue, so killing it deadlocks the whole cluster.
+
+1. The run queues one `recycle_idle_worker` task for each other worker (`workers - 1`).
+2. Each recycle task records its process ID in a `WorkerRecycle` row, then waits until every recycle task has been picked up, or 30 seconds pass. Waiting together means each idle worker takes exactly one. Without it, one worker could finish its task and take a second one, and another idle worker would keep its models. A worker busy with an export doesn't hold the others up for longer than the 30 seconds.
+3. The run waits up to 60 seconds for the recycle tasks' results. If not all of them arrive in time, it logs a warning and trains anyway.
+4. The training worker can't restart itself before training, because it is the one running it. It drops its own cached models instead: GLiNER, SpanCat and the Presidio snapshot with its spaCy model. Then it runs `gc` and, on a CUDA host, empties PyTorch's GPU cache. About 2.3GB stays behind.
+5. The run logs the memory available to it, using the container's cgroup limit when that is lower than the host's figure, and then trains.
+
+When the run ends, however it ends, `train_model` also sets `Conf.MAX_RSS = 1` in its `finally` block. The training worker then restarts too, handing back what is left of the training peak.
+
+**Releasing.** After releasing the slot, `train_model`'s `finally` block starts every `WAITING` document through `start_processing`, oldest upload first. It releases the slot first, because otherwise `start_processing` would only hold them again. If releasing fails, the error is logged rather than raised, so it can't hide a training error. The `release_waiting_documents` job in `cases/schedules.py` runs every 5 minutes as a backstop. It starts `WAITING` documents when no run is live, and does nothing while one is. After a killed run, held documents start within about 20 minutes: the stale heartbeat plus the job interval.
+
+**A killed run's task.** django-q deletes a task's queue row only when the task finishes, and a worker that takes a task locks its row until pickup plus `retry` (7500 s). A killed run never finishes, so django-q would start it again about two hours later. The `forget_abandoned_training_run` job (`training.tasks.forget_abandoned_run`, every 5 minutes) removes it once the run's heartbeat is stale. It removes only rows a worker took no later than the dead run claimed the slot. A row still waiting in the queue, or one a worker took since, is a new run and stays. The Training page's status ignores the same rows, so it stops saying training is in progress as soon as the heartbeat goes stale. A killed run also leaves an empty model folder in `nlp_models/`, because it never reaches the clean-up in its `except` block.
+
+**No memory check before training.** Training doesn't refuse or delay itself when free memory looks low. Its peak depends on the span-length ceiling and the corpus, so any fixed threshold would be a guess, and it could refuse training on a host where it fits. With processing held and the other workers restarted, training is by far the largest process, so it is the one the kernel's out-of-memory killer picks. The available-memory log line shows whether a failed run was short of memory, and [deployment.md](deployment.md#training-and-memory) states what training needs.
+
+**What users see.** A held document shows a "Waiting for training" chip, and the document list keeps polling it until it starts. The case page shows a banner while the window is open. Its data comes from `GET /api/training-window`, which any signed-in user can read, because the training status endpoint is for administrators only.
+
 ## API Endpoints
 
 All endpoints are prefixed with `/api/`.
@@ -141,6 +174,7 @@ handled by better-auth on the Next.js frontend, not Django.
 | GET    | `/schedules`              | List training schedules   |
 | POST   | `/schedules`              | Create training schedule  |
 | GET    | `/training-runs`          | List training run history |
+| GET    | `/training-window`        | Whether document processing is held for training (any signed-in user) |
 | GET    | `/llm-prompt-settings`    | Get LLM system prompt     |
 | PATCH  | `/llm-prompt-settings`    | Update LLM system prompt  |
 

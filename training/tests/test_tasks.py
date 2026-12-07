@@ -1,5 +1,6 @@
 import os
 import tempfile
+import uuid
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -10,6 +11,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from docx import Document as DocxDocument
 from docx.enum.text import WD_COLOR_INDEX
+from freezegun import freeze_time
 
 from cases.models import Case, ExemptionTemplate, Redaction
 from cases.models import Document as CaseDocument
@@ -28,11 +30,28 @@ from ..tasks import (
     _prepare_examples,
     _run_training_loop,
     collect_training_data_detailed,
+    forget_abandoned_run,
     train_model,
+    training_queue_entries,
 )
 from .base import NetworkBlockerMixin
 
 User = get_user_model()
+
+
+class WorkerMemoryPatchedMixin:
+    """Stand in for freeing worker memory around a run.
+
+    Unpatched, a run would queue recycle tasks no worker runs here, wait out
+    the timeout for them, and leave Conf.MAX_RSS set for the rest of the
+    suite. What it does is covered in test_worker_memory.
+    """
+
+    def setUp(self):
+        super().setUp()
+        patcher = patch("training.tasks.worker_memory")
+        self.worker_memory = patcher.start()
+        self.addCleanup(patcher.stop)
 
 
 def create_test_docx(path, highlights, multi_paragraph=False):
@@ -559,10 +578,11 @@ class CollectTrainingDataTableTests(NetworkBlockerMixin, TestCase):
 
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_model_train"))
-class TrainModelTests(NetworkBlockerMixin, TestCase):
+class TrainModelTests(WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase):
     """Tests for the full SpanCat training pipeline."""
 
     def setUp(self):
+        super().setUp()
         self.user = User.objects.create_user("trainuser", password="password")
 
     @classmethod
@@ -908,7 +928,9 @@ class CollectTrainingDataDetailedEdgeCasesTests(NetworkBlockerMixin, TestCase):
 
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_media_stop"))
-class TrainingStopTests(NetworkBlockerMixin, TestCase):
+class TrainingStopTests(
+    WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase
+):
     """Stopping a run must leave nothing behind and nothing registered."""
 
     def _nlp(self):
@@ -1159,7 +1181,9 @@ class SplitLongAnnotationTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(len(spans), 1)
 
 
-class TrainingHeartbeatTests(NetworkBlockerMixin, TestCase):
+class TrainingHeartbeatTests(
+    WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase
+):
     """
     A run has to say it is alive. Inferring it from the task queue was wrong
     in the way that mattered: when django-q reaped a task at its timeout the
@@ -1219,6 +1243,91 @@ class TrainingHeartbeatTests(NetworkBlockerMixin, TestCase):
         self.assertFalse(TrainingControl.get().is_running)
         self.assertIsNone(TrainingControl.get().started_at)
 
+    @patch("cases.services.release_waiting_documents")
+    @patch("training.tasks._train_model_inner")
+    def test_held_documents_are_released_however_the_run_ends(
+        self, inner, release
+    ):
+        """Finished, stopped (TrainingStopped is handled inside) or raised,
+        the documents held for the run start once the slot is free."""
+        seen = []
+        release.side_effect = lambda: seen.append(
+            TrainingControl.get().is_running
+        )
+
+        for outcome in (None, RuntimeError("boom")):
+            with self.subTest(outcome=outcome):
+                inner.side_effect = outcome
+                try:
+                    train_model(source="training_docs")
+                except RuntimeError:
+                    pass
+
+        # Released after the slot was given back, or start_processing would
+        # only hold them again.
+        self.assertEqual(seen, [False, False])
+
+    @patch("cases.services.release_waiting_documents")
+    @patch("training.tasks._train_model_inner")
+    def test_a_failed_release_does_not_hide_the_training_error(
+        self, inner, release
+    ):
+        inner.side_effect = RuntimeError("training broke")
+        release.side_effect = RuntimeError("release broke")
+
+        with self.assertRaisesMessage(RuntimeError, "training broke"):
+            train_model(source="training_docs")
+
+    @patch("training.tasks._train_model_inner")
+    def test_the_training_worker_restarts_however_the_run_ends(self, inner):
+        """It hands back what is left of the training peak instead of
+        holding it until the next deploy."""
+        for outcome in (None, RuntimeError("boom")):
+            with self.subTest(outcome=outcome):
+                self.worker_memory.reset_mock()
+                inner.side_effect = outcome
+                try:
+                    train_model(source="training_docs")
+                except RuntimeError:
+                    pass
+
+                self.worker_memory.recycle_this_worker.assert_called_once()
+
+    @patch("training.tasks._train_model_inner")
+    def test_memory_is_freed_before_training_begins(self, inner):
+        inner.side_effect = lambda _source: (
+            self.worker_memory.free_memory_for_training.assert_called_once()
+        )
+
+        train_model(source="training_docs")
+
+        inner.assert_called_once()
+
+    @patch("training.tasks._train_model_inner")
+    def test_stop_while_freeing_memory_ends_the_run_without_training(
+        self, inner
+    ):
+        self.worker_memory.free_memory_for_training.side_effect = (
+            TrainingStopped("while restarting the other workers")
+        )
+
+        train_model(source="training_docs")
+
+        inner.assert_not_called()
+        self.assertFalse(TrainingControl.get().is_running)
+        self.worker_memory.recycle_this_worker.assert_called_once()
+
+    @patch("training.tasks._train_model_inner")
+    def test_a_run_that_never_started_leaves_its_worker_alone(self, inner):
+        control = TrainingControl.get()
+        control.heartbeat_at = timezone.now()
+        control.save()
+
+        train_model(source="training_docs")
+
+        self.worker_memory.free_memory_for_training.assert_not_called()
+        self.worker_memory.recycle_this_worker.assert_not_called()
+
     @patch("training.tasks._train_model_inner")
     def test_claiming_clears_a_stale_stop_request(self, inner):
         control = TrainingControl.get()
@@ -1228,3 +1337,217 @@ class TrainingHeartbeatTests(NetworkBlockerMixin, TestCase):
         train_model(source="training_docs")
 
         self.assertFalse(TrainingControl.get().cancel_requested)
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_media_wait"))
+class TrainingWaitsForProcessingTests(
+    WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase
+):
+    """
+    Training needs the host's memory, so it doesn't begin while a worker is
+    still processing a document. It lets the document finish rather than
+    cancel someone's work.
+    """
+
+    def setUp(self):
+        super().setUp()
+        case = Case.objects.create(
+            case_reference="202613", data_subject_name="Wait Test"
+        )
+        with patch("cases.models.async_task", return_value="task-id"):
+            self.doc = CaseDocument.objects.create(
+                case=case,
+                original_file=SimpleUploadedFile("running.txt", b"text"),
+            )
+
+    def _mark_started(self):
+        CaseDocument.objects.filter(pk=self.doc.pk).update(
+            processing_started_at=timezone.now()
+        )
+
+    def _finish(self):
+        CaseDocument.objects.filter(pk=self.doc.pk).update(
+            status=CaseDocument.Status.READY_FOR_REVIEW
+        )
+
+    @patch("training.tasks.time.sleep")
+    @patch("training.tasks._train_model_inner")
+    def test_training_begins_once_the_running_document_finishes(
+        self, inner, sleep
+    ):
+        self._mark_started()
+        sleep.side_effect = lambda _seconds: self._finish()
+
+        train_model(source="training_docs")
+
+        sleep.assert_called_once()
+        inner.assert_called_once_with("training_docs")
+
+    @patch("training.tasks.time.sleep")
+    @patch("training.tasks._train_model_inner")
+    def test_workers_restart_only_once_no_document_is_processing(
+        self, inner, sleep
+    ):
+        """A worker mid-document isn't idle, so it couldn't take its
+        recycle task and would keep its models through training."""
+        self._mark_started()
+        sleep.side_effect = lambda _seconds: self._finish()
+        processing_when_freed = []
+        self.worker_memory.free_memory_for_training.side_effect = (
+            lambda _should_stop: processing_when_freed.append(
+                CaseDocument.being_processed().count()
+            )
+        )
+
+        train_model(source="training_docs")
+
+        self.assertEqual(processing_when_freed, [0])
+
+    @patch("training.tasks.time.sleep")
+    @patch("training.tasks._train_model_inner")
+    def test_a_document_still_in_the_queue_is_not_waited_for(
+        self, inner, sleep
+    ):
+        """It has no start time and holds no memory; its task holds it for
+        training when a worker picks it up. Waiting for it would never end
+        if training had the only worker."""
+        train_model(source="training_docs")
+
+        sleep.assert_not_called()
+        inner.assert_called_once()
+
+    @patch("training.tasks._train_model_inner")
+    def test_the_run_stays_visible_while_it_waits(self, inner):
+        self._mark_started()
+        seen = []
+
+        with freeze_time(timezone.now()) as frozen:
+
+            def _sleep(_seconds):
+                # Longer than STALE_AFTER in total, so a run that stopped
+                # beating while it waited would look dead.
+                frozen.tick(timedelta(minutes=10))
+                seen.append(TrainingControl.get().is_running)
+                if len(seen) == 3:
+                    self._finish()
+
+            with patch("training.tasks.time.sleep", side_effect=_sleep):
+                train_model(source="training_docs")
+
+        self.assertEqual(seen, [True, True, True])
+        inner.assert_called_once()
+
+    @patch("cases.services.release_waiting_documents")
+    @patch("training.tasks.time.sleep")
+    @patch("training.tasks._train_model_inner")
+    def test_stop_while_waiting_ends_the_run_without_training(
+        self, inner, sleep, release
+    ):
+        self._mark_started()
+        sleep.side_effect = lambda _seconds: TrainingControl.objects.filter(
+            pk=1
+        ).update(cancel_requested=True)
+
+        train_model(source="training_docs")
+
+        inner.assert_not_called()
+        self.assertFalse(TrainingControl.get().is_running)
+        release.assert_called_once()
+
+
+def _queue_training_run(lock):
+    """A train_model row in django-q's queue, as its broker writes one.
+
+    *lock* is when it is next due: the enqueue time while it waits, or
+    pickup plus Q_CLUSTER["retry"] once a worker has taken it.
+    """
+    from django_q.models import OrmQ
+    from django_q.signing import SignedPackage
+
+    return OrmQ.objects.create(
+        key="test",
+        payload=SignedPackage.dumps(
+            {
+                "id": uuid.uuid4().hex,
+                "name": "train",
+                "func": "training.tasks.train_model",
+                "args": (),
+                "kwargs": {"source": "training_docs"},
+            }
+        ),
+        lock=lock,
+    )
+
+
+def _picked_up_at(when):
+    from django_q.conf import Conf
+
+    return when + timedelta(seconds=Conf.RETRY)
+
+
+class AbandonedRunTests(NetworkBlockerMixin, TestCase):
+    """
+    A killed run never finishes, so its task stays in django-q's queue,
+    locked until pickup plus `retry`, then django-q starts it again: about
+    two hours later, training would begin by itself.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.started = timezone.now() - timedelta(hours=1)
+
+    def _run(self, heartbeat_at):
+        control = TrainingControl.get()
+        control.started_at = self.started
+        control.heartbeat_at = heartbeat_at
+        control.pid = 4242
+        control.save()
+
+    def _dead_run(self):
+        self._run(timezone.now() - timedelta(minutes=40))
+        return _queue_training_run(
+            _picked_up_at(self.started - timedelta(seconds=1))
+        )
+
+    def test_a_dead_runs_task_is_removed_so_it_isnt_started_again(self):
+        self._dead_run()
+
+        with self.assertLogs("training.tasks", "WARNING") as logs:
+            removed = forget_abandoned_run()
+
+        self.assertEqual(removed, 1)
+        self.assertEqual(training_queue_entries(), [])
+        self.assertIn("pid 4242", logs.output[0])
+
+    def test_a_live_runs_task_is_left_alone(self):
+        self._run(timezone.now())
+        _queue_training_run(_picked_up_at(self.started - timedelta(seconds=1)))
+
+        self.assertEqual(forget_abandoned_run(), 0)
+        self.assertEqual(len(training_queue_entries()), 1)
+
+    def test_a_run_still_waiting_to_be_picked_up_is_left_alone(self):
+        self._run(timezone.now() - timedelta(minutes=40))
+        _queue_training_run(timezone.now() - timedelta(minutes=1))
+
+        self.assertEqual(forget_abandoned_run(), 0)
+        self.assertEqual(len(training_queue_entries()), 1)
+
+    def test_a_newer_run_waiting_for_a_worker_is_left_alone(self):
+        """Taken by a worker after the dead run began, so it isn't the dead
+        run's; it is a new run every worker is too busy to start yet."""
+        self._dead_run()
+        newer = _queue_training_run(
+            _picked_up_at(timezone.now() - timedelta(minutes=5))
+        )
+
+        with self.assertLogs("training.tasks", "WARNING"):
+            self.assertEqual(forget_abandoned_run(), 1)
+
+        self.assertEqual([q.pk for q in training_queue_entries()], [newer.pk])
+
+    def test_nothing_happens_when_no_run_has_ever_started(self):
+        _queue_training_run(timezone.now())
+
+        self.assertEqual(forget_abandoned_run(), 0)
+        self.assertEqual(len(training_queue_entries()), 1)

@@ -98,6 +98,10 @@ services:
       # How many requests Ollama works on at once, set from the app's own
       # OLLAMA_MAX_CONCURRENT so the two always match.
       OLLAMA_NUM_PARALLEL: ${OLLAMA_MAX_CONCURRENT:-1}
+      # Turn off llama-server's prompt cache, which grows to 8GB of host RAM
+      # by default. Every document is different, so it saves about 1s a chunk
+      # at most, and it ate the headroom SpanCat training needs.
+      LLAMA_ARG_CACHE_RAM: "0"
     # For an NVIDIA GPU, add the docker-compose-prod.gpu.yml override.
 
 volumes:

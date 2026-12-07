@@ -11,7 +11,7 @@ from django.utils import timezone
 from django_cleanup import cleanup
 from django_q.tasks import async_task
 
-from training.models import Model, SingletonModel
+from training.models import Model, SingletonModel, TrainingControl
 
 from .audit import case_audit_entries, log_bulk_update, purge_audit_entries
 
@@ -194,6 +194,8 @@ class Document(models.Model):
 
     class Status(models.TextChoices):
         UNPROCESSED = "UNPROCESSED", "Unprocessed"
+        # Held while a training run is live; started when it ends.
+        WAITING = "WAITING", "Waiting for training"
         PROCESSING = "PROCESSING", "Processing"
         READY_FOR_REVIEW = "READY", "Ready for Review"
         COMPLETED = "COMPLETED", "Completed"
@@ -266,18 +268,46 @@ class Document(models.Model):
         is on the document. Otherwise a run could start without its id and,
         after a cancel and quick resubmit, take the resubmitted run for its
         own (see cases.services._RunOwnership).
+
+        While a training run is live nothing is enqueued: the document is
+        held as WAITING and None is returned, and it is started when the run
+        ends (see cases.services.release_waiting_documents). The training
+        row is locked for the check, so a run that is just ending can't
+        release documents between this check and the WAITING write.
         """
         with transaction.atomic():
-            task_id = async_task(
-                "cases.tasks.process_document_and_create_redactions", self.id
-            )
+            if TrainingControl.holds_processing(lock=True):
+                task_id = None
+                new_status = self.Status.WAITING
+            else:
+                task_id = async_task(
+                    "cases.tasks.process_document_and_create_redactions",
+                    self.id,
+                )
+                new_status = self.Status.PROCESSING
             Document.objects.filter(pk=self.pk).update(
-                status=self.Status.PROCESSING,
+                status=new_status,
                 processing_task_id=task_id,
                 processing_started_at=None,
                 processing_finished_at=None,
             )
+        # The upload response is built from this instance.
+        self.status = new_status
+        self.processing_task_id = task_id
         return task_id
+
+    @classmethod
+    def being_processed(cls):
+        """
+        Documents a worker has started on and not yet finished.
+
+        A document still in the queue is PROCESSING too, but has no start
+        time. It isn't included: it holds no memory yet, and when a worker
+        picks it up during a training run its task holds it as WAITING.
+        """
+        return cls.objects.filter(
+            status=cls.Status.PROCESSING, processing_started_at__isnull=False
+        )
 
     def get_additional_data(self):
         # Tags the audit entry with its case, so a case's deletion can find

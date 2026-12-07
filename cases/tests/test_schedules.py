@@ -45,6 +45,14 @@ class DailyScheduleTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(schedule.kwargs, "q_options={'save': False}")
         self.assertTrue(callable(pydoc.locate(schedule.func)))
 
+    def test_a_killed_training_runs_task_is_cleared_every_five_minutes(self):
+        schedule = Schedule.objects.get(name="forget_abandoned_training_run")
+
+        self.assertEqual(schedule.func, "training.tasks.forget_abandoned_run")
+        self.assertEqual(schedule.minutes, 5)
+        self.assertEqual(schedule.kwargs, "q_options={'save': False}")
+        self.assertTrue(callable(pydoc.locate(schedule.func)))
+
     def test_registering_again_keeps_one_row_and_its_next_run(self):
         before = dict(Schedule.objects.values_list("name", "next_run"))
 
