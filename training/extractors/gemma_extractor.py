@@ -279,8 +279,11 @@ def _call_ollama(
             continue
         matches = _find_phrase_in_chunk(phrase, chunk_text)
         if not matches:
+            # The length, never the phrase: it is document text, and the
+            # worker log outlives a case's retention.
             logger.warning(
-                "Gemma returned phrase not found in chunk: %r", phrase
+                "Gemma returned a phrase not found in chunk (%d characters).",
+                len(phrase),
             )
             continue
         for start, end in matches:
