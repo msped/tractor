@@ -70,7 +70,7 @@ Containers read the env files when they are created, not when they restart. Afte
 | `OLLAMA_MODEL`           | Ollama model name (default `gemma4:e4b`)      | `gemma4:e4b`               |
 | `OLLAMA_CHUNK_SIZE`      | Characters per chunk sent to Ollama (optional) | `4000`                   |
 | `OLLAMA_CHUNK_OVERLAP`   | Overlap between chunks in characters (optional) | `200`                   |
-| `QCLUSTER_WORKERS`       | Worker processes in the `worker` container, each processing one document at a time (optional, default `4`). Each loads its own copy of the models: roughly 3.6GB of RAM, plus 1.6GB of GPU memory on a GPU host | `4` |
+| `QCLUSTER_WORKERS`       | Worker processes in the `worker` container, each processing one document at a time (optional, default `4`). Each loads its own copy of the models, so on a GPU host the card's memory sets the limit. See [Worker count](#worker-count) | `4` |
 | `GUNICORN_WORKERS`       | Gunicorn worker processes for the backend (optional, read by Compose) | `3` |
 | `GUNICORN_TIMEOUT`       | Seconds before Gunicorn restarts a stuck worker (optional, read by Compose) | `120` |
 | `NGINX_BIND_ADDRESS`     | Host address nginx's port 80 is published on (optional, read by Compose, default `127.0.0.1`). See [Network access](#network-access) | `0.0.0.0` |
@@ -206,6 +206,34 @@ The worker can lose the GPU the same way. Check it with `docker compose -f docke
     The `worker` service is **required** for document export and model training. Without it, these operations will queue but never complete. Always ensure the worker is running in production.
 
 The `worker` service runs `python manage.py qcluster`, which is required for all asynchronous tasks — document export (PDF generation) and model training. It shares the same Docker image as the backend and reads the same `.env` file.
+
+#### Worker count
+
+`QCLUSTER_WORKERS` (default `4`) sets how many documents the worker processes at once. Each worker process loads its own copy of the models, so each one adds memory. On a GPU host, the card's memory runs out before the host's RAM does.
+
+To change it, set `QCLUSTER_WORKERS` in `.env`, then recreate the worker. A container keeps the settings it was created with, so a plain restart doesn't pick up the change:
+
+```bash
+docker compose -f docker-compose-prod.yml -f docker-compose-prod.gpu.yml up -d --force-recreate --no-deps worker
+docker compose -f docker-compose-prod.yml -f docker-compose-prod.gpu.yml logs worker | grep -c "ready for work"   # one per worker
+```
+
+The table shows a batch of 15 test documents of 4,800–8,500 characters each on a host with 8 CPUs, 32GB of RAM and a 20GB NVIDIA card. Throughput was measured on a warm run of 300 documents, except with Gemma on.
+
+| Setup | Workers | Median per document | Documents per hour | Peak GPU memory | Lowest available RAM |
+|---|---|---|---|---|---|
+| Gemma on | 4 | 78 s | 171 | 18.2GB | 15.4GB |
+| Gemma off | 4 | 0.8 s | 16,145 | 13.5GB | 17.0GB |
+| Gemma off | 6 | 1.0 s | 19,383 | 18.3GB | 11.0GB |
+| Gemma off | 8 | — | — | filled the card | 5.9GB |
+| Gemma off, no GPU | 4 | 4.3 s | 3,106 | — | 15.7GB |
+
+- **Gemma takes almost all of the processing time.** With it on, keep 4 workers on a 20GB card: it already peaks at 18.2GB.
+- **Without Gemma, 6 workers gave about 20% more throughput than 4.** Neither RAM nor CPU was used up.
+- **At 8 workers, the card's memory filled and the NVIDIA driver hung.** That froze the host until it was power-cycled, while RAM still had 5.9GB free. Stay at 6 or fewer on a 20GB card. Check `nvidia-smi` with every worker busy before raising it.
+- **Without a GPU** (Gemma off, as it needs one), 4 workers managed about 4 seconds per document.
+
+These are short test documents. Long documents take longer and use more memory per worker.
 
 Only the `backend` container runs startup setup (database migrations, `collectstatic` and the first-run GLiNER download). The `worker` starts once the backend reports healthy, so on a fresh deployment it waits until that setup has finished, which can take several minutes while GLiNER downloads. If setup fails, the backend never becomes healthy and the worker does not start. Check `docker compose -f docker-compose-prod.yml logs backend`.
 
