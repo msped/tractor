@@ -1,10 +1,33 @@
 name: Django CI
 
+# Skips only changes that can't affect the backend, so anything new runs it by
+# default. If these checks are ever made required in branch protection, a
+# skipped run leaves the PR waiting: add an always-run gate job then.
 on:
   push:
     branches: ["main"]
+    paths-ignore:
+      - 'frontend/**'
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - '**.md'
+      - 'docker-compose*.yml'
+      - 'nginx/**'
+      - 'Dockerfile'
+      - '.github/workflows/cypress.yml'
+      - '.github/workflows/docs.yml'
   pull_request:
     branches: ["main"]
+    paths-ignore:
+      - 'frontend/**'
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - '**.md'
+      - 'docker-compose*.yml'
+      - 'nginx/**'
+      - 'Dockerfile'
+      - '.github/workflows/cypress.yml'
+      - '.github/workflows/docs.yml'
 
 jobs:
   test-backend:
