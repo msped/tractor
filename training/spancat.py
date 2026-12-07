@@ -435,8 +435,9 @@ def run_training_loop(
     the best epoch's model rather than the last one's.
 
     Batches grow from 4 documents towards 32 unless *batch_size* fixes the
-    number of documents per batch. A smaller batch needs less memory at once,
-    which is what decides whether training fits on a GPU.
+    number of documents per batch, for training and for evaluating on the dev
+    set. A smaller batch needs less memory at once, which is what decides
+    whether training fits on a GPU.
 
     Propagates whatever *should_stop* raises; the caller discards the output
     directory, since a half-trained model is not worth keeping and
@@ -469,7 +470,10 @@ def run_training_loop(
             nlp.update(batch, sgd=optimizer, drop=0.2, losses=losses)
 
         # Evaluate on dev set
-        scores = nlp.evaluate(dev_examples)
+        # The same batch size as training, or spaCy's default of 1000 puts
+        # every dev document through SpanCat at once. On a GPU at a ceiling
+        # of 40 that crashed in thinc's reduce_mean (seen 2026-12-07).
+        scores = nlp.evaluate(dev_examples, batch_size=batch_size)
         dev_f1 = scores.get("spans_sc_f", 0.0)
 
         improved = dev_f1 > best_f1

@@ -422,6 +422,26 @@ class RunTrainingLoopCoreTests(SimpleTestCase):
         self.assertEqual(sizes, {1})
         self.assertEqual(nlp.update.call_count, 3 * len(history))
 
+    def test_the_dev_set_is_evaluated_at_the_same_batch_size(self):
+        """
+        Left to spaCy's default of 1000, every dev document goes through
+        SpanCat at once, which crashed on a GPU at a ceiling of 40.
+        """
+        nlp = self._nlp()
+
+        with tempfile.TemporaryDirectory() as out:
+            run_training_loop(nlp, [], [], out, batch_size=1)
+
+        self.assertEqual(nlp.evaluate.call_args.kwargs["batch_size"], 1)
+
+    def test_without_a_batch_size_evaluation_keeps_spacys_default(self):
+        nlp = self._nlp()
+
+        with tempfile.TemporaryDirectory() as out:
+            run_training_loop(nlp, [], [], out)
+
+        self.assertIsNone(nlp.evaluate.call_args.kwargs["batch_size"])
+
     def test_a_raising_stop_check_abandons_the_loop(self):
         nlp = self._nlp()
 
