@@ -136,6 +136,12 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
         self.assertTrue(
             any("not found in chunk" in line for line in cm.output)
         )
+        # The phrase is document text, and the worker log isn't a place for
+        # it: production logs outlive a case's retention.
+        self.assertFalse(
+            any("phrase not in doc" in line for line in cm.output)
+        )
+        self.assertTrue(any("17 characters" in line for line in cm.output))
 
     @patch("training.extractors.gemma_extractor.requests.post")
     def test_custom_prompt_is_sent_to_ollama(self, mock_post):
