@@ -167,6 +167,37 @@ class BuildPipelineDeviceTests(SimpleTestCase):
             [c[0] for c in calls.mock_calls[:2]], ["require_cpu", "load"]
         )
 
+    def test_asked_for_the_gpu_it_loads_there(self):
+        calls = MagicMock()
+        with (
+            patch("thinc.api.require_cpu", calls.require_cpu),
+            patch("thinc.api.require_gpu", calls.require_gpu),
+            patch("thinc.api.set_gpu_allocator", calls.set_gpu_allocator),
+            patch("spacy.load", calls.load),
+        ):
+            build_pipeline(gpu=True)
+
+        self.assertEqual(
+            [c[0] for c in calls.mock_calls[:3]],
+            ["require_gpu", "set_gpu_allocator", "load"],
+        )
+        calls.require_cpu.assert_not_called()
+
+    def test_asked_for_a_gpu_it_cannot_reach_it_refuses_rather_than_use_the_cpu(
+        self,
+    ):
+        with (
+            patch(
+                "thinc.api.require_gpu",
+                side_effect=ValueError("GPU is not accessible"),
+            ),
+            patch("spacy.load") as load,
+        ):
+            with self.assertRaises(ValueError):
+                build_pipeline(gpu=True)
+
+        load.assert_not_called()
+
 
 class LoadAnnotatedDocsTests(SimpleTestCase):
     """Reading a corpus from files alone, with no TrainingDocument rows."""
@@ -369,6 +400,27 @@ class RunTrainingLoopCoreTests(SimpleTestCase):
         self.assertTrue(nlp.update.called)
         self.assertIn("during epoch 1", stages)
         self.assertIn("at the start of epoch 1", stages)
+
+    def test_batches_grow_from_four_documents_by_default(self):
+        nlp = self._nlp()
+
+        with tempfile.TemporaryDirectory() as out:
+            run_training_loop(nlp, [MagicMock() for _ in range(6)], [], out)
+
+        first_batch = nlp.update.call_args_list[0].args[0]
+        self.assertEqual(len(first_batch), 4)
+
+    def test_a_fixed_batch_size_sets_the_documents_per_update(self):
+        nlp = self._nlp()
+
+        with tempfile.TemporaryDirectory() as out:
+            _best, history = run_training_loop(
+                nlp, [MagicMock() for _ in range(3)], [], out, batch_size=1
+            )
+
+        sizes = {len(c.args[0]) for c in nlp.update.call_args_list}
+        self.assertEqual(sizes, {1})
+        self.assertEqual(nlp.update.call_count, 3 * len(history))
 
     def test_a_raising_stop_check_abandons_the_loop(self):
         nlp = self._nlp()

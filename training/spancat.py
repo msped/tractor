@@ -281,19 +281,33 @@ def ensure_base_model(download=True, log=None):
     return True
 
 
-def build_pipeline(max_span_tokens=DEFAULT_MAX_SPAN_TOKENS):
+def build_pipeline(max_span_tokens=DEFAULT_MAX_SPAN_TOKENS, gpu=False):
     """Build a SpanCat spaCy pipeline seeded with en_core_web_lg's pretrained tok2vec weights.
 
-    Always on the CPU. A training batch is whole documents, and at a ceiling
-    of 40 the first batch needed 18.5GB of GPU memory, more than a 20GB card
-    has free (measured 2026-12-01). The CPU has to be chosen explicitly: a
-    worker that has loaded SpanCat onto the GPU for document processing
-    leaves spaCy on the GPU in that thread, and training would follow it.
+    On the CPU unless *gpu* is set. A training batch is whole documents, and
+    at a ceiling of 40 the first batch of 4 needed 18.5GB of GPU memory, more
+    than a 20GB card has free (measured 2026-12-01). The CPU has to be chosen
+    explicitly: a worker that has loaded SpanCat onto the GPU for document
+    processing leaves spaCy on the GPU in that thread, and training would
+    follow it.
+
+    *gpu* is for scripts/sweep_spancat.py, to measure smaller batches on a
+    card. It raises if no CUDA GPU can be reached rather than quietly
+    training on the CPU.
     """
     import spacy
-    from thinc.api import require_cpu
 
-    require_cpu()
+    if gpu:
+        from thinc.api import require_gpu, set_gpu_allocator
+
+        require_gpu()
+        # After require_gpu(), as in training.loader.use_gpu_if_available:
+        # through PyTorch's allocator, the sweep can read the peak use.
+        set_gpu_allocator("pytorch")
+    else:
+        from thinc.api import require_cpu
+
+        require_cpu()
     nlp = spacy.load(BASE_MODEL)
 
     # Remove all pipes except tok2vec
@@ -412,12 +426,17 @@ def run_training_loop(
     output_dir,
     should_stop=None,
     on_epoch=None,
+    batch_size=None,
 ):
     """Train for a fixed number of epochs with early stopping on dev F1.
 
     Returns (best_scores, history). The best model so far is written to
     *output_dir* each time dev F1 improves, so what is on disk at the end is
     the best epoch's model rather than the last one's.
+
+    Batches grow from 4 documents towards 32 unless *batch_size* fixes the
+    number of documents per batch. A smaller batch needs less memory at once,
+    which is what decides whether training fits on a GPU.
 
     Propagates whatever *should_stop* raises; the caller discards the output
     directory, since a half-trained model is not worth keeping and
@@ -439,7 +458,8 @@ def run_training_loop(
         random.shuffle(train_examples)
         losses = {}
 
-        batches = minibatch(train_examples, size=compounding(4.0, 32.0, 1.001))
+        size = batch_size or compounding(4.0, 32.0, 1.001)
+        batches = minibatch(train_examples, size=size)
         for batch in batches:
             # Checked before every batch, not every nth. A batch can take a
             # long time at a high suggester ceiling, so an interval measured
