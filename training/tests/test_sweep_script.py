@@ -10,6 +10,7 @@ every ceiling is scored on the same held-out material.
 import importlib.util
 import tempfile
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase
 
@@ -256,3 +257,34 @@ class ParseArgsTests(SimpleTestCase):
 
         self.assertTrue(args.gpu)
         self.assertEqual(args.batch_size, 1)
+
+
+class ExitStatusTests(SimpleTestCase):
+    """A failed ceiling has to show in the exit status, not only the report."""
+
+    def _sweep(self, child_returncode):
+        survey = {
+            "annotations": 1,
+            "longest_span_tokens": 1,
+            "unreachable": {"40": {"annotations": 0, "share": 0.0}},
+        }
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(sweep, "ensure_base_model"),
+            patch.object(sweep, "find_docs", return_value=[Path("a.docx")]),
+            patch.object(
+                sweep,
+                "load_annotated_docs",
+                return_value=([("text", {"entities": []})], []),
+            ),
+            patch.object(sweep, "survey_corpus", return_value=survey),
+            patch.object(
+                sweep.subprocess,
+                "run",
+                return_value=MagicMock(returncode=child_returncode),
+            ),
+        ):
+            return sweep.main(["--docs", tmp, "--out", tmp])
+
+    def test_a_failed_ceiling_exits_non_zero(self):
+        self.assertEqual(self._sweep(child_returncode=1), 1)

@@ -483,7 +483,9 @@ def main(argv=None):
     (out_root / "results.json").write_text(json.dumps(report, indent=2))
     write_summary(out_root / "summary.md", report)
     print(f"\nWrote {out_root / 'results.json'} and {out_root / 'summary.md'}")
-    return 0
+    # Non-zero if any ceiling failed, so a script or a shell `&&` notices.
+    # The report is written first either way.
+    return 1 if any(r["status"] != "ok" for r in report["runs"]) else 0
 
 
 if __name__ == "__main__":
