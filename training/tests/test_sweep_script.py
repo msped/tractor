@@ -219,3 +219,40 @@ class WriteSummaryTests(SimpleTestCase):
             written = path.read_text()
 
         self.assertIn("| 40 | - | - | - | - |", written)
+
+    def test_shows_the_batch_size_device_and_peak_gpu_memory(self):
+        run = self._run(40, 0.94)
+        run["batch_size"] = 1
+        run["device"] = "GPU"
+        run["peak_gpu_mb"] = 6144
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "summary.md"
+            sweep.write_summary(path, self._report([run]))
+            written = path.read_text()
+
+        self.assertIn("| 231 | 1 | GPU | 6.0 |", written)
+
+    def test_a_run_from_before_devices_were_recorded_still_tabulates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "summary.md"
+            sweep.write_summary(path, self._report([self._run(40, 0.94)]))
+            written = path.read_text()
+
+        self.assertIn("| 231 | 4→32 | - | - |", written)
+
+
+class ParseArgsTests(SimpleTestCase):
+    def test_trains_on_the_cpu_with_growing_batches_by_default(self):
+        args = sweep.parse_args(["--docs", "corpus"])
+
+        self.assertFalse(args.gpu)
+        self.assertIsNone(args.batch_size)
+
+    def test_gpu_and_a_fixed_batch_size_can_be_asked_for(self):
+        args = sweep.parse_args(
+            ["--docs", "corpus", "--gpu", "--batch-size", "1"]
+        )
+
+        self.assertTrue(args.gpu)
+        self.assertEqual(args.batch_size, 1)

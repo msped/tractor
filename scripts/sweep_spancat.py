@@ -10,6 +10,12 @@ application up on such a machine to answer one question is a waste of it.
 
     ./scripts/sweep_spancat.py --docs ~/training_docs --ceilings 20,40,64
 
+The app trains on the CPU. --gpu trains on a CUDA card instead, and
+--batch-size fixes how many documents go into each batch, to measure whether
+smaller batches fit on a card and what they cost in F1:
+
+    ./scripts/sweep_spancat.py --docs ~/training_docs --gpu --batch-size 1
+
 Writes <out>/results.json and <out>/summary.md, plus the trained model for
 each ceiling at <out>/ceiling_<n>/model, ready to copy back and register.
 
@@ -62,6 +68,27 @@ def peak_rss_mb():
     """
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return peak / 1024 if platform.system() == "Linux" else peak / 1024 / 1024
+
+
+def peak_gpu_mb():
+    """The most GPU memory this process held at once, in MB, or None without CUDA.
+
+    Read from PyTorch's allocator, which spaCy draws through on the GPU
+    (training.spancat.build_pipeline with gpu=True), so it counts SpanCat's use.
+    """
+    import torch
+
+    if not torch.cuda.is_available():
+        return None
+    return torch.cuda.max_memory_reserved() / 1024 / 1024
+
+
+def spancat_device(nlp):
+    """Where SpanCat's weights are: "GPU" or "CPU"."""
+    from thinc.api import CupyOps
+
+    on_gpu = isinstance(nlp.get_pipe("spancat").model.ops, CupyOps)
+    return "GPU" if on_gpu else "CPU"
 
 
 # Files that carry the .docx suffix without being documents. Word writes a
@@ -127,7 +154,9 @@ def survey_corpus(train_data, ceilings):
     }
 
 
-def train_one(ceiling, train_docs, dev_docs, out_dir, seed):
+def train_one(
+    ceiling, train_docs, dev_docs, out_dir, seed, gpu=False, batch_size=None
+):
     """Train at a single ceiling and return everything measured about the run."""
     model_dir = out_dir / "model"
     model_dir.mkdir(parents=True, exist_ok=True)
@@ -137,7 +166,7 @@ def train_one(ceiling, train_docs, dev_docs, out_dir, seed):
     random.seed(seed)
 
     started = time.monotonic()
-    nlp = build_pipeline(ceiling)
+    nlp = build_pipeline(ceiling, gpu=gpu)
 
     nlp.initialize(lambda: prepare_examples(nlp, train_docs[:10], ceiling)[0])
 
@@ -146,8 +175,14 @@ def train_one(ceiling, train_docs, dev_docs, out_dir, seed):
     prepared_at = time.monotonic()
 
     best_scores, history = run_training_loop(
-        nlp, train_examples, dev_examples, model_dir, on_epoch=print
+        nlp,
+        train_examples,
+        dev_examples,
+        model_dir,
+        on_epoch=print,
+        batch_size=batch_size,
     )
+    device = spancat_device(nlp)
 
     return {
         "ceiling": ceiling,
@@ -190,6 +225,9 @@ def train_one(ceiling, train_docs, dev_docs, out_dir, seed):
             "total_seconds": round(time.monotonic() - started, 1),
         },
         "peak_rss_mb": round(peak_rss_mb(), 1),
+        "device": device,
+        "peak_gpu_mb": peak_gpu_mb() if device == "GPU" else None,
+        "batch_size": batch_size,
         "model_dir": str(model_dir),
     }
 
@@ -229,12 +267,13 @@ def write_summary(path, report):
         lines += [
             "## Runs",
             "",
-            "| Ceiling | P | R | F1 | Best epoch | Epochs | Train (min) | Peak RSS (GB) | Split spans |",
-            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            "| Ceiling | P | R | F1 | Best epoch | Epochs | Train (min) | Peak RSS (GB) | Split spans | Batch | Device | Peak GPU (GB) |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
         for run in runs:
             best = run["best"]
             cell = lambda v: f"{v:.4f}" if isinstance(v, float) else "-"  # noqa: E731
+            gb = lambda mb: "-" if mb is None else f"{mb / 1024:.1f}"  # noqa: E731
             lines.append(
                 f"| {run['ceiling']} "
                 f"| {cell(best['precision'])} "
@@ -244,7 +283,10 @@ def write_summary(path, report):
                 f"| {len(run['epochs'])} "
                 f"| {run['timing']['train_seconds'] / 60:.1f} "
                 f"| {run['peak_rss_mb'] / 1024:.1f} "
-                f"| {run['corpus']['split']} |"
+                f"| {run['corpus']['split']} "
+                f"| {run.get('batch_size') or '4→32'} "
+                f"| {run.get('device', '-')} "
+                f"| {gb(run.get('peak_gpu_mb'))} |"
             )
         lines.append("")
 
@@ -305,6 +347,16 @@ def parse_args(argv):
         help="Fail rather than fetch the base model if it is missing.",
     )
     parser.add_argument(
+        "--gpu",
+        action="store_true",
+        help="Train on the CUDA GPU; fails if there is none (default: CPU).",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        help="Documents per batch, fixed (default: grows from 4 to 32).",
+    )
+    parser.add_argument(
         "--train-one",
         type=int,
         help=argparse.SUPPRESS,  # internal: train one ceiling in this process
@@ -337,13 +389,20 @@ def main(argv=None):
     if args.train_one is not None:
         out_dir = out_root / f"ceiling_{args.train_one}"
         result = train_one(
-            args.train_one, train_docs, dev_docs, out_dir, args.seed
+            args.train_one,
+            train_docs,
+            dev_docs,
+            out_dir,
+            args.seed,
+            gpu=args.gpu,
+            batch_size=args.batch_size,
         )
         (out_dir / "result.json").write_text(json.dumps(result, indent=2))
         f1 = result["best"]["f1"]
         print(
             f"Ceiling {args.train_one}: F1 {f1 if f1 is None else round(f1, 4)}, "
             f"peak {result['peak_rss_mb'] / 1024:.1f}GB, "
+            f"on the {result['device']}, "
             f"{result['timing']['total_seconds'] / 60:.1f} min"
         )
         return 0
@@ -358,6 +417,8 @@ def main(argv=None):
         "skipped_documents": len(skipped),
         "seed": args.seed,
         "dev_share": args.dev_share,
+        "gpu": args.gpu,
+        "batch_size": args.batch_size,
         "runs": [],
     }
 
@@ -391,6 +452,12 @@ def main(argv=None):
                     "--seed",
                     str(args.seed),
                     "--no-download",
+                    *(["--gpu"] if args.gpu else []),
+                    *(
+                        ["--batch-size", str(args.batch_size)]
+                        if args.batch_size
+                        else []
+                    ),
                 ],
                 check=False,
             )
@@ -407,7 +474,8 @@ def main(argv=None):
                         "status": "failed",
                         "error": f"subprocess exited {completed.returncode} "
                         f"(negative means killed by that signal; -9 is "
-                        f"usually the OOM killer)",
+                        f"usually the OOM killer; 1 is an exception such as "
+                        f"CUDA out of memory, printed above)",
                     }
                 )
                 print(f"Ceiling {ceiling} failed; continuing.")
