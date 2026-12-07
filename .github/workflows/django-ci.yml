@@ -14,6 +14,7 @@ on:
       - 'docker-compose*.yml'
       - 'nginx/**'
       - 'Dockerfile'
+      - 'Makefile'
       - '.github/workflows/cypress.yml'
       - '.github/workflows/docs.yml'
   pull_request:
@@ -26,6 +27,7 @@ on:
       - 'docker-compose*.yml'
       - 'nginx/**'
       - 'Dockerfile'
+      - 'Makefile'
       - '.github/workflows/cypress.yml'
       - '.github/workflows/docs.yml'
 
