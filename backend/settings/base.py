@@ -264,8 +264,10 @@ GEMMA_GAP_FILL_MIN_CHARS = int(os.environ.get("GEMMA_GAP_FILL_MIN_CHARS", 30))
 Q_CLUSTER = {
     "name": "DjangORM",
     # Worker processes, each processing one document at a time. Every worker
-    # loads its own copy of the models (about 3.6GB of RAM and 1.6GB of GPU
-    # memory each), so raise it only with memory to spare.
+    # loads its own copy of the models, and on a GPU host the card's memory
+    # runs out first: with Gemma off, 6 workers peaked at 18.3GB of a 20GB
+    # card and 8 filled it and hung the NVIDIA driver. See "Worker count" in
+    # docs/dev/deployment.md.
     "workers": int(os.environ.get("QCLUSTER_WORKERS", 4)),
     # `timeout` is the default a worker may spend on a task and CAN be raised
     # per task (model training enqueues itself with timeout=7200). `retry` is
