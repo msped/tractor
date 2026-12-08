@@ -27,17 +27,15 @@ If your organisation has configured Microsoft Entra ID integration, a "Sign in w
 
 ## Creating Your First Case
 
-To create your first case, you can click '+ New Case' on the sidebar to the left handside.
+To create your first case, click **+ New Case** in the sidebar on the left.
 
-You will requested to provide information relating to the case:
+Enter the case details:
 
-- Case reference from your organisation.
-- Data Subject Name
-- Data Subject Date of Birth
+- **Case reference**: your organisation's reference for the case, up to 6 characters. Each case needs its own reference.
+- **Data subject name**: the person the documents are about.
+- **Data subject date of birth** (optional): used with the name to keep the data subject's own details visible, and to work out the retention date for a minor.
 
-The case reference can be up to 6 characters (alphanumeric), however can be changed to suit to your needs by modifying `case_reference` field on `cases/models.py` in the `Cases class`.
-
-Once these fields are complete, you can click the button 'Create Case' which will redirect you the case page.
+Click **Create Case** to open the new case's page.
 
 ## Adding Documents
 

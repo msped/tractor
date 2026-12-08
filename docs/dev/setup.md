@@ -336,3 +336,7 @@ The project uses split settings under `backend/settings/`:
 
 !!! note
     The browser talks to its own origin using relative URLs; Next.js rewrites (`next.config.mjs`) proxy `/api` and `/media` to the backend in dev, so no public backend URL needs to be configured. The `BETTER_AUTH_MICROSOFT_*` variables are only required if SSO is being configured.
+
+## Case reference length
+
+A case reference is at most 6 characters, set by `max_length` on `Case.case_reference` in `cases/models.py`. To allow longer references, change `max_length` there and generate a migration with `make be-makemigrations`.
