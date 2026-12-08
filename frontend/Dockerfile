@@ -12,6 +12,8 @@ COPY . .
 # The client bundle talks to its own origin via relative URLs, so no public
 # host/URL needs to be baked in at build time — the image is origin-agnostic
 # and the same build runs in any environment.
+# Next.js sends anonymous usage data from `next build` unless this is set.
+ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 # Stage 3: Production runner
