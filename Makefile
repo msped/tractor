@@ -11,7 +11,7 @@ endef
 	be-run be-worker be-migrate be-makemigrations \
 	be-test be-test-cov be-lint be-format be-format-check \
 	be-audit be-check-deploy fe-audit sec-audit \
-	fe-dev fe-build fe-lint fe-cy-open fe-cy-run fe-cy-test \
+	fe-dev fe-build fe-lint fe-cy-open fe-cy-run fe-cy-test fe-cy-spec \
 	test lint
 
 help:
@@ -66,6 +66,10 @@ fe-cy-run: ## Run Cypress tests headless
 
 fe-cy-test: ## Run Cypress tests with coverage report (80% threshold)
 	cd frontend && npm run cy:test
+
+fe-cy-spec: ## Run one Cypress spec headless, e.g. make fe-cy-spec SPEC=RedactionSidebar
+	@test -n "$(SPEC)" || { echo "Usage: make fe-cy-spec SPEC=<spec name, e.g. RedactionSidebar>"; exit 1; }
+	cd frontend && npm run cy:run -- --spec "src/**/$(SPEC).cy.js"
 
 # ── Security (report-only: for local triage before wiring into CI) ───────────
 

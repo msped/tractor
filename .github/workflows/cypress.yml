@@ -24,9 +24,16 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
+
+      # npm ci downloads the Cypress app on every run unless it is already here.
+      - name: Cache Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
 
       - name: Install dependencies
         working-directory: ./frontend
@@ -48,4 +55,4 @@ jobs:
       - name: Generate and check coverage
         working-directory: ./frontend
         run: |
-          npx nyc report --reporter=lcov --reporter=text --check-coverage --lines 80 --functions 80 -- branches 80
+          npx nyc report --reporter=lcov --reporter=text --check-coverage --lines 80 --functions 80 --branches 80
