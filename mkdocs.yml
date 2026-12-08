@@ -35,8 +35,13 @@ markdown_extensions:
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
-  - pymdownx.snippets
+  - pymdownx.snippets:
+      check_paths: true
   - attr_list
+  - md_in_html
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
 
 nav:
   - Home: index.md
@@ -52,3 +57,15 @@ nav:
       - Production Deployment: dev/deployment.md
       - Architecture: dev/architecture.md
       - Testing: dev/testing.md
+  - Decisions:
+      - "0001: Role-dependent fields": adr/0001-role-dependent-fields-as-committed-rule-data.md
+      - "0002: Teams not modelled yet": adr/0002-teams-not-modelled-yet.md
+      - "0003: Exemptions on accept": adr/0003-exemptions-on-accept.md
+      - "0004: Exemptions link to templates": adr/0004-exemptions-link-to-templates.md
+      - "0005: Contextual AI fills gaps": adr/0005-gemma-fills-gaps.md
+      - "0006: Audit history goes with its case": adr/0006-audit-history-goes-with-its-case.md
+  - Reference:
+      - Glossary: reference/glossary.md
+      - Changelog: reference/changelog.md
+      - Security Policy: reference/security-policy.md
+      - Accessibility: reference/accessibility.md

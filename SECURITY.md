@@ -2,9 +2,12 @@
 
 ## Supported Versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.1.x   | :white_check_mark: |
+Only the latest release gets security fixes. Fixes land on `main` and ship in the next release.
+
+| Version          | Supported          |
+| ---------------- | ------------------ |
+| Latest (0.6.x)   | :white_check_mark: |
+| Earlier releases | :x:                |
 
 ## Reporting a Vulnerability
 
@@ -14,7 +17,7 @@ We take security vulnerabilities seriously. If you discover a security issue, pl
 
 **Please use GitHub's private vulnerability reporting feature:**
 
-1. Go to the [Security tab](../../security) of this repository
+1. Go to the [Security tab](https://github.com/msped/tractor/security) of this repository
 2. Click "Report a vulnerability"
 3. Fill out the form with details about the vulnerability
 
@@ -27,9 +30,11 @@ We take security vulnerabilities seriously. If you discover a security issue, pl
 
 ### What to Expect
 
-- **Acknowledgment**: We will acknowledge receipt within 48 hours
-- **Updates**: We will provide updates on our progress
-- **Resolution**: We aim to resolve critical issues promptly
+Tractor is maintained in spare time, with no guaranteed response time. Support is best effort.
+
+- **Acknowledgment**: We will acknowledge your report as soon as we can
+- **Updates**: We will keep you updated on progress through the report
+- **Resolution**: Critical issues are fixed first
 - **Credit**: We will credit reporters in our release notes (unless you prefer anonymity)
 
 ### What NOT to Do
@@ -61,20 +66,15 @@ The following settings are required for a secure production deployment.
 
 ### HTTPS / SSL
 
-Tractor is designed to run behind a reverse proxy (nginx) that handles TLS termination. Configure your proxy to:
+Tractor is designed to run behind a reverse proxy that terminates TLS and passes `X-Forwarded-Proto` on to Django.
 
-- Redirect all HTTP traffic to HTTPS
-- Set `Strict-Transport-Security` (HSTS) with a long `max-age` (e.g. 1 year: `max-age=31536000`)
+The production settings (`backend/settings/production.py`) turn on these protections by default:
 
-If not using a proxy, enable Django's own SSL redirect and HSTS in `backend/settings/production.py`:
+- Redirect from HTTP to HTTPS
+- HSTS for one year, including subdomains
+- Secure-only session and CSRF cookies
 
-```python
-SECURE_SSL_REDIRECT = True
-SECURE_HSTS_SECONDS = 31536000
-SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-SECURE_HSTS_PRELOAD = True
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-```
+`USE_HTTPS=false` turns all three off. Use it only for a test deployment served over plain HTTP.
 
 ### JWT Token Security
 

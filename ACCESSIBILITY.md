@@ -24,7 +24,7 @@ This website is partially compliant with the Web Content Accessibility Guideline
 
 ### Non-accessible content
 
-* During a scan with axe DevTools and issue on `/cases` of `Element has children which are not allowed: [role=presentation]`. This relates to the [Material UI DataGrid](github.com/mui/mui-x/issues/12837). Currently, as this project is in the development phase, it will be looked at prior to release.
+* During a scan with axe DevTools and issue on `/cases` of `Element has children which are not allowed: [role=presentation]`. This relates to the [Material UI DataGrid](https://github.com/mui/mui-x/issues/12837). Currently, as this project is in the development phase, it will be looked at prior to release.
 
 ## Preparation of this accessibility statement
 
