@@ -1,12 +1,16 @@
 # Tractor
 
-Redaction of documents disclosed in response to subject access requests: what the data subject receives, and what is withheld from them.
+Redaction of documents about a person before they are released: what the recipient receives, and what is withheld from them.
 
 ## People
 
 **Data Subject (DS)**:
-The person whose personal data a case is about, and to whom the disclosure is made.
+The person whose personal data a case is about.
 _Avoid_: Requestor, requester, applicant
+
+**Recipient**:
+Whoever a disclosure is made to. Often the data subject, as in a subject access request, but it can be another person or organisation.
+_Avoid_: Requester, applicant
 
 **Reporting Person (RP)**:
 The person who raised the matter a record is about. A data subject may or may not be the reporting person on any given record.
@@ -23,13 +27,13 @@ A single matter documented by a source system, such as an incident, a complaint 
 _Avoid_: Occurrence, incident (these name one source system's kind of record)
 
 **Role-dependent Field**:
-A field of a record whose disclosure to the data subject depends on the data subject's role on that record.
+A field of a record whose disclosure depends on the data subject's role on that record.
 _Avoid_: Conditional field, RP field
 
 ## Redaction
 
 **Operational Data**:
-Information about how the organisation operates, such as internal references or methods, withheld from the data subject under an exemption.
+Information about how the organisation operates, such as internal references or methods, withheld from the recipient under an exemption.
 _Avoid_: Internal data, op data
 
 **Third-Party PII**:
@@ -37,7 +41,7 @@ Personal data about anyone other than the data subject. It is withheld by defaul
 _Avoid_: Third-party data, PII on its own
 
 **Data Subject Information**:
-The data subject's own personal data. It is disclosed to them, never withheld.
+The data subject's own personal data. It is disclosed, never withheld.
 _Avoid_: DS data, requester data
 
 **Exemption**:
