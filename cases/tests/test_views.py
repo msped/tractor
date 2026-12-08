@@ -273,6 +273,27 @@ class ViewTests(NetworkBlockerMixin, APITestCase):
         self.assertEqual(len(response.data), 2)
         self.assertEqual(response.data[0]["filename"], "file1.docx")
 
+    def test_list_documents_returns_only_that_cases_documents(self):
+        """Listing a case's documents leaves out other cases' documents."""
+        other_case = Case.objects.create(
+            case_reference="OTHER1",
+            data_subject_name="Other Case",
+            created_by=self.user,
+        )
+        Document.objects.create(
+            case=other_case,
+            original_file=SimpleUploadedFile(
+                "other.pdf", b"other", "application/pdf"
+            ),
+        )
+        url = reverse("document-list-create", kwargs={"case_id": self.case.id})
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [d["id"] for d in response.data], [str(self.document.id)]
+        )
+
     def test_create_document_invalid_data(self):
         """
         Test that uploading a document with invalid data (e.g., missing file)
