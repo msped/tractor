@@ -63,7 +63,7 @@ Tractor reads the documents first and suggests what to redact. Your team accepts
 
 - **Disclosure and information rights teams** preparing documents for release. Start with [Getting Started](user-guide/getting-started.md) and [Redacting Documents](user-guide/redaction.md).
 - **Administrators** who set up exemptions, custom patterns, retention and model training. See [System Settings](user-guide/settings.md).
-- **IT teams** deploying Tractor with Docker Compose and PostgreSQL. An NVIDIA GPU is needed only for the optional contextual AI. See [Production Deployment](dev/deployment.md), [Architecture](dev/architecture.md) and [Security and Data Protection](security.md).
+- **IT teams** deploying Tractor with Docker Compose and PostgreSQL. An NVIDIA GPU is recommended: it makes detection several times faster, and the optional contextual AI needs one to run at a practical speed. See [Production Deployment](dev/deployment.md), [Architecture](dev/architecture.md) and [Security and Data Protection](security.md).
 
 ## Project status
 
