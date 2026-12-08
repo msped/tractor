@@ -6,6 +6,11 @@ on:
     paths:
       - 'docs/**'
       - 'mkdocs.yml'
+      # pulled into docs/reference/ by the snippets extension
+      - 'GLOSSARY.md'
+      - 'CHANGELOG.md'
+      - 'SECURITY.md'
+      - 'ACCESSIBILITY.md'
   workflow_dispatch:
 
 permissions:
