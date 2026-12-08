@@ -376,11 +376,11 @@ class DocumentListCreateView(ListCreateAPIView):
         IsAuthenticated,
     ]
     serializer_class = DocumentSerializer
-    lookup_field = "case__id"
-    lookup_url_kwarg = "case_id"
 
     def get_queryset(self):
-        return Document.objects.prefetch_related(
+        return Document.objects.filter(
+            case_id=self.kwargs["case_id"]
+        ).prefetch_related(
             Prefetch(
                 "redactions",
                 queryset=Redaction.objects.select_related(
