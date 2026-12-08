@@ -284,6 +284,33 @@ class TrainingScheduleViewTests(BaseTrainingAPITestCase):
             Schedule.objects.filter(func="training.tasks.train_model").exists()
         )
 
+    def test_create_ignores_a_posted_func(self):
+        """A schedule can only ever run training, whatever func is posted."""
+        self.client.force_authenticate(user=self.admin_user)
+        response = self.client.post(
+            reverse("schedule-list"),
+            {"func": "os.system", "schedule_type": Schedule.WEEKLY},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        schedule = Schedule.objects.get(pk=response.data["id"])
+        self.assertEqual(schedule.func, "training.tasks.train_model")
+
+    def test_update_cannot_change_func(self):
+        """Editing a training schedule cannot point it at another function."""
+        schedule = Schedule.objects.create(
+            func="training.tasks.train_model", schedule_type=Schedule.DAILY
+        )
+        self.client.force_authenticate(user=self.admin_user)
+        response = self.client.put(
+            reverse("schedule-detail", args=[schedule.pk]),
+            {"func": "os.system", "schedule_type": Schedule.DAILY},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        schedule.refresh_from_db()
+        self.assertEqual(schedule.func, "training.tasks.train_model")
+
     # The scheduler closes stale connections first, which would close the
     # test's own connection and leave its query to fail silently.
     @patch("django_q.scheduler.close_old_django_connections")

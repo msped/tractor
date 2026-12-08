@@ -26,6 +26,7 @@ from .models import (
     TrainingRun,
 )
 from .serializers import (
+    TRAIN_MODEL_FUNC,
     CustomRecognizerSerializer,
     LLMPromptSettingsSerializer,
     ModelSerializer,
@@ -241,7 +242,7 @@ class TrainingScheduleViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         from django_q.models import Schedule
 
-        return Schedule.objects.filter(func="training.tasks.train_model")
+        return Schedule.objects.filter(func=TRAIN_MODEL_FUNC)
 
 
 class RunManualTrainingView(APIView):
