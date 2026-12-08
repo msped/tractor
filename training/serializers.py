@@ -191,10 +191,20 @@ class ScheduleKwargsField(serializers.CharField):
         return super().to_internal_value(data)
 
 
+TRAIN_MODEL_FUNC = "training.tasks.train_model"
+
+
 class ScheduleSerializer(serializers.ModelSerializer):
+    """django-q runs whatever dotted path a schedule's ``func`` holds, so the
+    client never sets it: every schedule made here runs training."""
+
     kwargs = ScheduleKwargsField(
         required=False, allow_blank=True, allow_null=True
     )
+
+    def create(self, validated_data):
+        validated_data["func"] = TRAIN_MODEL_FUNC
+        return super().create(validated_data)
 
     class Meta:
         model = Schedule
@@ -206,6 +216,7 @@ class ScheduleSerializer(serializers.ModelSerializer):
             "next_run",
             "repeats",
         ]
+        read_only_fields = ["func"]
 
 
 class TrainingDocumentSerializer(
