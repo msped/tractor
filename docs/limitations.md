@@ -1,0 +1,41 @@
+# Known Limitations
+
+This page lists what Tractor doesn't do, or doesn't do yet, so you can decide whether it fits your work and plan around the gaps. Some are planned for later releases. Others are deliberate, and the page says so.
+
+## Documents
+
+- **Word (`.docx`) and PDF only.** Tractor doesn't accept older Word (`.doc`) files, emails (`.msg`), spreadsheets or images. Save them as `.docx` or PDF first. You can also paste text in directly.
+- **No OCR.** A scanned PDF is a picture of each page, with no text for Tractor to read. It shows **Error** with *No text could be read from this file.* Run it through OCR software first, and check the result: Tractor can only redact the text the OCR produced.
+- **Only the body of a Word document is read.** Tractor reads its paragraphs and tables. Headers, footers, footnotes, comments and images aren't read, so nothing in them is suggested, reviewed or included in the disclosure. Hidden text is skipped too. Check the original for anything the recipient is entitled to in those places.
+- **A PDF's tables and layout aren't rebuilt yet.** Tractor reads only a PDF's text, so tables become plain lines of text. Word files keep their tables.
+- **The disclosure is a new PDF, not an edited copy of the original.** Tractor builds it from the document's text with your [export settings](user-guide/settings.md#document-export-settings), so its layout and fonts differ from the original and it has no images. This is also why redacted text can't be recovered from it (see [Protecting what's disclosed](security.md#protecting-whats-disclosed)).
+- **Paste Text is in alpha.** Tables in pasted text become plain text, and text pasted from some systems can behave unpredictably.
+- **100 MB per file.**
+- **English only.** The detection models are built and tested for English-language documents.
+
+## Suggestions
+
+- **Tractor misses things.** Its suggestions are a first pass. Someone must still read every page of every document.
+- **The contextual AI needs a GPU.** Without one it takes minutes per document, so it's left off. The other detectors still run, but they find names, contact details, reference numbers and other recognisable items rather than passages that are sensitive only because of what they say.
+- **A trained model learns your reviewers' habits.** Training learns from accepted redactions, mistakes included. A redaction that a reviewer missed teaches the model that the text is safe to disclose.
+- **Training scores can't be compared between runs.** Each run is scored on a random fifth of the same redactions it learns from, so a higher score doesn't prove a better model. A new model isn't used until an administrator activates it.
+- **No model import.** A model trained on another Tractor installation can't be loaded through the app.
+
+## Processing
+
+- **30 minutes per document.** A document still processing after 30 minutes stops with *Processing took longer than the time limit.* This mostly affects long documents with the contextual AI on, when the GPU is slow or busy.
+- **Processing pauses while a model trains.** Training runs on the CPU and took 33–45 minutes on a 32GB test server. Documents uploaded meanwhile wait and start automatically when it ends. Schedule training out of hours.
+- **Training needs a lot of memory.** It peaked at 16–19GB of RAM in tests, and the peak grows as more documents are reviewed. See [Training and memory](dev/deployment.md#training-and-memory).
+
+## Access and records
+
+- **Access is flat.** Every signed-in user can see and change every case. Teams aren't modelled yet (see [ADR-0002](adr/0002-teams-not-modelled-yet.md)).
+- **Deleting a case deletes its record.** A deleted case takes its audit history with it, including the record of the deletion. This is deliberate, so personal data doesn't outlive its retention period (see [ADR-0006](adr/0006-audit-history-goes-with-its-case.md)).
+- **The audit log has no screen in the app.** Superusers read it in the Django admin.
+- **Sign-outs aren't recorded.**
+- **Accounts are managed in the Django admin.** There's no user management screen in the app. Accounts signing in through Microsoft Entra ID are created on first sign-in.
+
+## Hosting
+
+- **One server.** The supplied setup runs every service on one host with Docker Compose. Running Tractor across several hosts isn't documented or tested.
+- **Backups are yours to run.** Tractor doesn't back up its database or files. See [Your responsibilities when you deploy](security.md#your-responsibilities-when-you-deploy).

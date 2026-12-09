@@ -67,6 +67,6 @@ Tractor reads the documents first and suggests what to redact. Your team accepts
 
 ## Project status
 
-Tractor is open source under the [MPL 2.0 licence](https://github.com/msped/tractor/blob/main/LICENSE.md). It is before version 1.0: ready to try out, with changes still expected. Support is best effort, through [GitHub issues](https://github.com/msped/tractor/issues).
+Tractor is open source under the [MPL 2.0 licence](https://github.com/msped/tractor/blob/main/LICENSE.md). It is before version 1.0: ready to try out, with changes still expected. Support is best effort, through [GitHub issues](https://github.com/msped/tractor/issues). See [Known Limitations](limitations.md) for what it doesn't do yet.
 
 See the [Changelog](reference/changelog.md) for what's new, and the [Security Policy](reference/security-policy.md) to report a vulnerability.
