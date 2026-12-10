@@ -25,7 +25,7 @@ This page lists what Tractor doesn't do, or doesn't do yet, so you can decide wh
 
 - **30 minutes per document.** A document still processing after 30 minutes stops with *Processing took longer than the time limit.* This mostly affects long documents with the contextual AI on, when the GPU is slow or busy.
 - **Processing pauses while a model trains.** Training runs on the CPU and took 33–45 minutes on a 32GB test server. Documents uploaded meanwhile wait and start automatically when it ends. Schedule training out of hours.
-- **Training needs a lot of memory.** It peaked at 16–19GB of RAM in tests, and the peak grows as more documents are reviewed. See [Training and memory](dev/deployment.md#training-and-memory).
+- **Training needs a lot of memory.** It peaked at 16–19GB of RAM in tests, and the peak grows as more documents are reviewed. See [Training and memory](running/operations.md#training-and-memory).
 
 ## Access and records
 

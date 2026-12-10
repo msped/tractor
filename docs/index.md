@@ -7,7 +7,7 @@ Before documents leave your organisation, someone has to read every page and rem
 Tractor reads the documents first and suggests what to redact. Your team accepts or rejects each suggestion, and Tractor keeps a record of every decision, from the first upload to the day the case is deleted.
 
 [Get started](user-guide/getting-started.md){ .md-button .md-button--primary }
-[Deploy Tractor](dev/deployment.md){ .md-button }
+[Deploy Tractor](running/deployment.md){ .md-button }
 
 ## Why Tractor
 
@@ -63,7 +63,7 @@ Tractor reads the documents first and suggests what to redact. Your team accepts
 
 - **Disclosure and information rights teams** preparing documents for release. Start with [Getting Started](user-guide/getting-started.md) and [Redacting Documents](user-guide/redaction.md).
 - **Administrators** who set up exemptions, custom patterns, retention and model training. See [System Settings](user-guide/settings.md).
-- **IT teams** deploying Tractor with Docker Compose and PostgreSQL. An NVIDIA GPU is recommended: it makes detection several times faster, and the optional contextual AI needs one to run at a practical speed. See [Production Deployment](dev/deployment.md), [Architecture](dev/architecture.md) and [Security and Data Protection](security.md).
+- **IT teams** deploying Tractor with Docker Compose and PostgreSQL. An NVIDIA GPU is recommended: it makes detection several times faster, and the optional contextual AI needs one to run at a practical speed. See [Deployment](running/deployment.md), [Architecture](dev/architecture.md) and [Security and Data Protection](security.md).
 
 ## Project status
 

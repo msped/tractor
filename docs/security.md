@@ -92,7 +92,7 @@ Entries that aren't about a case, such as sign-ins and settings changes, are kep
 
 - Every case gets a retention date when it's created: 6 years by default, or for a minor, 6 years after their 18th birthday. See [Retention Review](user-guide/retention.md).
 - Once the date has passed, the case is deleted, either automatically each day or by an administrator from the Retention Review page. Deleting a case removes its documents, redactions, exports and audit history.
-- Original uploaded files can also be cleared a set number of days after a case finishes, while its review and exports keep working. This is off by default. See [Original File Auto-Deletion](dev/deployment.md#original-file-auto-deletion).
+- Original uploaded files can also be cleared a set number of days after a case finishes, while its review and exports keep working. This is off by default. See [Original file deletion](running/configuration.md#original-file-deletion).
 - Deleted cases stay in your database and file backups until those backups expire. Set your backup retention to match.
 
 ## Uploads
@@ -105,10 +105,10 @@ Entries that aren't about a case, such as sign-ins and settings changes, are kep
 
 Tractor's security also depends on how it's hosted. When you deploy it:
 
-- **Put a TLS terminator in front of it.** nginx serves plain HTTP and listens only on the host's loopback address by default. If you open it to other machines, restrict access with a firewall outside the host, because Docker's published ports bypass `ufw` and `firewalld`. See [Network access](dev/deployment.md#network-access).
+- **Put a TLS terminator in front of it.** nginx serves plain HTTP and listens only on the host's loopback address by default. If you open it to other machines, restrict access with a firewall outside the host, because Docker's published ports bypass `ufw` and `firewalld`. See [Network access](running/deployment.md#network-access).
 - **Set strong secrets.** Tractor refuses to start without `SECRET_KEY` and `JWT_SIGNING_KEY`. Set `BETTER_AUTH_SECRET` for the frontend as well. Use long random values, and keep them out of version control.
 - **Encrypt data at rest.** Tractor stores documents and database contents as they are, so use encrypted disks, an encrypted managed database, or encrypted cloud storage.
-- **Back up the database and the media storage,** and test restoring them.
+- **Back up the database, the uploaded files and the trained models,** and test restoring them. See [Backups and restore](running/operations.md#backups-and-restore).
 - **Treat logs as personal data.** Worker logs include document filenames, which can contain names. Processing errors shown in the app never include document text.
 - **Keep Tractor up to date.** Only the latest release gets security fixes.
 

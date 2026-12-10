@@ -87,7 +87,7 @@ When the run ends, however it ends, `train_model` also sets `Conf.MAX_RSS = 1` i
 
 **A killed run's task.** django-q deletes a task's queue row only when the task finishes, and a worker that takes a task locks its row until pickup plus `retry` (7500 s). A killed run never finishes, so django-q would start it again about two hours later. The `forget_abandoned_training_run` job (`training.tasks.forget_abandoned_run`, every 5 minutes) removes it once the run's heartbeat is stale. It removes only rows a worker took no later than the dead run claimed the slot. A row still waiting in the queue, or one a worker took since, is a new run and stays. The Training page's status ignores the same rows, so it stops saying training is in progress as soon as the heartbeat goes stale. A killed run also leaves an empty model folder in `nlp_models/`, because it never reaches the clean-up in its `except` block.
 
-**No memory check before training.** Training doesn't refuse or delay itself when free memory looks low. Its peak depends on the span-length ceiling and the corpus, so any fixed threshold would be a guess, and it could refuse training on a host where it fits. With processing held and the other workers restarted, training is by far the largest process, so it is the one the kernel's out-of-memory killer picks. The available-memory log line shows whether a failed run was short of memory, and [deployment.md](deployment.md#training-and-memory) states what training needs.
+**No memory check before training.** Training doesn't refuse or delay itself when free memory looks low. Its peak depends on the span-length ceiling and the corpus, so any fixed threshold would be a guess, and it could refuse training on a host where it fits. With processing held and the other workers restarted, training is by far the largest process, so it is the one the kernel's out-of-memory killer picks. The available-memory log line shows whether a failed run was short of memory, and [Operations](../running/operations.md#training-and-memory) states what training needs.
 
 **What users see.** A held document shows a "Waiting for training" chip, and the document list keeps polling it until it starts. The case page shows a banner while the window is open. Its data comes from `GET /api/training-window`, which any signed-in user can read, because the training status endpoint is for administrators only.
 
@@ -332,7 +332,7 @@ Custom recognizers are stored in the `CustomRecognizer`, `CustomPattern`, and `C
 
 ### Gemma (Contextual AI — LLM)
 
-[Gemma](https://ollama.com/library/gemma4) (`gemma4:e4b` by default; see [Choosing a model](setup.md#choosing-a-model)) is a locally-hosted LLM served via [Ollama](https://ollama.com/). Unlike the other three models, Gemma does not use pattern-matching or trained NER — it reads the document text and reasons about what information would be disclosable given the context.
+[Gemma](https://ollama.com/library/gemma4) (`gemma4:e4b` by default; see [Choosing a model](../running/configuration.md#choosing-a-model)) is a locally-hosted LLM served via [Ollama](https://ollama.com/). Unlike the other three models, Gemma does not use pattern-matching or trained NER — it reads the document text and reasons about what information would be disclosable given the context.
 
 Gemma takes the lowest priority in deduplication. Spans it produces are labelled with `source=LLM` and displayed in the review sidebar with an **AI (Contextual)** badge.
 
@@ -364,7 +364,7 @@ SpanCat training always runs on the CPU. See the sweep notes above for why.
 
 Training on a larger GPU is possible but isn't shipped, and hasn't been tested. It would mean `build_pipeline` calling `use_gpu_if_available()` instead of `require_cpu()`. Batches start at 4 documents and grow by 0.1% per batch, so over a 12-epoch run on the current corpus they only reach about 5 documents. The 18.5GB first batch therefore gives a rough guide: a card with about 40GB or more should cope at a ceiling of 40, and ceiling 56 needs more. The card would also need to be free during training, because in production the workers' models and Gemma already take about 15GB of it.
 
-For Ollama (Gemma), GPU acceleration is handled at the container/host level — see the [deployment guide](deployment.md#ollama-contextual-ai).
+For Ollama (Gemma), GPU acceleration is handled at the container/host level — see the [deployment guide](../running/deployment.md#choose-the-compose-files).
 
 ### Deduplication
 

@@ -32,7 +32,7 @@ How the detectors work together is described in [Architecture](docs/dev/architec
 ## Getting started
 
 * **Run it locally for development:** [Development Setup](docs/dev/setup.md)
-* **Deploy it:** [Production Deployment](docs/dev/deployment.md)
+* **Deploy it:** [Deployment](docs/running/deployment.md)
 * **Use it:** [User Guide](docs/user-guide/getting-started.md)
 
 ## Security, accessibility and contributing
