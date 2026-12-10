@@ -208,9 +208,16 @@ SIMPLE_JWT = {
 
 ACCOUNT_EMAIL_VERIFICATION = "none"
 
-DELETE_ORIGINAL_FILES = False
-DELETE_ORIGINAL_FILES_AFTER_DAYS = 30
+DELETE_ORIGINAL_FILES = os.environ.get(
+    "DELETE_ORIGINAL_FILES", "false"
+).lower() in ("true", "1", "yes")
+DELETE_ORIGINAL_FILES_AFTER_DAYS = int(
+    os.environ.get("DELETE_ORIGINAL_FILES_AFTER_DAYS", 30)
+)
 
+# Read only when a case is created; changing it does not move the retention
+# date of an existing case.
+CASE_RETENTION_YEARS = int(os.environ.get("CASE_RETENTION_YEARS", 6))
 AUTO_CASE_DELETION_ENABLED = os.environ.get(
     "AUTO_CASE_DELETION_ENABLED", "true"
 ).lower() in ("true", "1", "yes")
