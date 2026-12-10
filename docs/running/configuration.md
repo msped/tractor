@@ -119,21 +119,13 @@ Microsoft sign-in is turned on only when both the client ID and the client secre
 
 ## Media storage
 
-By default, uploaded documents and export packages are stored in the `media_volume` Docker volume on the server. To store them in Amazon S3 or Azure Blob Storage instead, set `MEDIA_STORAGE`.
+By default, uploaded documents and export packages are stored in the `media_volume` Docker volume on the server. To store them in Amazon S3 or Azure Blob Storage instead, set `MEDIA_STORAGE` and the storage's settings in `.env`, then run `docker compose up -d`. The packages for both are already in the image.
 
-nginx sends every request for a file to Django, which checks the user is signed in and then either serves the file from the volume or redirects to the cloud storage URL. So nothing else changes between the options.
+Whichever you choose, the browser fetches every file through Tractor: the backend checks the user is signed in, records the download in the audit log, and reads the file from the storage. Keep the bucket or container private, as nothing needs to reach it except Tractor.
 
 Choose before Tractor holds cases. Changing `MEDIA_STORAGE` later doesn't move existing files.
 
 ### Amazon S3
-
-The S3 package isn't in the image by default. Add it to `pyproject.toml` and `uv.lock`:
-
-```bash
-uv add "django-storages[s3]"
-```
-
-Then set these in `.env`:
 
 ```bash
 MEDIA_STORAGE=s3
@@ -143,33 +135,15 @@ AWS_ACCESS_KEY_ID=your-access-key
 AWS_SECRET_ACCESS_KEY=your-secret-key
 ```
 
-and rebuild, so the package is installed into the image:
-
-```bash
-docker compose up --build -d
-```
+The access key needs to read, write and delete objects in the bucket.
 
 ### Azure Blob Storage
-
-The Azure package isn't in the image by default. Add it to `pyproject.toml` and `uv.lock`:
-
-```bash
-uv add "django-storages[azure]"
-```
-
-Then set these in `.env`:
 
 ```bash
 MEDIA_STORAGE=azure
 AZURE_ACCOUNT_NAME=your-storage-account
 AZURE_ACCOUNT_KEY=your-account-key
 AZURE_CONTAINER=your-container-name
-```
-
-and rebuild, so the package is installed into the image:
-
-```bash
-docker compose up --build -d
 ```
 
 ---
