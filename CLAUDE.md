@@ -12,6 +12,6 @@ Run backend and frontend commands through the Makefile (`make help` lists every 
 
 - **Architecture** (NER pipeline and its priority order, deduplication, span merging, API endpoints, auth flow): `docs/dev/architecture.md`
 - **Local setup and env vars**: `docs/dev/setup.md`, `.env.example`
-- **Production deployment**: `docs/dev/deployment.md`
+- **Production deployment, configuration and operations**: `docs/running/` (`deployment.md`, `configuration.md`, `operations.md`)
 - **Writing or debugging tests**: `docs/dev/testing.md`
 - **Frontend conventions** (component layout, imports): `frontend/CLAUDE.md`, loaded when working under `frontend/`

@@ -52,12 +52,16 @@ nav:
       - Model Training: user-guide/training.md
       - System Settings: user-guide/settings.md
       - Retention Review: user-guide/retention.md
+  - Running Tractor:
+      - Deployment: running/deployment.md
+      - Configuration: running/configuration.md
+      - Operations: running/operations.md
   - Developer Guide:
       - Development Setup: dev/setup.md
-      - Production Deployment: dev/deployment.md
       - Architecture: dev/architecture.md
       - Testing: dev/testing.md
   - Security: security.md
+  - Known Limitations: limitations.md
   - Decisions:
       - "0001: Role-dependent fields": adr/0001-role-dependent-fields-as-committed-rule-data.md
       - "0002: Teams not modelled yet": adr/0002-teams-not-modelled-yet.md

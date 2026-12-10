@@ -4,7 +4,7 @@
 #
 # or set COMPOSE_FILE=docker-compose-prod.yml:docker-compose-prod.gpu.yml in .env
 # so every `docker compose` command picks up both. Requires the NVIDIA drivers and
-# nvidia-container-toolkit on the host. See docs/dev/deployment.md.
+# nvidia-container-toolkit on the host. See docs/running/deployment.md.
 services:
   # Gemma (contextual AI) inference.
   ollama:

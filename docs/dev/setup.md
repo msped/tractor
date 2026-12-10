@@ -114,7 +114,7 @@ Download and install Ollama from [ollama.com](https://ollama.com/), then pull th
 ollama pull gemma4:e4b
 ```
 
-`gemma4:e4b` is the standard model; see [Choosing a model](#choosing-a-model) before using another.
+`gemma4:e4b` is the standard model; see [Choosing a model](../running/configuration.md#choosing-a-model) before using another.
 
 Ollama must be running before starting the Django server. On macOS it starts automatically as a background service after installation. To verify it is running:
 
@@ -146,34 +146,9 @@ OLLAMA_TIMEOUT=120        # seconds to wait for one chunk's reply (default: 120)
 OLLAMA_MAX_CONCURRENT=1   # chunks sent to Ollama at once, across all workers (default: 1)
 ```
 
-On Apple Silicon or a smaller GPU, Gemma can take a few minutes per chunk. A chunk that runs past `OLLAMA_TIMEOUT` is skipped, and the worker logs `Gemma took longer than …`. Raise the setting if you see that line. All of a document's chunks run inside one background task, which django-q stops after 30 minutes, so keep chunks-per-document × `OLLAMA_TIMEOUT` well below that.
+On Apple Silicon or a smaller GPU, Gemma can take a few minutes per chunk. A chunk that runs past `OLLAMA_TIMEOUT` is skipped, and the worker logs `Gemma took longer than …`. Raise the setting if you see that line.
 
-When several documents process at once, the workers take turns at Ollama: a chunk is sent only while its worker holds one of `OLLAMA_MAX_CONCURRENT` slots, and `OLLAMA_TIMEOUT` starts then. Keep it equal to the `OLLAMA_NUM_PARALLEL` your Ollama runs with (1 unless you set it), or the extra requests queue inside Ollama and their wait counts against the timeout again. The production compose file sets the two to match; a native Ollama needs `OLLAMA_NUM_PARALLEL` set by hand.
-
-`OLLAMA_NUM_CTX` has to hold the prompt, the chunk, the model's reasoning and its answer. Models that think before answering, such as `gemma4:e4b`, can use most of Ollama's usual 4096-token default on reasoning alone and stop without an answer. When that happens the worker logs `Gemma reply cut off at the … context limit` and that chunk contributes no suggestions. Raise `OLLAMA_NUM_CTX`, or lower `OLLAMA_CHUNK_SIZE` on a host short of memory, since a larger context uses more of it.
-
-### Gap-fill minimum (optional)
-
-Gemma's Operational Data suggestions cover only the text the other detectors left uncovered. A long passage another detector partly marked is cut into the pieces around those marks. Any Gemma Operational Data suggestion shorter than this is dropped, whether it is a piece or a whole span nothing overlaps. Surrounding whitespace and separator punctuation don't count towards the length:
-
-```bash
-GEMMA_GAP_FILL_MIN_CHARS=30  # shortest Gemma Operational Data suggestion kept, in characters (default: 30)
-```
-
-Lower it to keep more short suggestions, which adds more coverage but also more scraps for reviewers. Raise it to drop more of them. The default was chosen from evaluations in which suggestions under 30 characters were nearly all outside the highlighted text, many of them short system printouts.
-
-### Choosing a model
-
-The standard model is `gemma4:e4b`, and it is the default for `OLLAMA_MODEL`. The default prompt, `OLLAMA_NUM_CTX`, `OLLAMA_TIMEOUT` and `GEMMA_GAP_FILL_MIN_CHARS` were all tuned against it, and it is what the docs assume.
-
-You can use any model Ollama serves by setting `OLLAMA_MODEL`, for example a smaller one such as `gemma3:1b` on a GPU with less memory. It will be quicker but less thorough. Expect to retune when you change model:
-
-- **The prompt** (Settings page, **Contextual AI Prompt**): models differ in how literally they follow it.
-- **`OLLAMA_NUM_CTX` and `OLLAMA_CHUNK_SIZE`**: a model that thinks before answering needs room for its reasoning.
-- **`OLLAMA_TIMEOUT`**: larger models and slower hosts need longer per chunk.
-- **`GEMMA_GAP_FILL_MIN_CHARS`**: a model that marks passages differently leaves different leftovers.
-
-The extractor asks Ollama for a JSON answer in a fixed schema, with each passage typed `OP_DATA` or `PII`. A model that can't keep to that schema returns nothing usable, and may need changes to `training/extractors/gemma_extractor.py`.
+A native Ollama needs `OLLAMA_NUM_PARALLEL` set by hand to match `OLLAMA_MAX_CONCURRENT` (both 1 unless you set them); the production compose file does this itself. See [Contextual AI](../running/configuration.md#contextual-ai) for what each setting does, including `GEMMA_GAP_FILL_MIN_CHARS`.
 
 ---
 
@@ -252,42 +227,12 @@ MySQL 8.0 or later is required. Tractor does not use any PostgreSQL-only field t
 
 ## Microsoft SSO (optional)
 
-Microsoft Entra ID login is disabled by default and only activates when the three `BETTER_AUTH_MICROSOFT_*` env vars are set.
+Microsoft Entra ID login is off unless the `BETTER_AUTH_MICROSOFT_*` env vars are set. Follow [Microsoft sign-in](../running/deployment.md#8-microsoft-sign-in-optional) in the deployment guide, with two differences for local development:
 
-### Azure App Registration
+- Register the redirect URI `http://localhost:3000/api/auth/oauth2/callback/microsoft`.
+- Restart `npm run dev` after changing `frontend/.env`, instead of `docker compose up -d`.
 
-1. In the [Azure portal](https://portal.azure.com) go to **Entra ID → App registrations → New registration**.
-2. Under **Redirect URIs**, add a **Web** URI pointing at your frontend:
-   - Local dev: `http://localhost:3000/api/auth/oauth2/callback/microsoft`
-   - Production: `https://yourdomain.com/api/auth/oauth2/callback/microsoft`
-3. Note the **Application (client) ID** and **Directory (tenant) ID** from the Overview page.
-4. Under **Certificates & secrets**, create a new client secret and copy the value immediately.
-
-### Frontend env vars
-
-Add to `frontend/.env`:
-
-```bash
-BETTER_AUTH_MICROSOFT_CLIENT_ID=<application-client-id>
-BETTER_AUTH_MICROSOFT_CLIENT_SECRET=<client-secret-value>
-BETTER_AUTH_MICROSOFT_TENANT_ID=<directory-tenant-id>
-```
-
-`BETTER_AUTH_MICROSOFT_TENANT_ID` defaults to `common` (multi-tenant) if omitted. Set it to your specific tenant ID to restrict login to your organisation's accounts.
-
-Once set, a **Sign in with Microsoft** button appears on the login page automatically.
-
-### Django Social Application
-
-Django's allauth layer also needs a Social Application record to validate the Microsoft token. In Django admin (`/admin/`) go to **Social applications → Add**:
-
-- **Provider**: Microsoft Graph
-- **Name**: Microsoft (or any label)
-- **Client ID**: your Azure Application (client) ID
-- **Secret key**: your Azure client secret
-- **Sites**: move your site to Chosen sites
-
-Without this record the `POST /api/account/microsoft` backend call will fail.
+The Social Application record in the Django admin is needed locally too: without it, the backend's `POST /api/account/microsoft` call fails.
 
 ---
 
@@ -304,38 +249,14 @@ The project uses split settings under `backend/settings/`:
 
 `manage.py` defaults to `backend.settings.development`, so `DJANGO_SETTINGS_MODULE` does not need to be set locally. The development settings hardcode `DEBUG=True` and `ALLOWED_HOSTS=["*"]` so those do not need to be in your local `.env` either.
 
-### Backend (.env)
+### What to set locally
 
-| Variable                   | Purpose                                                                 |
-|----------------------------|-------------------------------------------------------------------------|
-| `SECRET_KEY`               | Django secret key for cryptographic signing                             |
-| `JWT_SIGNING_KEY`          | Key for signing JWT tokens                                              |
-| `DATABASE_URL`             | Full connection URL — takes priority over individual vars               |
-| `POSTGRES_DB`              | PostgreSQL database name (used when `DATABASE_URL` is not set)          |
-| `POSTGRES_USER`            | PostgreSQL username (used when `DATABASE_URL` is not set)               |
-| `POSTGRES_PASSWORD`        | PostgreSQL password (used when `DATABASE_URL` is not set)               |
-| `POSTGRES_HOST`            | PostgreSQL host (default: `localhost`)                                  |
-| `POSTGRES_PORT`            | PostgreSQL port (default: `5432`)                                       |
-| `OLLAMA_ENABLED`           | Enable the Gemma contextual AI stage (`True`/`False`, default: `False`) |
-| `OLLAMA_HOST`              | Ollama API base URL (default: `http://localhost:11434`)                 |
-| `OLLAMA_MODEL`             | Ollama model name to use (default: `gemma4:e4b`)                        |
-| `OLLAMA_CHUNK_SIZE`        | Characters per document chunk sent to Ollama (default: `4000`)          |
-| `OLLAMA_CHUNK_OVERLAP`     | Overlap between chunks in characters (default: `200`)                   |
-| `GEMMA_GAP_FILL_MIN_CHARS` | Shortest Gemma Operational Data suggestion kept (default: `30`)         |
+[Configuration](../running/configuration.md) lists every setting. Locally you need only:
 
-### Frontend (frontend/.env)
+- **`.env`:** `SECRET_KEY`, `JWT_SIGNING_KEY` and the database (see [Database Configuration](#database-configuration)). With a native Ollama, also `OLLAMA_HOST=http://localhost:11434`, as the default is the Docker hostname.
+- **`frontend/.env`:** `BETTER_AUTH_SECRET`, and `BETTER_AUTH_URL=http://localhost:3000`.
 
-| Variable                              | Purpose                                                                     |
-|---------------------------------------|-----------------------------------------------------------------------------|
-| `BETTER_AUTH_SECRET`                  | better-auth secret for session signing and encryption                       |
-| `BETTER_AUTH_URL`                     | Server-side base URL of the frontend (e.g. `http://localhost:3000`)         |
-| `INTERNAL_API_HOST`                   | Backend origin for server-side requests and the dev proxy (optional — defaults to `http://localhost:8000`) |
-| `BETTER_AUTH_MICROSOFT_CLIENT_ID`     | Microsoft Entra ID client ID (optional)                                     |
-| `BETTER_AUTH_MICROSOFT_CLIENT_SECRET` | Microsoft Entra ID client secret (optional)                                 |
-| `BETTER_AUTH_MICROSOFT_TENANT_ID`     | Microsoft Entra ID tenant ID (optional — defaults to `common`)              |
-
-!!! note
-    The browser talks to its own origin using relative URLs; Next.js rewrites (`next.config.mjs`) proxy `/api` and `/media` to the backend in dev, so no public backend URL needs to be configured. The `BETTER_AUTH_MICROSOFT_*` variables are only required if SSO is being configured.
+`INTERNAL_API_HOST` defaults to `http://localhost:8000`, the Django dev server. The browser talks to its own origin using relative URLs, and Next.js rewrites (`next.config.mjs`) proxy `/api` and `/media` to the backend in dev, so no public backend URL needs to be configured.
 
 ## Case reference length
 
