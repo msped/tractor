@@ -132,9 +132,8 @@ STATIC_URL = "/static/"
 MEDIA_URL = "/media/"
 
 # Media file storage backend — set MEDIA_STORAGE=s3 or MEDIA_STORAGE=azure
-# to use cloud storage. Requires django-storages and the relevant extras:
-#   S3:    pip install django-storages[s3]
-#   Azure: pip install django-storages[azure]
+# to use cloud storage. django-storages and both backends' packages are
+# always installed.
 _MEDIA_STORAGE = os.environ.get("MEDIA_STORAGE", "local")
 
 if _MEDIA_STORAGE == "s3":
