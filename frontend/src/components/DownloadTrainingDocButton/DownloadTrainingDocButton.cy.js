@@ -33,9 +33,10 @@ describe('<DownloadTrainingDocButton />', () => {
         cy.get('@anchorClick').should('have.been.calledOnce');
     });
 
-    it('downloads absolute URLs natively without the API client', () => {
-        // Presigned cloud-storage URLs carry their own auth; they must not
-        // be fetched through apiClient (which would attach the JWT).
+    it('refuses a URL on another host', () => {
+        // Every file comes from the API as a /media/ path. Anything else is
+        // neither fetched (which would send the sign-in token to that host)
+        // nor opened.
         cy.intercept('GET', '**/package.docx').as('apiFetch');
 
         cy.fullMount(
@@ -50,7 +51,8 @@ describe('<DownloadTrainingDocButton />', () => {
         });
 
         cy.get('button').click();
-        cy.get('@anchorClick').should('have.been.calledOnce');
+        cy.contains('Failed to download the document.').should('be.visible');
+        cy.get('@anchorClick').should('not.have.been.called');
         cy.get('@apiFetch.all').should('have.length', 0);
     });
 
