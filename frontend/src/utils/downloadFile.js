@@ -24,23 +24,19 @@ function sameOriginPath(url) {
 /**
  * Download a media file and save it via a temporary anchor element.
  *
- * Media on this origin (`/media/...`, local storage) is served by an
- * auth-protected backend view, so it is fetched as a blob through the
- * authenticated API client — a plain <a href> navigation carries no
- * Authorization header. The API returns local media as a path, but the
- * origin is compared rather than the URL's form, so a full URL on this
- * host is still fetched with the token.
+ * The API gives every file as a `/media/...` path, whatever the storage
+ * backend, served by an auth-protected backend view. So it is fetched as a
+ * blob through the authenticated API client — a plain <a href> navigation
+ * carries no Authorization header. The origin is compared rather than the
+ * URL's form, so a full URL on this host is still fetched with the token.
  *
- * URLs on another host (S3/Azure presigned URLs when MEDIA_STORAGE is a
- * cloud backend) carry their own auth in the query string; routing them
- * through apiClient would attach the Django JWT, which cloud storage rejects
- * (and would leak the token to the storage host). Those download natively.
+ * A URL on another host is refused: fetching it through apiClient would send
+ * the sign-in token to that host.
  */
 export async function downloadFile(url, filename) {
     const path = sameOriginPath(url);
     if (path === null) {
-        triggerAnchorDownload(url, filename);
-        return;
+        throw new Error("Refusing to download a file from another host.");
     }
 
     const response = await apiClient.get(path, {
