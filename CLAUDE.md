@@ -10,7 +10,7 @@ Run backend and frontend commands through the Makefile (`make help` lists every 
 
 ## Where things are documented
 
-- **Architecture** (NER pipeline and its priority order, deduplication, span merging, API endpoints, auth flow): `docs/dev/architecture.md`
+- **Architecture**: overview in `docs/dev/architecture.md`; NER pipeline, priority order and deduplication in `detection.md`; processing failures and recurring jobs in `processing.md`; training and the training window in `training.md`; span merging, export and disclosure lock in `review-and-export.md`; API endpoints and auth flow in `api.md` (all under `docs/dev/`)
 - **Local setup and env vars**: `docs/dev/setup.md`, `.env.example`
 - **Production deployment, configuration and operations**: `docs/running/` (`deployment.md`, `configuration.md`, `operations.md`)
 - **Writing or debugging tests**: `docs/dev/testing.md`

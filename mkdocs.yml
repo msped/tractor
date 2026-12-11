@@ -59,6 +59,11 @@ nav:
   - Developer Guide:
       - Development Setup: dev/setup.md
       - Architecture: dev/architecture.md
+      - Document Processing: dev/processing.md
+      - Detection Pipeline: dev/detection.md
+      - Model Training: dev/training.md
+      - Review and Export: dev/review-and-export.md
+      - API and Authentication: dev/api.md
       - Testing: dev/testing.md
   - Security: security.md
   - Known Limitations: limitations.md

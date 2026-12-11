@@ -27,7 +27,7 @@ Before documents leave your organisation, someone has to read every page and rem
 | **Detection** | SpanCat (spaCy), GLiNER, Microsoft Presidio, Gemma through Ollama (optional) |
 | **Hosting** | Docker Compose, on your own infrastructure. An NVIDIA GPU is recommended: GLiNER and SpanCat run several times faster on one, and Gemma needs one to run at a practical speed. |
 
-How the detectors work together is described in [Architecture](docs/dev/architecture.md).
+How the detectors work together is described in [Detection Pipeline](docs/dev/detection.md).
 
 ## Getting started
 
