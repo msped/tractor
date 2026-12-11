@@ -8,7 +8,7 @@ This page covers looking after Tractor once it's deployed. The commands assume `
 
 Run the checks in [Deployment](deployment.md#6-check-its-working) after every upgrade or settings change, and whenever something seems wrong.
 
-A document whose processing dies, for example because its worker process ran out of memory, is marked **Error** within a few minutes, and the user can re-submit it. See [When processing dies](../dev/architecture.md#when-processing-dies).
+A document whose processing dies, for example because its worker process ran out of memory, is marked **Error** within a few minutes, and the user can re-submit it. See [When processing dies](../dev/processing.md#when-processing-dies).
 
 ### Checking the GPU is in use
 
@@ -189,7 +189,7 @@ These are short test documents. Long documents take longer and use more memory p
 
 ## Training and memory
 
-Model training runs on the CPU, inside one of the worker processes. At the default span-length ceiling of 40 (`SPANCAT_MAX_SPAN_TOKENS`), training peaked at 16–19GB of RAM in the runs measured so far. The peak grows with the ceiling and with the number of reviewed documents, so leave headroom as more are reviewed. See [Span-Length Ceiling](../dev/architecture.md#span-length-ceiling).
+Model training runs on the CPU, inside one of the worker processes. At the default span-length ceiling of 40 (`SPANCAT_MAX_SPAN_TOKENS`), training peaked at 16–19GB of RAM in the runs measured so far. The peak grows with the ceiling and with the number of reviewed documents, so leave headroom as more are reviewed. See [Span-length ceiling](../dev/training.md#span-length-ceiling).
 
 Before training begins, the other worker processes restart and load no models until training ends, and the training worker drops its own. Measured on a 32GB server with four workers and the contextual AI loaded:
 
@@ -205,7 +205,7 @@ docker compose logs worker | grep "Available memory before training"
 
 The figure takes the container's memory limit into account. If a run dies partway through and the server's kernel log shows the out-of-memory killer, the server needs more RAM or a lower ceiling.
 
-**Document processing pauses while training runs.** Users can still upload and re-submit documents. Those documents show **Waiting for training** and start automatically, oldest first, when the run ends, and the case page shows a banner meanwhile. Training first waits for any document already processing to finish, then took 33–45 minutes on that 32GB server at ceiling 40. Exports keep working throughout. Schedule training out of hours, and avoid starting a manual run while people are processing documents. See [The training window](../dev/architecture.md#the-training-window).
+**Document processing pauses while training runs.** Users can still upload and re-submit documents. Those documents show **Waiting for training** and start automatically, oldest first, when the run ends, and the case page shows a banner meanwhile. Training first waits for any document already processing to finish, then took 33–45 minutes on that 32GB server at ceiling 40. Exports keep working throughout. Schedule training out of hours, and avoid starting a manual run while people are processing documents. See [The training window](../dev/training.md#the-training-window).
 
 ---
 

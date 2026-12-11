@@ -1,0 +1,58 @@
+# Document Processing
+
+This page covers the background task that turns an uploaded document into suggestions: how text is extracted, the statuses a document moves through, cancelling, what happens when processing dies, and the recurring jobs. For what the detectors do with the text, see [Detection Pipeline](detection.md).
+
+## Statuses
+
+`Document.start_processing` is the single place uploads and re-submits queue a document. It queues `cases.tasks.process_document_and_create_redactions` on django-q, which runs it in the `worker` container.
+
+| Status | Meaning |
+|--------|---------|
+| `UNPROCESSED` | Not queued, or cancelled |
+| `WAITING` | Held while a training run is live; started automatically when it ends. See [The training window](training.md#the-training-window) |
+| `PROCESSING` | Queued, or running once it has a start time (`processing_started_at`) |
+| `READY` | Suggestions are ready for review |
+| `COMPLETED` | Review is finished |
+| `ERROR` | Processing failed. See [When processing dies](#when-processing-dies) |
+
+The worker records when each run started and finished (`processing_started_at`, `processing_finished_at`). Time spent queued isn't counted.
+
+## Text extraction
+
+The text the detectors read is built once per document, and the same walk produces the text that training reads, so training and processing can't disagree about what a document says (`training/extraction.py`).
+
+- **Word (`.docx`)**: python-docx walks the document body in order. Paragraphs, with headings and their levels, and tables, with their cell structure, are kept. Empty and hidden paragraphs are skipped. Headers, footers, footnotes, comments and images aren't read.
+- **PDF**: pypdf extracts each page's text, joined by blank lines. There's no structure, so tables become lines of text and the document is marked unstructured.
+- **Pasted text** is stored as a `.txt` file and read as it is.
+
+A document with no text, such as a scanned PDF, ends in `ERROR` with the reason `no_text`.
+
+## Cancelling
+
+`POST /api/cases/documents/<id>/cancel` cancels a `PROCESSING` or `WAITING` document and makes it `UNPROCESSED`. A queued task is removed from the queue. A task already running finds its `processing_task_id` cleared: it checks at the start and between Gemma chunks, stops early, and discards its results. The row lock taken by the cancel orders it against the running task's writes.
+
+## When processing dies
+
+A processing run that can't finish leaves its document in `ERROR`, never stuck in `PROCESSING`:
+
+- **Timeout.** django-q raises its task timeout (`Q_CLUSTER["timeout"]`, 1,800 s) as `TimeoutException`, a `SystemExit`, which `except Exception` misses. `cases.tasks.process_document_and_create_redactions` catches it as well, marks the document and re-raises.
+- **A killed worker** (out of memory, restart, deploy) records nothing. The `mark_stalled_processing` sweep runs every 5 minutes. It marks `ERROR` any `PROCESSING` document whose run started more than the timeout plus 5 minutes ago. A document still queued has no start time and is left alone; the queue lives in Postgres and survives restarts. There's no sweep at worker start-up, because with more than one worker container it would mark live runs.
+- **A re-delivered task.** django-q re-delivers a task whose worker died without reporting a result after `retry` (7,500 s). A task that failed is acknowledged at once (`ack_failures`), so it isn't run again. `start_processing` clears `processing_started_at`, so a run that finds it already set is a re-delivery. It marks `ERROR` instead of processing again, because the first attempt may have saved its suggestions already.
+
+The reason is read back from django-q's `Task` row for the document's `processing_task_id` (`cases.processing_errors.processing_error`), so there's no column for it. django-q prunes successful `Task` rows but keeps failed ones, so each way a run ends in `ERROR` ends its task as a failure: the no-text and re-delivery paths raise `ProcessingFailed` after marking the document. A failure message starting with django-q's timeout wording is `timed_out`, our own messages are `no_text` or `interrupted`, any other failure is `failed`, and no row (or a successful one) is `interrupted`. The API gives the reason as `processing_error`; the failure text is never passed on, because its traceback can hold document text.
+
+## Recurring jobs
+
+django-q has no setting for recurring jobs, so they're `Schedule` rows written from `post_migrate` (`cases/schedules.py`), which the backend's `migrate` runs on every start. Each job checks its own setting when it runs, so the rows always exist and turning a job off needs only the setting. New recurring jobs go in `cases/schedules.py`.
+
+| Job | When | What it does |
+|-----|------|--------------|
+| `delete_old_cases_daily` | Daily, 02:00 UTC | Deletes cases past their retention date, if `AUTO_CASE_DELETION_ENABLED` |
+| `delete_original_files_daily` | Daily, 02:00 UTC | Clears original files from finished cases, if `DELETE_ORIGINAL_FILES` |
+| `mark_stalled_processing` | Every 5 minutes | Marks documents whose processing died as `ERROR` |
+| `release_waiting_documents` | Every 5 minutes | Starts `WAITING` documents when no training run is live |
+| `forget_abandoned_training_run` | Every 5 minutes | Removes a killed training run's task from the queue |
+
+django-q keeps only the newest 250 successful `Task` rows, so the 5-minute jobs don't save their successful runs: 288 runs a day would push every other task's history out. Failures are still saved.
+
+Scheduled training is separate: administrators set it on the Training page, and it's a `Schedule` row for `train_model` (`TrainingScheduleViewSet`).

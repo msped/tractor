@@ -60,7 +60,7 @@ Docker Compose reads these from `.env` itself. Tractor doesn't use them.
 | Variable                  | Description | Default |
 |---------------------------|-------------|---------|
 | `QCLUSTER_WORKERS`        | Documents the worker processes at once. Each worker process loads its own copy of the models, so on a GPU host the card's memory sets the limit. See [Worker count](operations.md#worker-count) | `4` |
-| `SPANCAT_MAX_SPAN_TOKENS` | Longest span, in tokens, a trained model can learn or suggest. Raising it grows training's peak memory quickly. Takes effect on the next training run. See [Span-Length Ceiling](../dev/architecture.md#span-length-ceiling) | `40` |
+| `SPANCAT_MAX_SPAN_TOKENS` | Longest span, in tokens, a trained model can learn or suggest. Raising it grows training's peak memory quickly. Takes effect on the next training run. See [Span-length ceiling](../dev/training.md#span-length-ceiling) | `40` |
 
 ### Contextual AI
 

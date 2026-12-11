@@ -86,7 +86,7 @@ COMPOSE_PROFILES=db
 !!! warning
     Without `COMPOSE_FILE`, `docker compose` in this directory uses `docker-compose.yml`, the development stack, instead. An explicit `-f` also replaces `COMPOSE_FILE`, so a command with `-f docker-compose-prod.yml` alone runs without the GPU.
 
-`docker-compose-prod.gpu.yml` gives the GPU to two services: `ollama`, for the contextual AI, and `worker`, which processes documents, so GLiNER and SpanCat run on the GPU too. Model training stays on the CPU. See [GPU Acceleration](../dev/architecture.md#gpu-acceleration).
+`docker-compose-prod.gpu.yml` gives the GPU to two services: `ollama`, for the contextual AI, and `worker`, which processes documents, so GLiNER and SpanCat run on the GPU too. Model training stays on the CPU. See [GPU acceleration](../dev/detection.md#gpu-acceleration).
 
 ### Fill in the required settings
 

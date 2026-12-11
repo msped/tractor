@@ -1,0 +1,116 @@
+# API and Authentication
+
+The backend's REST API is served under `/api/`, except `/api/auth/`, which belongs to better-auth in the Next.js frontend. Every endpoint needs a signed-in user or an API key. **Admin** marks endpoints that need an administrator (`is_staff`).
+
+## Endpoints
+
+### Accounts (`/api/account/`)
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/account/login` | Sign in with username and password (throttled) |
+| GET, POST | `/account/logout` | Sign out |
+| GET, PUT, PATCH | `/account/user` | The current user |
+| POST | `/account/token/verify` | Verify an access token |
+| POST | `/account/token/refresh` | Exchange a refresh token for a new access token |
+| POST | `/account/microsoft` | Sign in with a Microsoft Entra ID token |
+| GET, POST | `/account/api-keys` | List or create API keys. Admin |
+| DELETE | `/account/api-keys/<id>` | Revoke an API key. Admin |
+
+### Cases
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET, POST | `/cases` | List or create cases |
+| GET, PUT, PATCH, DELETE | `/cases/<case_id>` | A case |
+| POST | `/cases/<case_id>/export` | Generate the disclosure package |
+| GET | `/cases/<case_id>/exports` | Past disclosure packages |
+| GET | `/cases/<case_id>/exports/<export_id>/diff` | Redactions changed between a package and the one before |
+| GET | `/cases/<case_id>/diff` | Live redactions against the latest disclosure |
+| POST | `/cases/<case_id>/reviews` | Open an internal review |
+| POST | `/cases/<case_id>/reviews/complete` | Complete the review: re-export and re-lock |
+| POST | `/cases/<case_id>/reviews/abandon` | Abandon the review: restore the snapshot and re-lock |
+| POST | `/cases/<case_id>/redactions/bulk-by-text` | Accept or reject every pending redaction of the same text and type across the case |
+
+### Documents
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET, POST | `/cases/<case_id>/documents` | List or upload documents |
+| GET, PUT, PATCH, DELETE | `/cases/documents/<document_id>` | A document |
+| POST | `/cases/documents/<document_id>/resubmit` | Process again |
+| POST | `/cases/documents/<document_id>/cancel` | Cancel processing |
+| GET | `/cases/<case_id>/document/<document_id>/review` | A document with everything the review page needs |
+
+### Redactions
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET, POST | `/cases/document/<document_id>/redaction` | List or create redactions. `?include=merge_structure` adds the merge links |
+| GET, PUT, PATCH, DELETE | `/cases/document/redaction/<id>` | A redaction, including accepting and rejecting it |
+| PATCH | `/cases/document/<document_id>/redactions/bulk` | Accept, reject or retype several redactions |
+| POST, DELETE | `/cases/document/redaction/<id>/context` | Add or remove a redaction's context note |
+| GET, POST | `/cases/document/redaction/<id>/propagation` | Preview or apply case-wide Data Subject Information propagation |
+
+### Settings
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET, PATCH | `/cases/settings/export` | Export settings. Admin |
+| GET, PATCH | `/cases/settings/review-workflow` | Automatic acceptance. Admin |
+| GET | `/cases/settings/retention` | Retention settings, and cases past or near their retention date. Admin |
+| POST | `/cases/settings/retention/bulk-delete` | Delete several cases. Admin |
+| GET, POST | `/cases/exemptions` | List exemption templates, or create one (Admin) |
+| GET, PUT, PATCH, DELETE | `/cases/exemptions/<id>` | An exemption template. Admin |
+| GET, PATCH | `/llm-prompt-settings` | The contextual AI prompt. Admin |
+| GET, POST | `/model-management/custom-recognizers` | List or create custom recognizers |
+| GET, PUT, PATCH, DELETE | `/model-management/custom-recognizers/<id>` | A custom recognizer |
+| POST | `/model-management/regex/validate` | Test a regex against sample text |
+
+### Models and training (Admin, except the training window)
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET, POST | `/models` | List or register models |
+| GET, PUT, PATCH, DELETE | `/models/<id>` | A model |
+| POST | `/models/<id>/set-active` | Make a model the active one |
+| GET, POST | `/training-docs` | List or upload training documents |
+| GET, PUT, PATCH, DELETE | `/training-docs/<id>` | A training document |
+| GET, POST | `/schedules` | List or create training schedules |
+| GET, PUT, PATCH, DELETE | `/schedules/<id>` | A training schedule |
+| GET | `/training-runs`, `/training-runs/<id>` | Training run history |
+| POST | `/model-management/run-now` | Start training now |
+| GET | `/model-management/status` | Whether training is running, and its progress |
+| POST | `/model-management/training/stop` | Stop the running training |
+| GET | `/training-window` | Whether document processing is held for training. Any signed-in user |
+
+### Files
+
+`GET /media/<path>` serves uploaded documents and export packages to signed-in users, whatever the storage, and records each download in the audit log (`backend/views.py`). API responses give file fields as these `/media/` paths.
+
+## Authentication
+
+Requests are authenticated in one of two ways, both checked by Django REST Framework. They're listed in this order in `DEFAULT_AUTHENTICATION_CLASSES` (`backend/settings/base.py`):
+
+| Order | Class | Triggers on |
+|-------|-------|-------------|
+| 1 | `APIKeyAuthentication` | `Authorization: Api-Key …` |
+| 2 | `JWTAuthentication` | `Authorization: Bearer …` |
+
+A class that returns `None` passes to the next. A class that raises `AuthenticationFailed` stops there with a 401.
+
+### Signed-in users (JWT)
+
+1. The Next.js frontend signs users in through **better-auth**, with a username and password or with **Microsoft Entra ID**.
+2. On sign-in, better-auth calls Django's `POST /api/account/login` (or `POST /api/account/microsoft`) and keeps the Django access token and the user's `isAdmin` flag in its session. The refresh token goes in an `httpOnly` `django_rt` cookie. The session is cached as a signed, encrypted cookie, so checking it needs no database round-trip. After a password sign-in, `authClient.$store.notify("$sessionSignal")` is called so `useSession()` fetches again, because better-auth's own listeners only cover its built-in sign-in endpoints.
+3. `SessionContext` passes the access token from the session to the Axios client with `setClientToken`, so every API call sends `Authorization: Bearer <access_token>`. `isAdmin` is read from `session.user.isAdmin`, the same name in the cookie cache and the session, so the two can't disagree.
+4. An access token lasts 60 minutes. On a `401`, `apiClient.js` calls better-auth's `/api/auth/refresh-django-token`, which reads the `django_rt` cookie and exchanges it at Django's `POST /api/account/token/refresh`. The new token is cached and the request retried.
+5. Django authenticates the request with `rest_framework_simplejwt.authentication.JWTAuthentication`.
+
+### API keys
+
+1. An administrator creates a key on the Settings page or in the Django admin, optionally with an expiry date. Only a **SHA-256 hash** is stored; the key itself is shown once.
+2. The calling system sends `Authorization: Api-Key <key>`.
+3. `authentication.authentication.APIKeyAuthentication` hashes the key and looks it up in the `APIKey` table. A revoked or expired key is refused. On a match, `request.user` is the `api_service` system account, and the key's last-used time is recorded.
+4. A case created with a key is attributed to `api_service`, so authorship doesn't depend on who created the key.
+5. `api_service` isn't staff, so a key can't create or revoke keys.
