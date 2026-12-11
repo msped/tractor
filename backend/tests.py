@@ -61,6 +61,28 @@ class MediaServeViewTests(TestCase):
         response = self._get("../../etc/passwd", user=self.user)
         self.assertEqual(response.status_code, 404)
 
+    @override_settings(
+        STORAGES={
+            "default": {
+                "BACKEND": "django.core.files.storage.InMemoryStorage"
+            },
+            "staticfiles": {
+                "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+            },
+        }
+    )
+    def test_file_in_non_local_storage_is_streamed(self):
+        # S3 and Azure reach the browser the same way: through this view,
+        # read from the storage, never by a direct link to it.
+        path = default_storage.save(
+            "exports/cloud/package.zip", ContentFile(b"cloud")
+        )
+
+        response = self._get(path, user=self.user)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), b"cloud")
+
     def test_directory_path_returns_404(self):
         # A directory (or empty) path must 404, not 500 on IsADirectoryError.
         for path in ("exports/test-case", "exports/test-case/", ""):

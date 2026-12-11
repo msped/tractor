@@ -43,6 +43,9 @@ dependencies = [
     "django-cors-headers==4.7.0",
     "django-picklefield==3.3",
     "django-q2==1.8.0",
+    # Cloud media storage (MEDIA_STORAGE=s3 or azure), installed always so
+    # choosing it needs only settings, not an edited image.
+    "django-storages[azure,s3]==1.14.6",
     "djangorestframework==3.16.0",
     "djangorestframework-simplejwt==5.5.1",
     "docling==2.84.0",

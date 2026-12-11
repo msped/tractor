@@ -39,7 +39,7 @@ These choices decide the settings in the next step. Where files are stored and t
 | Decision | Choices | Set with |
 |----------|---------|----------|
 | Database | A managed service (recommended), or the bundled `db` container | `DATABASE_URL` or `POSTGRES_*`, and `COMPOSE_PROFILES=db` for the bundled container |
-| Where uploaded files are stored | A Docker volume on this server (default), Amazon S3 or Azure Blob Storage | `MEDIA_STORAGE`. S3 and Azure need a package added before the images are built: see [Media storage](configuration.md#media-storage) |
+| Where uploaded files are stored | A Docker volume on this server (default), Amazon S3 or Azure Blob Storage | `MEDIA_STORAGE`: see [Media storage](configuration.md#media-storage) |
 | GPU | With or without | `COMPOSE_FILE` |
 | Contextual AI | On (GPU only) or off (default) | `OLLAMA_ENABLED` |
 | Where HTTPS is handled | On this server, or on another machine | `NGINX_BIND_ADDRESS`: see [Network access](#network-access) |

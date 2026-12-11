@@ -851,7 +851,9 @@ class MediaFileUrlTests(NetworkBlockerMixin, TestCase):
                     data["export_file"], "/media/exports/case/pkg.zip"
                 )
 
-    def test_cloud_storage_url_is_passed_through_unchanged(self):
+    def test_cloud_storage_file_is_still_a_media_path(self):
+        # A presigned link would let anyone holding it download the file
+        # without signing in, and the download wouldn't be audited.
         with patch(
             "django.core.files.storage.FileSystemStorage.url",
             return_value=self.PRESIGNED,
@@ -860,7 +862,17 @@ class MediaFileUrlTests(NetworkBlockerMixin, TestCase):
                 self.case, context=self._context()
             ).data
 
-        self.assertEqual(data["export_file"], self.PRESIGNED)
+        self.assertEqual(data["export_file"], "/media/exports/case/pkg.zip")
+
+    def test_file_path_is_url_encoded(self):
+        self.case.export_file = "exports/case/Jane Doe #1.zip"
+        self.case.save()
+
+        data = CaseDetailSerializer(self.case, context=self._context()).data
+
+        self.assertEqual(
+            data["export_file"], "/media/exports/case/Jane%20Doe%20%231.zip"
+        )
 
     def test_missing_file_is_null(self):
         self.case.export_file = None

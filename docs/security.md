@@ -99,7 +99,7 @@ Entries that aren't about a case, such as sign-ins and settings changes, are kep
 
 - A file's type is checked from its content, not only its extension. Tractor accepts Word (`.docx`) and PDF files, and text pasted into the app.
 - Word files are checked for oversized contents before they're opened.
-- Files are served only to signed-in users. In production, every request for a file goes through the backend's sign-in check.
+- Files are served only to signed-in users. In production, every request for a file goes through the backend's sign-in check, including files kept in S3 or Azure: the browser is never given a direct link to the storage.
 
 ## Your responsibilities when you deploy
 

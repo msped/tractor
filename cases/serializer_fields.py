@@ -1,29 +1,31 @@
+from urllib.parse import urljoin
+
+from django.conf import settings
 from django.db import models
+from django.utils.encoding import filepath_to_uri
 from rest_framework import serializers
 
 
 class MediaFileField(serializers.FileField):
     """
-    A file field that returns the storage backend's own URL.
+    A file field that returns the file's /media/ path, whatever the storage.
 
-    DRF's FileField puts the request's scheme and host in front of a local
-    path. The frontend's server-side fetches reach Django over the Docker
-    network as http://backend:8000, so the browser was handed links to a host
-    it can't resolve, and a link with the public host looked like a
-    cloud-storage URL and was opened without the sign-in token.
+    The frontend fetches the path through the signed-in API client, and
+    MediaServeView reads the file from the storage, so every download is
+    checked and audited. Two other forms were wrong:
 
-    Local storage gives a path (/media/...), which the frontend fetches
-    through the signed-in API client. S3 and Azure give a full presigned URL
-    that carries its own access, which is returned unchanged.
+    - DRF's FileField puts the request's scheme and host in front. The
+      frontend's server-side fetches reach Django as http://backend:8000, a
+      host the browser can't resolve.
+    - The storage's own URL. For S3 that's a presigned link anyone holding it
+      can use until it expires, without signing in or being audited; for
+      Azure it isn't signed at all, so a private container refuses it.
     """
 
     def to_representation(self, value):
         if not value:
             return None
-        try:
-            return value.url
-        except AttributeError:
-            return None
+        return urljoin(settings.MEDIA_URL, filepath_to_uri(value.name))
 
 
 class MediaFileFieldsMixin:
