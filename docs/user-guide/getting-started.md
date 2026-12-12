@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide will help you get started with Tractor.
+This guide will help you get started with Tractor as a reviewer. If you're an administrator, also see [Accounts and Access](accounts.md).
 
 ## Prerequisites
 

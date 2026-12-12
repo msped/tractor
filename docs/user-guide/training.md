@@ -1,78 +1,60 @@
 # Model Training
 
-Tractor can train a custom SpanCat model from the redactions your team has accepted. The more accepted redactions you accumulate, the more accurate the model becomes for your organisation's specific documents.
+Tractor can train its own model (SpanCat) to recognise your organisation's **Operational Data**: reference numbers, case IDs and other identifiers in the formats your documents use. Training is for administrators, on the **Model Management** page in the sidebar.
 
-!!! note
-    Training requires the `worker` service (`python manage.py qcluster`) to be running. The training task runs asynchronously in the background.
+## What the model learns from
 
-## How Training Works
+There are two ways to train, and each learns from a different source:
 
-When a document is marked as completed, its accepted **Operational Data** redactions are stored as training examples. Tractor uses these to fine-tune a SpanCat (Span Categorisation) model that learns to recognise **OPERATIONAL** patterns — reference numbers, case IDs, and domain-specific identifiers.
+| | Learns from | Started from |
+|---|---|---|
+| **Scheduled training** | Operational Data your reviewers accepted in completed documents | The schedule you set |
+| **Manual training** | Every training document you've uploaded | **Go to Manual Training** |
 
-!!! note
-    PII (Third-Party) redactions accepted during review are **not** used to train SpanCat, because they originate from GLiNER suggestions which may contain errors. Training on them could cause SpanCat to reinforce those mistakes. Third-Party signal comes exclusively from manually annotated training documents (see [Uploading Training Documents](#uploading-training-documents)).
+- **Accepted redactions.** Only Operational Data a reviewer accepted counts. Third-Party PII is left out, because most of it starts as another detector's suggestions and the model would learn that detector's mistakes. Also left out: Data Subject Information, decisions made by auto-accept mode, and anything withheld under an exemption template whose **Trains model** switch is off (see [Exemption Templates](settings.md#exemption-templates)).
+- **Training documents** are Word files with the text to learn highlighted: **bright green** for third-party information and **turquoise** for Operational Data. Highlights in body text and in table cells both count.
 
-Once trained, the new model must be **activated** before it is used for processing. The trained model takes the second-highest priority in the four-model pipeline — ahead of built-in Presidio, GLiNER, and Gemma — with only admin-configured custom Presidio rules taking precedence.
+The model learns from what reviewers accept, mistakes included. Text a reviewer left unredacted teaches it that the text is safe to disclose.
 
-## Running a Training Job
+A run needs at least 75 examples, or it stops without producing a model.
 
-### Scheduled Training
+## When training runs
 
-The recommended approach is to set up a recurring training schedule so the model stays up to date automatically.
+Training takes a while and uses a lot of memory: 33–45 minutes on a 32GB test server. While it runs, **document processing pauses**. Documents uploaded or re-submitted meanwhile show **Waiting for training** and start automatically when it finishes. Exports keep working. So schedule training out of hours, and avoid starting a manual run while people are working.
 
-1. Go to **Settings → Training** and find the **Schedule Training** card.
-2. Select a schedule (e.g. weekly on Sunday at midnight).
-3. Click **Save Schedule**. The training job will run automatically at the configured time.
+A banner at the top of the Model Management page shows while training is running. Click **Stop training** to stop it: the run finishes its current step and no model is saved.
 
-Only one schedule can be active at a time. To change the schedule, delete the existing one and create a new one.
+## Scheduled training
 
-### Manual Training
+1. On the **Model Management** page, click **Schedule Training**.
+2. Choose a **Frequency** (weekly, monthly, quarterly or yearly) and the **First Run Time**.
+3. Click **Create**.
 
-To trigger training immediately:
+There's one schedule at a time. To change it, delete it and create a new one.
 
-1. Go to **Settings → Training** and find the **Manual Training** card.
-2. Optionally upload pre-annotated `.docx` documents as additional training data (see [below](#uploading-training-documents)).
-3. Click **Run Training Now**.
+## Manual training
 
-A banner will appear at the top of the page while training is in progress. Training time depends on the amount of data — a few hundred examples typically completes in under a minute.
+1. On the **Model Management** page, click **Go to Manual Training**.
+2. Upload one or more training documents (`.docx`) with **Upload Training Document**.
+3. Click **Run Training on … Unprocessed Document(s)**.
 
-## Uploading Training Documents
+The button needs at least one document that hasn't been trained on yet. Each run then learns from every training document, old and new, so earlier documents keep counting.
 
-You can supplement training data from accepted redactions by uploading pre-annotated Word documents. This is useful when you have existing labelled data or want to bootstrap the model before any documents have been completed.
+## Checking a run
 
-Annotations are detected via Word's text highlight colours:
+**Training Run History** on the Model Management page lists each successful run, with the model it produced, its source, and its scores: precision, recall and F1. Open a run to see the training documents it used.
 
-- **Bright green** highlight → THIRD_PARTY entity
-- **Turquoise** highlight → OPERATIONAL entity
+Each run scores itself on a random fifth of its own examples, so scores from different runs aren't measured on the same documents. A higher score doesn't prove a better model.
 
-Both body paragraphs and table cells are scanned for highlighted text, so annotations in occurrence report tables (e.g. the Link/No columns or involved-officer blocks) are included in training.
+A run that fails, for example with too few examples, isn't listed. Whoever runs your server can find the reason in the worker log.
 
-1. Go to **Settings → Training → Manual Training**.
-2. Click **Upload Documents** and select one or more `.docx` files.
-3. The uploaded documents appear in the list below. They will be included in the next training run (scheduled or manual).
-4. After training completes, the documents are marked as processed and will not be included in subsequent runs.
+## Using a new model
 
-## Monitoring Training Runs
+A new model isn't used until you activate it.
 
-Training run history is available in **Settings → Training → Training Runs**. Each run shows:
+1. In the models list on the Model Management page, find the new model.
+2. Click **Set Active**. The previous model stops being used.
 
-- **Status**: whether training completed successfully or encountered an error
-- **Started / Finished**: timestamps for the run
-- **Source**: whether training data came from accepted redactions, uploaded documents, or both
-- **Model**: the model produced by the run
+Documents uploaded from then on use the new model. Documents already processed aren't processed again.
 
-If a run fails, the error message is shown in the run detail. Common causes include insufficient training data (fewer than 75 examples) or resource constraints.
-
-## Activating a Model
-
-After a successful training run, the new model must be activated before it is used for document processing.
-
-1. Go to **Settings → Models**.
-2. Find the model produced by the training run (listed by date).
-3. Click **Set Active**. The previously active model is deactivated automatically.
-
-From this point on, newly uploaded documents will be processed using the activated model. Documents already in the system are not reprocessed.
-
-## Deleting Models
-
-Models can be deleted from **Settings → Models** as long as they have not been used to process any documents. Models that have processed documents cannot be deleted (the button will be disabled with an explanation).
+A model can be deleted only if it has never processed a document.

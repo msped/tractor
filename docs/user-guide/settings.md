@@ -1,6 +1,6 @@
 # Settings
 
-The Settings page allows administrators to configure Tractor for your organisation.
+The **Settings** page, at the bottom of the sidebar, is where Tractor is set up for your organisation. Most of it is for administrators: only they can change export settings, exemption templates, the contextual AI prompt, auto-accept mode and API keys. Any signed-in user can manage custom recognizers.
 
 ## Document Export Settings
 
@@ -38,7 +38,7 @@ The **Export font** dropdown controls the typeface used for all body text in exp
 | Georgia         | Georgia, serif         |
 | Verdana         | Verdana, sans-serif    |
 
-All fonts in this list are cross-platform web-safe fonts that render consistently on Linux servers without any additional font installation. The default is **Arial**.
+The default is **Arial**. A font is used only if it's installed on the server; otherwise a similar font is used in its place.
 
 ### Disclosure Style
 
@@ -57,7 +57,7 @@ The **Disclosure style** dropdown controls how accepted redactions appear in the
 Click **Save** to apply changes. The new settings take effect on the next export — previously generated ZIP packages are not retroactively updated.
 
 !!! note
-    These settings are only visible and editable by administrators.
+    Only administrators can view and change these settings.
 
 ---
 
@@ -87,9 +87,24 @@ Click **Save** to apply the new prompt. The change takes effect on the next docu
 
 ---
 
+## Review Workflow
+
+The **Review Workflow** card turns **auto-accept mode** on or off. It's off by default.
+
+With it on, every suggestion is accepted as soon as a document finishes processing. Reviewers then read each document and reject or change what shouldn't be redacted, instead of accepting each suggestion one by one. Each auto-accepted decision is recorded as made by auto-accept mode rather than by a person, and they aren't used to train the model.
+
+Click **Configure**, tick or untick **Enable auto-accept mode**, and save. The change applies to documents that finish processing afterwards.
+
+!!! note
+    This setting is only visible and editable by administrators.
+
+---
+
 ## Custom Recognizers
 
 Custom recognizers let you define organisation-specific patterns that are applied automatically during document processing, alongside the built-in extractors. Any text matching an active recognizer is surfaced as a redaction suggestion in the review panel.
+
+Any signed-in user can add, change and delete custom recognizers.
 
 Navigate to **Settings** and find the **Custom Recognizers** card, then click **Manage**.
 
@@ -142,6 +157,8 @@ Changes to custom recognizers take effect on the next document processed — doc
 
 Exemption templates are the bases your organisation withholds **Operational Data** under (e.g. "S.31 - Law Enforcement", "S.42 - Legal Privilege"). Reviewers pick one from a searchable list when they accept Operational Data. Third-Party PII and Data Subject Information never take an exemption.
 
+Only administrators can add, change, deactivate or delete templates.
+
 ### Managing Templates
 
 Navigate to **Settings**, find the **Exemption Templates** card and click **Manage**.
@@ -175,7 +192,7 @@ Navigate to **Settings** and find the **Auto Case Deletion** card. It shows whet
 | **Enabled**  | Cases past their retention date are deleted automatically each day by a scheduled background task.                        |
 | **Disabled** | No automatic deletion occurs. Administrators must review and delete overdue cases manually via the Retention Review page. |
 
-This setting is read-only in the UI — it reflects the value of the `AUTO_CASE_DELETION_ENABLED` environment variable. To change it you must update your deployment configuration and restart the worker.
+This setting is read-only in the UI: it shows the server's `AUTO_CASE_DELETION_ENABLED` setting. To change it, whoever runs your server changes that setting (see [How retention works](../running/configuration.md#how-retention-works)).
 
 ### Retention Review page
 

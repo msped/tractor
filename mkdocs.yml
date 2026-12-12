@@ -46,12 +46,15 @@ markdown_extensions:
 nav:
   - Home: index.md
   - User Guide:
-      - Getting Started: user-guide/getting-started.md
-      - Redacting Documents: user-guide/redaction.md
-      - Internal Review: user-guide/internal-review.md
-      - Model Training: user-guide/training.md
-      - System Settings: user-guide/settings.md
-      - Retention Review: user-guide/retention.md
+      - Reviewers:
+          - Getting Started: user-guide/getting-started.md
+          - Redacting Documents: user-guide/redaction.md
+          - Internal Review: user-guide/internal-review.md
+      - Administrators:
+          - Accounts and Access: user-guide/accounts.md
+          - System Settings: user-guide/settings.md
+          - Model Training: user-guide/training.md
+          - Retention Review: user-guide/retention.md
   - Running Tractor:
       - Deployment: running/deployment.md
       - Configuration: running/configuration.md
