@@ -16,11 +16,20 @@ Suggestions appear in the Redaction Sidebar for you to review.
 !!! info
     The trained model takes priority over the others. As more redactions are accepted and the model is retrained, its suggestions will improve over time and better reflect your organisation's specific patterns.
 
-### Data Subject Filtering
+### The data subject's own information
 
-Tractor automatically excludes the **data subject's own name and date of birth** from redaction suggestions. Since the data subject's information should remain visible in disclosure documents, it will not appear as a suggested redaction.
+The data subject's own information stays visible in the disclosure, so Tractor marks what it can as **Data Subject Information** instead of suggesting it for redaction:
 
-If other text belongs to the data subject, mark it as **Data Subject Information**: use **Reject as Data Subject** on a suggestion, or highlight the text with the **DS Info** tool. Data Subject Information is disclosed rather than redacted, and it automatically propagates to matching text across all documents in the case.
+- **Their name and date of birth**, where they match what's recorded on the case, are marked and accepted automatically.
+- **Their other details**, such as a phone number or address in the same table row or paragraph as their name, are suggested as Data Subject Information, with the reason shown on the card: for example, *In the same table row as "BLOGGS, Joe", which matches the name recorded on this case.* Accept it if it's theirs. If it's someone else's, choose **Accept as Third-Party PII**. You can't mark the document complete until you've decided.
+
+When Tractor can't tell whose a detail is, for example in a row that names two people, it treats it as third-party information, so it's withheld rather than wrongly disclosed. Once you mark a detail as Third-Party PII, Tractor won't suggest it as the data subject's again in that case.
+
+If other text belongs to the data subject, mark it yourself: use **Reject as Data Subject** on a suggestion, or highlight the text with the **DS Info** tool. Data Subject Information is disclosed rather than redacted, and it propagates to matching text across all documents in the case.
+
+### Auto-accept mode
+
+If an administrator has turned on auto-accept mode, every suggestion arrives already accepted. Read through each document and reject or change anything that shouldn't be redacted. Auto-accepted decisions are marked as automatic, and they aren't used to train the model.
 
 ## Reviewing Redactions
 
