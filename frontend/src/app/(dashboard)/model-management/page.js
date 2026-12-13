@@ -10,7 +10,7 @@ import ModelTrainingIcon from '@mui/icons-material/ModelTraining';
 export const metadata = { title: 'Model Management' };
 
 export default async function TrainingPage() {
-    let schedule = null, runs = [], initialIsRunning = false, error = null;
+    let schedule = null, runs = [], initialIsRunning = false, initialLatestRun, error = null;
     try {
         const [scheduleData, runsData, statusData] = await Promise.all([
             getTrainingSchedules(),
@@ -20,6 +20,7 @@ export default async function TrainingPage() {
         schedule = scheduleData;
         runs = runsData;
         initialIsRunning = statusData?.is_running ?? false;
+        initialLatestRun = statusData?.latest_run ?? null;
     } catch (e) {
         error = e.message;
     }
@@ -46,7 +47,7 @@ export default async function TrainingPage() {
                     <ScheduledTrainingCard schedule={schedule} />
                 </Grid>
                 <Grid item size={{ xs: 12}}>
-                    <TrainingStatusBanner initialIsRunning={initialIsRunning} />
+                    <TrainingStatusBanner initialIsRunning={initialIsRunning} initialLatestRun={initialLatestRun} />
                 </Grid>
                 <Grid size={{ xs: 12 }}>
                     <ModelManagementCard />
