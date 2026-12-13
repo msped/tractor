@@ -16,7 +16,7 @@ const mockSettings = {
     watermark_text: 'SAR',
     watermark_include_case_ref: true,
     page_numbers_enabled: true,
-    font_family: 'georgia',
+    font_family: 'courier_new',
 };
 
 const defaultSettings = {
@@ -64,7 +64,7 @@ describe('<DocumentExportSettingsCard />', () => {
         cy.fullMount(<TestWrapper><DocumentExportSettingsCard /></TestWrapper>, mountOpts);
         cy.contains('button', 'Configure').click();
         cy.wait('@getSettingsMockFont');
-        cy.get('[aria-labelledby="font-family-label"]').should('contain.text', 'Georgia');
+        cy.get('[aria-labelledby="font-family-label"]').should('contain.text', 'Courier New');
     });
 
     it('populates fields from the GET response', () => {
@@ -158,6 +158,20 @@ describe('<DocumentExportSettingsCard />', () => {
         cy.get('[aria-labelledby="font-family-label"]').click();
         cy.get('[role="listbox"]').contains('Times New Roman').click();
         cy.get('[aria-labelledby="font-family-label"]').should('contain.text', 'Times New Roman');
+    });
+
+    it('offers only the fonts the server can render', () => {
+        cy.fullMount(<TestWrapper><DocumentExportSettingsCard /></TestWrapper>, mountOpts);
+        cy.contains('button', 'Configure').click();
+        cy.wait('@getSettings');
+        cy.get('[aria-labelledby="font-family-label"]').click();
+        cy.get('[role="listbox"] [role="option"]').then((options) => {
+            expect([...options].map((o) => o.textContent)).to.deep.equal([
+                'Arial',
+                'Times New Roman',
+                'Courier New',
+            ]);
+        });
     });
 
     it('toggles the page numbers switch', () => {

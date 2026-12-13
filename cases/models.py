@@ -842,19 +842,18 @@ class ExemptionTemplate(models.Model):
 
 
 class DocumentExportSettings(SingletonModel):
+    # Only fonts the backend image can render: fonts-liberation stands in for
+    # each of these, metric for metric. Keep a generic family last in every
+    # stack, as fontconfig's own pick for a missing font can be monospace.
     class FontFamily(models.TextChoices):
         ARIAL = "arial", "Arial"
         TIMES_NEW_ROMAN = "times_new_roman", "Times New Roman"
         COURIER_NEW = "courier_new", "Courier New"
-        GEORGIA = "georgia", "Georgia"
-        VERDANA = "verdana", "Verdana"
 
     _FONT_CSS = {
         "arial": "Arial, sans-serif",
         "times_new_roman": '"Times New Roman", serif',
         "courier_new": '"Courier New", monospace',
-        "georgia": "Georgia, serif",
-        "verdana": "Verdana, sans-serif",
     }
 
     class DisclosureStyle(models.TextChoices):

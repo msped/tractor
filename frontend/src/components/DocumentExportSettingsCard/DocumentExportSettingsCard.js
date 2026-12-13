@@ -147,8 +147,6 @@ export const DocumentExportSettingsCard = () => {
                                     <MenuItem value="arial">Arial</MenuItem>
                                     <MenuItem value="times_new_roman">Times New Roman</MenuItem>
                                     <MenuItem value="courier_new">Courier New</MenuItem>
-                                    <MenuItem value="georgia">Georgia</MenuItem>
-                                    <MenuItem value="verdana">Verdana</MenuItem>
                                 </Select>
                             </FormControl>
                             <FormControl fullWidth size="small">
