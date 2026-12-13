@@ -21,6 +21,33 @@ describe('<TrainingUpload />', () => {
     cy.contains('button', 'Run Training on 5 Unprocessed Document(s)').should('be.enabled');
   });
 
+  context('Saying what a run trains on', () => {
+    it('counts the earlier documents as well as the new ones', () => {
+      cy.fullMount(<TrainingUpload unprocessedDocsCount={75} totalDocsCount={203} />, mountOpts);
+      cy.contains('Trains a new model on all 203 documents below: 75 new and 128 from earlier runs.').should('be.visible');
+    });
+
+    it('says only the total when every document is new', () => {
+      cy.fullMount(<TrainingUpload unprocessedDocsCount={3} totalDocsCount={3} />, mountOpts);
+      cy.contains('Trains a new model on the 3 documents below.').should('be.visible');
+    });
+
+    it('uses the singular for one document', () => {
+      cy.fullMount(<TrainingUpload unprocessedDocsCount={1} totalDocsCount={1} />, mountOpts);
+      cy.contains('Trains a new model on the 1 document below.').should('be.visible');
+    });
+
+    it('says a new document is needed when there are none', () => {
+      cy.fullMount(<TrainingUpload unprocessedDocsCount={0} totalDocsCount={128} />, mountOpts);
+      cy.contains('Upload at least one new document to train again. Each run uses every document below.').should('be.visible');
+    });
+
+    it('says nothing when the total is not known', () => {
+      cy.fullMount(<TrainingUpload unprocessedDocsCount={5} />, mountOpts);
+      cy.contains('Trains a new model').should('not.exist');
+    });
+  });
+
   context('File Upload', () => {
     it('uploads a .docx file successfully via click and calls onUpload', () => {
       const onUploadStub = cy.stub().as('onUpload');
