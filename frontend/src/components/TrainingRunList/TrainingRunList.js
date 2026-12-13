@@ -13,6 +13,7 @@ import {
     Typography,
     Tooltip,
     Box,
+    Chip,
     IconButton
 } from '@mui/material';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
@@ -20,6 +21,38 @@ import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 function formatScore(score) {
     return score ? (score * 100).toFixed(2) + '%' : 'N/A';
 }
+
+const NO_MODEL = '—';
+
+// A run that didn't succeed has no model, so it has no scores either.
+function runScore(run, field) {
+    return run.model_name ? formatScore(run[field]) : NO_MODEL;
+}
+
+// Skipped and stopped stay neutral: a quiet system skips scheduled runs every
+// week, and a stop is the administrator's own doing.
+const STATUSES = {
+    running: { label: 'Running', color: 'info' },
+    succeeded: { label: 'Succeeded', color: 'success' },
+    failed: { label: 'Failed', color: 'error' },
+    abandoned: { label: 'Abandoned', color: 'error' },
+    skipped: { label: 'Skipped', color: 'default' },
+    stopped: { label: 'Stopped', color: 'default' },
+};
+
+export const TrainingRunStatus = ({ status, error }) => {
+    const { label, color } = STATUSES[status] ?? { label: status, color: 'default' };
+    return (
+        <Box>
+            <Chip label={label} color={color} size="small" />
+            {error && (
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5, maxWidth: 320 }}>
+                    {error}
+                </Typography>
+            )}
+        </Box>
+    );
+};
 
 const scoreExplanation = (
     <React.Fragment>
@@ -54,6 +87,7 @@ export const TrainingRunList = ({ runs }) => {
                     <TableHead>
                         <TableRow>
                             <TableCell>Date</TableCell>
+                            <TableCell>Status</TableCell>
                             <TableCell>Model Name</TableCell>
                             <TableCell>Source</TableCell>
                             <Tooltip title="F1-Score">
@@ -76,16 +110,17 @@ export const TrainingRunList = ({ runs }) => {
                                 sx={{ cursor: 'pointer' }}
                             >
                                 <TableCell suppressHydrationWarning>{new Date(run.created_at).toLocaleString()}</TableCell>
-                                <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>{run.model_name}</TableCell>
+                                <TableCell><TrainingRunStatus status={run.status} error={run.error} /></TableCell>
+                                <TableCell sx={run.model_name ? { fontFamily: 'monospace', fontSize: '0.8rem' } : undefined}>{run.model_name ?? NO_MODEL}</TableCell>
                                 <TableCell>{run.source.replace('_', ' ')}</TableCell>
-                                <TableCell align="right">{formatScore(run.f1_score)}</TableCell>
-                                <TableCell align="right">{formatScore(run.precision)}</TableCell>
-                                <TableCell align="right">{formatScore(run.recall)}</TableCell>
+                                <TableCell align="right">{runScore(run, 'f1_score')}</TableCell>
+                                <TableCell align="right">{runScore(run, 'precision')}</TableCell>
+                                <TableCell align="right">{runScore(run, 'recall')}</TableCell>
                             </TableRow>
                         ))}
                         {runs.length === 0 && (
                             <TableRow>
-                                <TableCell colSpan={6} align="center">
+                                <TableCell colSpan={7} align="center">
                                     No training runs found.
                                 </TableCell>
                             </TableRow>
