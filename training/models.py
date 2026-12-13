@@ -236,10 +236,27 @@ class TrainingEntity(models.Model):
 
 
 class TrainingRun(models.Model):
-    """Record of a single SpanCat model training run, including its outcome and source data."""
+    """
+    Record of a single SpanCat training run: how it ended, the model it
+    produced if any, and its source data.
+
+    A run gets its row as soon as it claims the training slot, so one that
+    fails, is skipped or is stopped is still listed, with the reason. Only a
+    run that succeeded has a model.
+    """
+
+    class Status(models.TextChoices):
+        RUNNING = "running", "Running"
+        SUCCEEDED = "succeeded", "Succeeded"
+        FAILED = "failed", "Failed"
+        SKIPPED = "skipped", "Skipped"
+        STOPPED = "stopped", "Stopped"
+        ABANDONED = "abandoned", "Abandoned"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    model = models.OneToOneField("Model", on_delete=models.CASCADE)
+    model = models.OneToOneField(
+        "Model", on_delete=models.CASCADE, null=True, blank=True
+    )
     source = models.CharField(
         max_length=20,
         choices=[
@@ -248,10 +265,35 @@ class TrainingRun(models.Model):
             ("both", "Both"),
         ],
     )
+    # No default: a run always says how it stands, so a row created without
+    # one is a mistake rather than something to paper over.
+    status = models.CharField(max_length=20, choices=Status.choices)
+    error = models.TextField(
+        blank=True,
+        default="",
+        help_text=(
+            "Why a run didn't succeed, written by the app. Never the "
+            "exception's own message, which can quote document text."
+        ),
+    )
+    # The run's start: the row is created when the run claims the slot.
     created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    def finish(self, status, error="", model=None):
+        """Record how the run ended."""
+        self.status = status
+        self.error = error
+        self.finished_at = timezone.now()
+        fields = ["status", "error", "finished_at"]
+        if model is not None:
+            self.model = model
+            fields.append("model")
+        self.save(update_fields=fields)
 
     def __str__(self):
-        return f"TrainingRun {self.id} -> {self.model.name}"
+        target = self.model.name if self.model else self.get_status_display()
+        return f"TrainingRun {self.id} -> {target}"
 
 
 class TrainingRunTrainingDoc(models.Model):

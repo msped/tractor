@@ -1,3 +1,4 @@
+import errno
 import logging
 import os
 import random
@@ -49,6 +50,9 @@ __all__ = [
 REDACTION_TYPE_TO_ENTITY_LABEL = {
     "OP_DATA": "OPERATIONAL",
 }
+
+# A run that collects fewer examples than this is skipped.
+MIN_TRAINING_EXAMPLES = 75
 
 # Kept under its old name: the extraction parity tests and this module's own
 # collector both reach for it, and it reads as part of collecting a corpus.
@@ -264,26 +268,62 @@ def _run_training_loop(nlp, train_examples, dev_examples, output_dir):
     return best_scores
 
 
+def failure_reason(exc):
+    """What to tell an administrator about the exception that ended a run.
+
+    Written by the app, never ``str(exc)``: spaCy's alignment errors quote
+    document text, and TrainingRun is in the audit log, so the exception's
+    own message could put case data in both. The worker log keeps the
+    traceback.
+    """
+    if isinstance(exc, MemoryError):
+        return "Ran out of memory."
+    if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+        return "The server ran out of disk space."
+    return (
+        f"Training failed with an unexpected error ({type(exc).__name__}). "
+        "The worker log has the details."
+    )
+
+
+def _record_failure(run, exc):
+    """Mark *run* failed without letting a failure here hide *exc*."""
+    try:
+        run.finish(TrainingRun.Status.FAILED, failure_reason(exc))
+    except Exception:
+        logger.exception("Could not record training run %s as failed.", run.pk)
+
+
 def train_model(source="redactions", user=None):
     """Train a new SpanCat model from collected redaction data and save it to nlp_models/.
 
     Claims the single training slot for the duration, so a second run cannot
     start alongside this one and double the machine's load, and so the run
     stays visible and stoppable from the UI for as long as it lasts.
+
+    Every run that claims the slot gets a TrainingRun row, and the row says
+    how it ended. The outcome is written before the slot is released, so a
+    row is only left ``running`` by a run that was killed outright.
     """
     if _claim_run() is None:
         return
 
     try:
+        run = TrainingRun.objects.create(
+            source=source, status=TrainingRun.Status.RUNNING
+        )
         try:
             _wait_for_running_documents()
             worker_memory.free_memory_for_training(_abort_if_stopped)
+            _train_model_inner(run)
         except TrainingStopped as stop:
             print(
-                f"Training stopped on request ({stop}). Nothing was trained."
+                f"Training stopped on request ({stop}). No model was registered."
             )
-            return
-        _train_model_inner(source)
+            run.finish(TrainingRun.Status.STOPPED)
+        except Exception as exc:
+            _record_failure(run, exc)
+            raise
     finally:
         # Whatever happened — finished, stopped, or raised — the slot is
         # given back. Only an outright kill can leave it held, and that is
@@ -405,21 +445,29 @@ def _release_held_documents():
         )
 
 
-def _train_model_inner(source):
+def _train_model_inner(run):
+    """Collect, train and register, recording a skipped or successful run.
+
+    Raises TrainingStopped on a stop and lets any other exception through,
+    having removed the half-written model directory either way;
+    train_model records those outcomes.
+    """
+    source = run.source
     train_data, used_training_docs, used_case_docs = (
         collect_training_data_detailed(source)
     )
 
-    if len(train_data) < 75:
-        print(
-            f"Not enough training data ({len(train_data)} examples). Aborting."
+    if len(train_data) < MIN_TRAINING_EXAMPLES:
+        reason = (
+            f"Not enough training data: {len(train_data)} examples found, "
+            f"{MIN_TRAINING_EXAMPLES} needed."
         )
+        print(f"{reason} Skipping.")
+        run.finish(TrainingRun.Status.SKIPPED, reason)
         return
 
-    if _stop_requested():
-        # Nothing has been created yet, so there is nothing to clean up.
-        print("Training stopped on request before it began.")
-        return
+    # Nothing has been created yet, so a stop here has nothing to clean up.
+    _abort_if_stopped("before training began")
 
     # Prepare output dir
     model_name = f"model_{source}_{timezone.now().strftime('%Y%m%d_%H%M%S')}"
@@ -456,17 +504,10 @@ def _train_model_inner(source):
             nlp, train_examples, dev_examples, output_dir
         )
 
-    except TrainingStopped as stop:
-        # Discard the partial model rather than registering something nobody
-        # asked for. The previously active model is untouched throughout.
-        if output_dir.exists():
-            shutil.rmtree(output_dir)
-        print(
-            f"Training stopped on request ({stop}). No model was registered."
-        )
-        return
-
     except Exception:
+        # Stopped or failed: discard the partial model rather than register
+        # something nobody asked for. The previously active model is
+        # untouched throughout.
         if output_dir.exists():
             shutil.rmtree(output_dir)
         raise
@@ -481,9 +522,6 @@ def _train_model_inner(source):
         f1_score=best_scores.get("spans_sc_f"),
     )
 
-    # Create TrainingRun
-    training_run = TrainingRun.objects.create(model=new_model, source=source)
-
     # Find the corresponding training data for each document to get the text
     tdoc_texts = {
         tdoc: data[0]
@@ -491,18 +529,14 @@ def _train_model_inner(source):
     }
 
     for tdoc, text in tdoc_texts.items():
-        TrainingRunTrainingDoc.objects.create(
-            training_run=training_run, document=tdoc
-        )
+        TrainingRunTrainingDoc.objects.create(training_run=run, document=tdoc)
         tdoc.extracted_text = text
         tdoc.processed = True
         tdoc.save(update_fields=["extracted_text", "processed"])
 
     for cdoc in used_case_docs:
-        TrainingRunCaseDoc.objects.create(
-            training_run=training_run, document=cdoc
-        )
+        TrainingRunCaseDoc.objects.create(training_run=run, document=cdoc)
 
-    print(
-        f"Model trained and stored at {output_dir}, DB updated, TrainingRun created."
-    )
+    run.finish(TrainingRun.Status.SUCCEEDED, model=new_model)
+
+    print(f"Model trained and stored at {output_dir}, DB updated.")

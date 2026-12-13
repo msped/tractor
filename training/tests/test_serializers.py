@@ -100,7 +100,9 @@ class TrainingRunSerializerTests(NetworkBlockerMixin, TestCase):
             recall=0.85,
         )
         self.run = TrainingRun.objects.create(
-            model=self.model, source="redactions"
+            model=self.model,
+            source="redactions",
+            status=TrainingRun.Status.SUCCEEDED,
         )
 
     def test_get_training_documents_returns_linked_docs(self):
@@ -268,3 +270,22 @@ class CustomRecognizerSerializerTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(data["patterns"][0]["regex"], r"\d+")
         self.assertEqual(len(data["deny_list"]), 1)
         self.assertEqual(data["deny_list"][0]["value"], "foo")
+
+    def test_a_run_without_a_model_serializes_nulls_and_its_reason(self):
+        run = TrainingRun.objects.create(
+            source="redactions",
+            status=TrainingRun.Status.SKIPPED,
+            error="Not enough training data: 3 examples found, 75 needed.",
+        )
+
+        data = TrainingRunSerializer(run).data
+
+        self.assertEqual(data["status"], "skipped")
+        self.assertEqual(
+            data["error"],
+            "Not enough training data: 3 examples found, 75 needed.",
+        )
+        self.assertIsNone(data["finished_at"])
+        for field in ("model_name", "f1_score", "precision", "recall"):
+            self.assertIn(field, data)
+            self.assertIsNone(data[field])
