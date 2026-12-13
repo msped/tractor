@@ -104,9 +104,21 @@ describe('<TrainingRunList />', () => {
             cy.contains('.MuiChip-root', 'Running').should('have.class', 'MuiChip-colorInfo');
         });
 
-        it('shows the reason a run did not succeed', () => {
-            cy.contains('tr', 'Failed').should('contain', 'Ran out of memory.');
-            cy.contains('tr', 'Skipped').should('contain', 'Not enough training data: 3 examples found, 75 needed.');
+        it('keeps each row to one line, with the reason on hover', () => {
+            cy.contains('tr', 'Failed').should('not.contain', 'Ran out of memory.');
+            cy.contains('tr', 'Failed').find('button[aria-label="Why: Ran out of memory."]').trigger('mouseover');
+            cy.contains('[role="tooltip"]', 'Ran out of memory.').should('be.visible');
+        });
+
+        it('offers a reason only for runs that have one', () => {
+            cy.contains('tr', 'Skipped').find('button[aria-label^="Why:"]').should('exist');
+            cy.contains('tr', 'Stopped').find('button[aria-label^="Why:"]').should('not.exist');
+            cy.contains('tr', 'Running').find('button[aria-label^="Why:"]').should('not.exist');
+        });
+
+        it('opens the tooltip, not the run, when the info icon is clicked', () => {
+            cy.contains('tr', 'Failed').find('button[aria-label^="Why:"]').click();
+            cy.get('@router:push').should('not.have.been.called');
         });
 
         it('shows dashes in place of a model and scores for a run without a model', () => {

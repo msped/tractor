@@ -1,5 +1,6 @@
 import React from 'react';
-import { Box, Chip, Typography } from '@mui/material';
+import { Box, Chip, IconButton, Tooltip } from '@mui/material';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 
 // Skipped and stopped stay neutral: a quiet system skips scheduled runs every
 // week, and a stop is the administrator's own doing.
@@ -19,12 +20,20 @@ export function trainingRunStatus(status) {
 export const TrainingRunStatus = ({ status, error }) => {
     const { label, color } = trainingRunStatus(status);
     return (
-        <Box>
+        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
             <Chip label={label} color={color} size="small" />
             {error && (
-                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5, maxWidth: 320 }}>
-                    {error}
-                </Typography>
+                // A tap shows the reason straight away, and doesn't also open
+                // the row it sits in.
+                <Tooltip title={error} enterTouchDelay={0}>
+                    <IconButton
+                        size="small"
+                        aria-label={`Why: ${error}`}
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <InfoOutlinedIcon fontSize="small" />
+                    </IconButton>
+                </Tooltip>
             )}
         </Box>
     );
