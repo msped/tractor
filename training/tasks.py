@@ -505,6 +505,14 @@ def _release_held_documents():
         )
 
 
+def _link_source_documents(run, training_docs, case_docs):
+    """Record the documents *run* collected its corpus from."""
+    for tdoc in training_docs:
+        TrainingRunTrainingDoc.objects.create(training_run=run, document=tdoc)
+    for cdoc in case_docs:
+        TrainingRunCaseDoc.objects.create(training_run=run, document=cdoc)
+
+
 def _train_model_inner(run):
     """Collect, train and register, recording a skipped or successful run.
 
@@ -516,6 +524,9 @@ def _train_model_inner(run):
     train_data, used_training_docs, used_case_docs = (
         collect_training_data_detailed(source)
     )
+    # Linked now rather than on success, so a run that ends any other way
+    # still shows what it was trying to train on.
+    _link_source_documents(run, used_training_docs, used_case_docs)
 
     if len(train_data) < MIN_TRAINING_EXAMPLES:
         reason = (
@@ -588,14 +599,11 @@ def _train_model_inner(run):
         for tdoc, data in zip(used_training_docs, train_data, strict=False)
     }
 
+    # Only a run that produced a model has trained on them.
     for tdoc, text in tdoc_texts.items():
-        TrainingRunTrainingDoc.objects.create(training_run=run, document=tdoc)
         tdoc.extracted_text = text
         tdoc.processed = True
         tdoc.save(update_fields=["extracted_text", "processed"])
-
-    for cdoc in used_case_docs:
-        TrainingRunCaseDoc.objects.create(training_run=run, document=cdoc)
 
     run.finish(TrainingRun.Status.SUCCEEDED, model=new_model)
 

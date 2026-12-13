@@ -1272,6 +1272,73 @@ class TrainingRunOutcomeTests(
         self.assertIsNone(run.model)
         self.assertEqual(self._model_dirs(), [])
 
+    def _collected_documents(self, n_examples):
+        """Have the run collect one training and one case document."""
+        user = User.objects.create_user("collector", password="password")
+        tdoc = TrainingDocument.objects.create(
+            name="Collected Doc",
+            original_file=SimpleUploadedFile("collected.docx", b"content"),
+            created_by=user,
+        )
+        case = Case.objects.create(case_reference="COLL01")
+        cdoc = CaseDocument.objects.create(
+            case=case,
+            extracted_text="Some case text",
+            status=CaseDocument.Status.COMPLETED,
+        )
+        self.collect.return_value = (self._data(n_examples), [tdoc], [cdoc])
+        return tdoc, cdoc
+
+    def _linked(self, run):
+        return (
+            [
+                link.document
+                for link in TrainingRunTrainingDoc.objects.filter(
+                    training_run=run
+                )
+            ],
+            [
+                link.document
+                for link in TrainingRunCaseDoc.objects.filter(training_run=run)
+            ],
+        )
+
+    def test_a_failed_run_shows_the_documents_it_collected(self):
+        tdoc, cdoc = self._collected_documents(75)
+
+        run = self._fail_with(RuntimeError("broke mid-training"))
+
+        self.assertEqual(self._linked(run), ([tdoc], [cdoc]))
+
+    def test_a_failed_run_does_not_mark_its_training_documents_processed(self):
+        tdoc, _ = self._collected_documents(75)
+
+        self._fail_with(RuntimeError("broke mid-training"))
+
+        tdoc.refresh_from_db()
+        self.assertFalse(tdoc.processed)
+
+    def test_a_skipped_run_shows_the_documents_it_collected(self):
+        tdoc, cdoc = self._collected_documents(3)
+
+        train_model(source="both")
+
+        run = TrainingRun.objects.get()
+        self.assertEqual(run.status, TrainingRun.Status.SKIPPED)
+        self.assertEqual(self._linked(run), ([tdoc], [cdoc]))
+        tdoc.refresh_from_db()
+        self.assertFalse(tdoc.processed)
+
+    def test_a_successful_run_links_each_document_once(self):
+        tdoc, cdoc = self._collected_documents(75)
+
+        train_model(source="both")
+
+        run = TrainingRun.objects.get()
+        self.assertEqual(self._linked(run), ([tdoc], [cdoc]))
+        tdoc.refresh_from_db()
+        self.assertTrue(tdoc.processed)
+
     def test_the_outcome_is_written_before_the_slot_is_released(self):
         """Only a killed run may leave a row running while the slot is free;
         the abandoned-run check relies on it."""
