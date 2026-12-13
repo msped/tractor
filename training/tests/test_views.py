@@ -10,6 +10,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 from django_q.models import Schedule
+from freezegun import freeze_time
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase, override_settings
 
@@ -528,6 +529,38 @@ class TrainingStatusViewTests(BaseTrainingAPITestCase):
         response = self.client.get(reverse("training-status"))
 
         self.assertTrue(response.data["stop_requested"])
+
+    def test_latest_run_is_null_when_there_are_no_runs(self):
+        TrainingRun.objects.all().delete()
+        self.client.force_authenticate(user=self.admin_user)
+
+        response = self.client.get(reverse("training-status"))
+
+        self.assertIsNone(response.data["latest_run"])
+
+    def test_reports_how_the_latest_run_ended(self):
+        TrainingRun.objects.all().delete()
+        with freeze_time(timezone.now() - timedelta(days=1)):
+            TrainingRun.objects.create(
+                source="redactions", status=TrainingRun.Status.SUCCEEDED
+            )
+        latest = TrainingRun.objects.create(
+            source="redactions",
+            status=TrainingRun.Status.FAILED,
+            error="Ran out of memory.",
+        )
+        self.client.force_authenticate(user=self.admin_user)
+
+        response = self.client.get(reverse("training-status"))
+
+        self.assertEqual(
+            response.json()["latest_run"],
+            {
+                "id": str(latest.id),
+                "status": "failed",
+                "error": "Ran out of memory.",
+            },
+        )
 
 
 class TrainingWindowViewTests(BaseTrainingAPITestCase):
