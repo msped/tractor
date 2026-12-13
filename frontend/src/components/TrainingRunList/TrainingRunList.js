@@ -13,10 +13,10 @@ import {
     Typography,
     Tooltip,
     Box,
-    Chip,
     IconButton
 } from '@mui/material';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
+import { TrainingRunStatus } from '@/components/TrainingRunStatus';
 
 function formatScore(score) {
     return score ? (score * 100).toFixed(2) + '%' : 'N/A';
@@ -28,31 +28,6 @@ const NO_MODEL = '—';
 function runScore(run, field) {
     return run.model_name ? formatScore(run[field]) : NO_MODEL;
 }
-
-// Skipped and stopped stay neutral: a quiet system skips scheduled runs every
-// week, and a stop is the administrator's own doing.
-const STATUSES = {
-    running: { label: 'Running', color: 'info' },
-    succeeded: { label: 'Succeeded', color: 'success' },
-    failed: { label: 'Failed', color: 'error' },
-    abandoned: { label: 'Abandoned', color: 'error' },
-    skipped: { label: 'Skipped', color: 'default' },
-    stopped: { label: 'Stopped', color: 'default' },
-};
-
-export const TrainingRunStatus = ({ status, error }) => {
-    const { label, color } = STATUSES[status] ?? { label: status, color: 'default' };
-    return (
-        <Box>
-            <Chip label={label} color={color} size="small" />
-            {error && (
-                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5, maxWidth: 320 }}>
-                    {error}
-                </Typography>
-            )}
-        </Box>
-    );
-};
 
 const scoreExplanation = (
     <React.Fragment>
