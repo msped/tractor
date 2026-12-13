@@ -28,8 +28,16 @@ Training is split in two so it can run with or without the application:
 - **skipped**: the corpus had fewer than `MIN_TRAINING_EXAMPLES` (75) examples. Nothing was trained.
 - **stopped**: Stop was pressed, at any stage from waiting for documents onwards.
 - **failed**: an exception. The task still re-raises it, so the traceback reaches django-q and the worker log.
+- **abandoned**: the run was killed outright, so it couldn't record anything itself. See below.
 
 A run refused because another is live gets no row. The outcome is written before the slot is released, so a row is only left `running` by a run that was killed outright.
+
+`close_abandoned_runs` relies on that. A row that's `running` while no run is live (`TrainingControl.is_running` is false) belongs to a killed run, so it marks the row `abandoned`, with `finished_at` set to the run's last heartbeat. Two places call it:
+
+- The `forget_abandoned_training_run` job, every 5 minutes, whether or not there's a queue row to remove. A killed run shows as abandoned within about 20 minutes: the stale heartbeat plus the job interval.
+- `_claim_run`, before it overwrites the dead run's heartbeat and before the new run's row exists.
+
+It locks the `TrainingControl` row while it checks and writes, so a new run can't claim the slot in between and have its own row marked. Rows are saved one at a time rather than with `update()`, so the change reaches the audit log like every other outcome.
 
 `error` holds the reason for a run that didn't succeed. `failure_reason` writes it from the exception's type, never from its message: spaCy's alignment errors quote document text, and `TrainingRun` is registered with auditlog, so the message could put case data in both. A known failure (`MemoryError`, `OSError` with `ENOSPC`) gets a fixed message, and anything else gets the exception's class name and a pointer to the worker log. Add a case to `failure_reason` to give another failure its own message.
 
@@ -60,7 +68,7 @@ When the run ends, however it ends, `train_model` also sets `Conf.MAX_RSS = 1` i
 
 **Releasing.** After releasing the slot, `train_model`'s `finally` block starts every `WAITING` document through `start_processing`, oldest upload first. It releases the slot first, because otherwise `start_processing` would only hold them again. If releasing fails, the error is logged rather than raised, so it can't hide a training error. The `release_waiting_documents` job in `cases/schedules.py` runs every 5 minutes as a backstop. It starts `WAITING` documents when no run is live, and does nothing while one is. After a killed run, held documents start within about 20 minutes: the stale heartbeat plus the job interval.
 
-**A killed run's task.** django-q deletes a task's queue row only when the task finishes, and a worker that takes a task locks its row until pickup plus `retry` (7,500 s). A killed run never finishes, so django-q would start it again about two hours later. The `forget_abandoned_training_run` job (`training.tasks.forget_abandoned_run`, every 5 minutes) removes it once the run's heartbeat is stale. It removes only rows a worker took no later than the dead run claimed the slot. A row still waiting in the queue, or one a worker took since, is a new run and stays. The Training page's status ignores the same rows, so it stops saying training is in progress as soon as the heartbeat goes stale. A killed run also leaves an empty model folder in `nlp_models/`, because it never reaches the clean-up in its `except` block.
+**A killed run's task.** django-q deletes a task's queue row only when the task finishes, and a worker that takes a task locks its row until pickup plus `retry` (7,500 s). A killed run never finishes, so django-q would start it again about two hours later. The `forget_abandoned_training_run` job (`training.tasks.forget_abandoned_run`, every 5 minutes) removes it once the run's heartbeat is stale, and marks the run's `TrainingRun` abandoned (see [Recording a run](#recording-a-run)). It removes only rows a worker took no later than the dead run claimed the slot. A row still waiting in the queue, or one a worker took since, is a new run and stays. The Training page's status ignores the same rows, so it stops saying training is in progress as soon as the heartbeat goes stale. A killed run also leaves an empty model folder in `nlp_models/`, because it never reaches the clean-up in its `except` block.
 
 **No memory check before training.** Training doesn't refuse or delay itself when free memory looks low. Its peak depends on the span-length ceiling and the corpus, so any fixed threshold would be a guess, and it could refuse training on a host where it fits. With processing held and the other workers restarted, training is by far the largest process, so it's the one the kernel's out-of-memory killer picks. The available-memory log line shows whether a failed run was short of memory, and [Operations](../running/operations.md#training-and-memory) states what training needs.
 

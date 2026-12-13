@@ -53,6 +53,7 @@ Each run has one of these statuses:
 | **Skipped** | The run found fewer than 75 examples to learn from, so it didn't train. The reason shows how many it found. |
 | **Stopped** | Someone stopped the run. No model was saved. |
 | **Failed** | Something went wrong. The reason says what, for example running out of memory or disk space. Whoever runs your server can find the full error in the worker log. |
+| **Abandoned** | The run stopped responding, usually because the server ran out of memory. It shows within about 20 minutes of the run stopping. Whoever runs your server can check the worker log and the server's memory. |
 
 A run that didn't succeed has no model or scores, and the model you had active stays active.
 
