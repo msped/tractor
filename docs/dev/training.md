@@ -30,6 +30,8 @@ Training is split in two so it can run with or without the application:
 - **failed**: an exception. The task still re-raises it, so the traceback reaches django-q and the worker log.
 - **abandoned**: the run was killed outright, so it couldn't record anything itself. See below.
 
+The run's source documents (`TrainingRunTrainingDoc`, `TrainingRunCaseDoc`) are linked as soon as the corpus is collected, so a run that ends any other way still shows what it collected. A training document is only marked `processed` when the run succeeds.
+
 A run refused because another is live gets no row. The outcome is written before the slot is released, so a row is only left `running` by a run that was killed outright.
 
 `close_abandoned_runs` relies on that. A row that's `running` while no run is live (`TrainingControl.is_running` is false) belongs to a killed run, so it marks the row `abandoned`, with `finished_at` set to the run's last heartbeat. Two places call it:

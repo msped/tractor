@@ -42,7 +42,7 @@ The button needs at least one document that hasn't been trained on yet. Each run
 
 ## Checking a run
 
-**Training Run History** on the Model Management page lists every run, with its status, its source, and for a successful run the model it produced and its scores: precision, recall and F1. Open a run to see the training documents it used.
+**Training Run History** on the Model Management page lists every run, with its status, its source, and for a successful run the model it produced and its scores: precision, recall and F1. Open a run to see when it started and finished, the reason if it didn't succeed, and the documents it used. A run that didn't succeed still lists the documents it collected before it ended.
 
 Each run has one of these statuses:
 
