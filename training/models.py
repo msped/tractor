@@ -280,11 +280,11 @@ class TrainingRun(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)
 
-    def finish(self, status, error="", model=None):
-        """Record how the run ended."""
+    def finish(self, status, error="", model=None, finished_at=None):
+        """Record how the run ended, by default as of now."""
         self.status = status
         self.error = error
-        self.finished_at = timezone.now()
+        self.finished_at = finished_at or timezone.now()
         fields = ["status", "error", "finished_at"]
         if model is not None:
             self.model = model

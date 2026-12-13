@@ -176,6 +176,10 @@ def _claim_run():
             f"{control.heartbeat_at})."
         )
 
+    # Before the claim overwrites the dead run's heartbeat, which is when it
+    # died, and before this run's row exists.
+    close_abandoned_runs()
+
     now = timezone.now()
     _last_heartbeat = now
     control.cancel_requested = False
@@ -373,16 +377,72 @@ def abandoned_queue_entries(control, entries=None):
     ]
 
 
-def forget_abandoned_run():
-    """Scheduled: remove the queue row of a training run that died.
+ABANDONED_REASON = (
+    "Training stopped responding. This usually means the server ran out of "
+    "memory; the worker log may say more."
+)
 
-    Returns how many were removed. Within about 20 minutes of a kill (the
-    heartbeat going stale plus the schedule's interval), well before
-    django-q would re-deliver it.
+
+def close_abandoned_runs():
+    """Mark the TrainingRun of a run that died as abandoned.
+
+    A killed process can't record its own outcome, and every other ending
+    is written before the slot is released, so a ``running`` row while no
+    run is live belongs to a run that was killed. Its last heartbeat is the
+    best estimate of when it died.
+
+    The TrainingControl row is locked while this checks and writes, so a
+    new run can't claim the slot in between: its own row is only created
+    once its claim is saved, after this has finished. Returns how many rows
+    were closed.
+    """
+    from django.db import transaction
+
+    from .models import TrainingControl
+
+    with transaction.atomic():
+        control = (
+            TrainingControl.objects.select_for_update().filter(pk=1).first()
+        )
+        if control is not None and control.is_running:
+            return 0
+        died_at = (control and control.heartbeat_at) or timezone.now()
+        # Saved one by one rather than with update(), so each change reaches
+        # the audit log like every other outcome. There is at most one.
+        running = TrainingRun.objects.filter(status=TrainingRun.Status.RUNNING)
+        closed = 0
+        for run in running:
+            run.finish(
+                TrainingRun.Status.ABANDONED,
+                ABANDONED_REASON,
+                finished_at=died_at,
+            )
+            closed += 1
+    if closed:
+        logger.warning(
+            "Marked %d training run(s) as abandoned: the run stopped "
+            "responding (pid %s, last seen %s).",
+            closed,
+            control and control.pid,
+            control and control.heartbeat_at,
+        )
+    return closed
+
+
+def forget_abandoned_run():
+    """Scheduled: clear up after a training run that died.
+
+    Marks its TrainingRun abandoned, and removes its queue row so django-q
+    doesn't start it again. Returns how many queue rows were removed.
+    Within about 20 minutes of a kill (the heartbeat going stale plus the
+    schedule's interval), well before django-q would re-deliver it.
     """
     from django_q.models import OrmQ
 
     from .models import TrainingControl
+
+    # A run with no queue row to remove still died, so this comes first.
+    close_abandoned_runs()
 
     control = TrainingControl.get()
     abandoned = abandoned_queue_entries(control)

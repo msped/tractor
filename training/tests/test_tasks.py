@@ -626,6 +626,29 @@ class TrainModelTests(WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase):
 
         collect.assert_called_once()
 
+    def test_replacing_an_abandoned_run_closes_its_row_first(self):
+        """The dead run's row is closed as of its last heartbeat, before the
+        claim overwrites it, and the new run gets a row of its own."""
+        last_seen = timezone.now() - timedelta(hours=4)
+        control = TrainingControl.get()
+        control.started_at = last_seen
+        control.heartbeat_at = last_seen
+        control.pid = 4242
+        control.save()
+        dead = TrainingRun.objects.create(
+            source="redactions", status=TrainingRun.Status.RUNNING
+        )
+
+        with patch("training.tasks.collect_training_data_detailed") as collect:
+            collect.return_value = ([], [], [])
+            train_model(source="both")
+
+        dead.refresh_from_db()
+        self.assertEqual(dead.status, TrainingRun.Status.ABANDONED)
+        self.assertEqual(dead.finished_at, last_seen)
+        new = TrainingRun.objects.exclude(pk=dead.pk).get()
+        self.assertEqual(new.status, TrainingRun.Status.SKIPPED)
+
     def test_train_model_aborts_with_insufficient_data(self):
         """train_model() aborts if fewer than 75 training examples exist."""
 
@@ -1735,3 +1758,78 @@ class AbandonedRunTests(NetworkBlockerMixin, TestCase):
 
         self.assertEqual(forget_abandoned_run(), 0)
         self.assertEqual(len(training_queue_entries()), 1)
+
+    def _running_row(self):
+        return TrainingRun.objects.create(
+            source="redactions", status=TrainingRun.Status.RUNNING
+        )
+
+    def test_a_dead_runs_row_is_marked_abandoned(self):
+        last_seen = timezone.now() - timedelta(minutes=40)
+        self._run(last_seen)
+        run = self._running_row()
+
+        with self.assertLogs("training.tasks", "WARNING") as logs:
+            forget_abandoned_run()
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, TrainingRun.Status.ABANDONED)
+        self.assertEqual(
+            run.error,
+            "Training stopped responding. This usually means the server ran "
+            "out of memory; the worker log may say more.",
+        )
+        self.assertEqual(run.finished_at, last_seen)
+        self.assertIn("pid 4242", logs.output[0])
+
+    def test_a_dead_runs_row_is_marked_with_its_queue_row_removed_too(self):
+        self._dead_run()
+        run = self._running_row()
+
+        with self.assertLogs("training.tasks", "WARNING"):
+            self.assertEqual(forget_abandoned_run(), 1)
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, TrainingRun.Status.ABANDONED)
+        self.assertEqual(training_queue_entries(), [])
+
+    def test_a_live_runs_row_is_left_alone(self):
+        self._run(timezone.now())
+        run = self._running_row()
+
+        forget_abandoned_run()
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, TrainingRun.Status.RUNNING)
+        self.assertIsNone(run.finished_at)
+
+    def test_finished_runs_are_left_alone(self):
+        self._run(timezone.now() - timedelta(minutes=40))
+        failed = TrainingRun.objects.create(
+            source="redactions",
+            status=TrainingRun.Status.FAILED,
+            error="Ran out of memory.",
+        )
+
+        forget_abandoned_run()
+
+        failed.refresh_from_db()
+        self.assertEqual(failed.status, TrainingRun.Status.FAILED)
+        self.assertEqual(failed.error, "Ran out of memory.")
+
+    def test_marking_a_run_abandoned_is_in_the_audit_log(self):
+        from auditlog.models import LogEntry
+
+        self._run(timezone.now() - timedelta(minutes=40))
+        run = self._running_row()
+
+        with self.assertLogs("training.tasks", "WARNING"):
+            forget_abandoned_run()
+
+        changes = LogEntry.objects.get_for_object(run).filter(
+            action=LogEntry.Action.UPDATE
+        )
+        self.assertEqual(changes.count(), 1)
+        self.assertEqual(
+            changes.get().changes_dict["status"], ["running", "abandoned"]
+        )
