@@ -18,6 +18,8 @@ The model learns from what reviewers accept, mistakes included. Text a reviewer 
 
 A run needs at least 75 examples, or it stops without producing a model.
 
+Each run trains a new model from scratch. It doesn't build on an earlier model, so a model only knows what its own run learned from.
+
 ## When training runs
 
 Training takes a while and uses a lot of memory: 33–45 minutes on a 32GB test server. While it runs, **document processing pauses**. Documents uploaded or re-submitted meanwhile show **Waiting for training** and start automatically when it finishes. Exports keep working. So schedule training out of hours, and avoid starting a manual run while people are working.
@@ -38,7 +40,7 @@ There's one schedule at a time. To change it, delete it and create a new one.
 2. Upload one or more training documents (`.docx`) with **Upload Training Document**.
 3. Click **Run Training on … Unprocessed Document(s)**.
 
-The button needs at least one document that hasn't been trained on yet. Each run then learns from every training document, old and new, so earlier documents keep counting.
+The button needs at least one document that hasn't been trained on yet. Each run then learns from every training document, old and new, so earlier documents keep counting. You only upload new documents: don't upload one again, because a second copy counts twice. To stop a document being used, delete it.
 
 ## Checking a run
 
@@ -67,5 +69,7 @@ A new model isn't used until you activate it.
 2. Click **Set Active**. The previous model stops being used.
 
 Documents uploaded from then on use the new model. Documents already processed aren't processed again.
+
+A model from scheduled training learns only from accepted Operational Data, not from your training documents. If your active model was trained on training documents, activating a scheduled model in its place loses everything those documents taught it, including which text is third-party information. If you only want models trained on training documents, don't create a schedule.
 
 A model can be deleted only if it has never processed a document.
