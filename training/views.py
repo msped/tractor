@@ -319,6 +319,13 @@ class TrainingStatusView(APIView):
         waiting_for = (
             Document.being_processed().count() if control.is_running else 0
         )
+        # So the banner can tell how the run it was watching ended from the
+        # same response that says it has.
+        latest = (
+            TrainingRun.objects.order_by("-created_at")
+            .values("id", "status", "error")
+            .first()
+        )
         return Response(
             {
                 "is_running": control.is_running or queued,
@@ -326,6 +333,7 @@ class TrainingStatusView(APIView):
                 "started_at": control.started_at,
                 "is_stale": control.is_stale,
                 "waiting_for_documents": waiting_for,
+                "latest_run": latest,
             }
         )
 

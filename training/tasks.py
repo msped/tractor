@@ -1,3 +1,4 @@
+import errno
 import logging
 import os
 import random
@@ -49,6 +50,9 @@ __all__ = [
 REDACTION_TYPE_TO_ENTITY_LABEL = {
     "OP_DATA": "OPERATIONAL",
 }
+
+# A run that collects fewer examples than this is skipped.
+MIN_TRAINING_EXAMPLES = 75
 
 # Kept under its old name: the extraction parity tests and this module's own
 # collector both reach for it, and it reads as part of collecting a corpus.
@@ -172,6 +176,10 @@ def _claim_run():
             f"{control.heartbeat_at})."
         )
 
+    # Before the claim overwrites the dead run's heartbeat, which is when it
+    # died, and before this run's row exists.
+    close_abandoned_runs()
+
     now = timezone.now()
     _last_heartbeat = now
     control.cancel_requested = False
@@ -264,26 +272,62 @@ def _run_training_loop(nlp, train_examples, dev_examples, output_dir):
     return best_scores
 
 
+def failure_reason(exc):
+    """What to tell an administrator about the exception that ended a run.
+
+    Written by the app, never ``str(exc)``: spaCy's alignment errors quote
+    document text, and TrainingRun is in the audit log, so the exception's
+    own message could put case data in both. The worker log keeps the
+    traceback.
+    """
+    if isinstance(exc, MemoryError):
+        return "Ran out of memory."
+    if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+        return "The server ran out of disk space."
+    return (
+        f"Training failed with an unexpected error ({type(exc).__name__}). "
+        "The worker log has the details."
+    )
+
+
+def _record_failure(run, exc):
+    """Mark *run* failed without letting a failure here hide *exc*."""
+    try:
+        run.finish(TrainingRun.Status.FAILED, failure_reason(exc))
+    except Exception:
+        logger.exception("Could not record training run %s as failed.", run.pk)
+
+
 def train_model(source="redactions", user=None):
     """Train a new SpanCat model from collected redaction data and save it to nlp_models/.
 
     Claims the single training slot for the duration, so a second run cannot
     start alongside this one and double the machine's load, and so the run
     stays visible and stoppable from the UI for as long as it lasts.
+
+    Every run that claims the slot gets a TrainingRun row, and the row says
+    how it ended. The outcome is written before the slot is released, so a
+    row is only left ``running`` by a run that was killed outright.
     """
     if _claim_run() is None:
         return
 
     try:
+        run = TrainingRun.objects.create(
+            source=source, status=TrainingRun.Status.RUNNING
+        )
         try:
             _wait_for_running_documents()
             worker_memory.free_memory_for_training(_abort_if_stopped)
+            _train_model_inner(run)
         except TrainingStopped as stop:
             print(
-                f"Training stopped on request ({stop}). Nothing was trained."
+                f"Training stopped on request ({stop}). No model was registered."
             )
-            return
-        _train_model_inner(source)
+            run.finish(TrainingRun.Status.STOPPED)
+        except Exception as exc:
+            _record_failure(run, exc)
+            raise
     finally:
         # Whatever happened — finished, stopped, or raised — the slot is
         # given back. Only an outright kill can leave it held, and that is
@@ -333,16 +377,72 @@ def abandoned_queue_entries(control, entries=None):
     ]
 
 
-def forget_abandoned_run():
-    """Scheduled: remove the queue row of a training run that died.
+ABANDONED_REASON = (
+    "Training stopped responding. This usually means the server ran out of "
+    "memory; the worker log may say more."
+)
 
-    Returns how many were removed. Within about 20 minutes of a kill (the
-    heartbeat going stale plus the schedule's interval), well before
-    django-q would re-deliver it.
+
+def close_abandoned_runs():
+    """Mark the TrainingRun of a run that died as abandoned.
+
+    A killed process can't record its own outcome, and every other ending
+    is written before the slot is released, so a ``running`` row while no
+    run is live belongs to a run that was killed. Its last heartbeat is the
+    best estimate of when it died.
+
+    The TrainingControl row is locked while this checks and writes, so a
+    new run can't claim the slot in between: its own row is only created
+    once its claim is saved, after this has finished. Returns how many rows
+    were closed.
+    """
+    from django.db import transaction
+
+    from .models import TrainingControl
+
+    with transaction.atomic():
+        control = (
+            TrainingControl.objects.select_for_update().filter(pk=1).first()
+        )
+        if control is not None and control.is_running:
+            return 0
+        died_at = (control and control.heartbeat_at) or timezone.now()
+        # Saved one by one rather than with update(), so each change reaches
+        # the audit log like every other outcome. There is at most one.
+        running = TrainingRun.objects.filter(status=TrainingRun.Status.RUNNING)
+        closed = 0
+        for run in running:
+            run.finish(
+                TrainingRun.Status.ABANDONED,
+                ABANDONED_REASON,
+                finished_at=died_at,
+            )
+            closed += 1
+    if closed:
+        logger.warning(
+            "Marked %d training run(s) as abandoned: the run stopped "
+            "responding (pid %s, last seen %s).",
+            closed,
+            control and control.pid,
+            control and control.heartbeat_at,
+        )
+    return closed
+
+
+def forget_abandoned_run():
+    """Scheduled: clear up after a training run that died.
+
+    Marks its TrainingRun abandoned, and removes its queue row so django-q
+    doesn't start it again. Returns how many queue rows were removed.
+    Within about 20 minutes of a kill (the heartbeat going stale plus the
+    schedule's interval), well before django-q would re-deliver it.
     """
     from django_q.models import OrmQ
 
     from .models import TrainingControl
+
+    # A run with no queue row to remove still died, so this comes first.
+    close_abandoned_runs()
 
     control = TrainingControl.get()
     abandoned = abandoned_queue_entries(control)
@@ -405,21 +505,40 @@ def _release_held_documents():
         )
 
 
-def _train_model_inner(source):
+def _link_source_documents(run, training_docs, case_docs):
+    """Record the documents *run* collected its corpus from."""
+    for tdoc in training_docs:
+        TrainingRunTrainingDoc.objects.create(training_run=run, document=tdoc)
+    for cdoc in case_docs:
+        TrainingRunCaseDoc.objects.create(training_run=run, document=cdoc)
+
+
+def _train_model_inner(run):
+    """Collect, train and register, recording a skipped or successful run.
+
+    Raises TrainingStopped on a stop and lets any other exception through,
+    having removed the half-written model directory either way;
+    train_model records those outcomes.
+    """
+    source = run.source
     train_data, used_training_docs, used_case_docs = (
         collect_training_data_detailed(source)
     )
+    # Linked now rather than on success, so a run that ends any other way
+    # still shows what it was trying to train on.
+    _link_source_documents(run, used_training_docs, used_case_docs)
 
-    if len(train_data) < 75:
-        print(
-            f"Not enough training data ({len(train_data)} examples). Aborting."
+    if len(train_data) < MIN_TRAINING_EXAMPLES:
+        reason = (
+            f"Not enough training data: {len(train_data)} examples found, "
+            f"{MIN_TRAINING_EXAMPLES} needed."
         )
+        print(f"{reason} Skipping.")
+        run.finish(TrainingRun.Status.SKIPPED, reason)
         return
 
-    if _stop_requested():
-        # Nothing has been created yet, so there is nothing to clean up.
-        print("Training stopped on request before it began.")
-        return
+    # Nothing has been created yet, so a stop here has nothing to clean up.
+    _abort_if_stopped("before training began")
 
     # Prepare output dir
     model_name = f"model_{source}_{timezone.now().strftime('%Y%m%d_%H%M%S')}"
@@ -456,17 +575,10 @@ def _train_model_inner(source):
             nlp, train_examples, dev_examples, output_dir
         )
 
-    except TrainingStopped as stop:
-        # Discard the partial model rather than registering something nobody
-        # asked for. The previously active model is untouched throughout.
-        if output_dir.exists():
-            shutil.rmtree(output_dir)
-        print(
-            f"Training stopped on request ({stop}). No model was registered."
-        )
-        return
-
     except Exception:
+        # Stopped or failed: discard the partial model rather than register
+        # something nobody asked for. The previously active model is
+        # untouched throughout.
         if output_dir.exists():
             shutil.rmtree(output_dir)
         raise
@@ -481,28 +593,18 @@ def _train_model_inner(source):
         f1_score=best_scores.get("spans_sc_f"),
     )
 
-    # Create TrainingRun
-    training_run = TrainingRun.objects.create(model=new_model, source=source)
-
     # Find the corresponding training data for each document to get the text
     tdoc_texts = {
         tdoc: data[0]
         for tdoc, data in zip(used_training_docs, train_data, strict=False)
     }
 
+    # Only a run that produced a model has trained on them.
     for tdoc, text in tdoc_texts.items():
-        TrainingRunTrainingDoc.objects.create(
-            training_run=training_run, document=tdoc
-        )
         tdoc.extracted_text = text
         tdoc.processed = True
         tdoc.save(update_fields=["extracted_text", "processed"])
 
-    for cdoc in used_case_docs:
-        TrainingRunCaseDoc.objects.create(
-            training_run=training_run, document=cdoc
-        )
+    run.finish(TrainingRun.Status.SUCCEEDED, model=new_model)
 
-    print(
-        f"Model trained and stored at {output_dir}, DB updated, TrainingRun created."
-    )
+    print(f"Model trained and stored at {output_dir}, DB updated.")

@@ -124,4 +124,87 @@ describe('<TrainingStatusBanner />', () => {
             cy.get('[role="alert"]').should('not.exist');
         });
     });
+    context('when the watched run ends', () => {
+        const oldRun = { id: 'old', status: 'succeeded', error: '' };
+
+        // Running on the first poll, then ended with *latest* as the newest run.
+        const endWith = (latest, { initialLatestRun = oldRun } = {}) => {
+            cy.intercept('GET', '/api/model-management/status', {
+                body: { is_running: false, latest_run: latest },
+            }).as('ended');
+            cy.intercept(
+                { method: 'GET', url: '/api/model-management/status', times: 1 },
+                { body: { is_running: true, latest_run: initialLatestRun } }
+            ).as('running');
+            cy.fullMount(
+                <TrainingStatusBanner initialIsRunning={true} initialLatestRun={initialLatestRun} pollInterval={100} />,
+                mountOpts
+            );
+            cy.wait('@running');
+            cy.wait('@ended');
+            cy.get('@router:refresh').should('have.been.calledOnce');
+        };
+
+        // A toast renders a moment after the refresh, so give one the chance
+        // to appear before asserting there isn't one.
+        const expectNoToast = () => {
+            cy.wait(300);
+            cy.get('[role="status"]').should('not.exist');
+        };
+
+        it('toasts the reason when the run failed', () => {
+            endWith({ id: 'new', status: 'failed', error: 'Ran out of memory.' });
+            // The same element expectNoToast looks for.
+            cy.contains('[role="status"]', 'Training failed: Ran out of memory.').should('be.visible');
+        });
+
+        it('toasts when the run was abandoned', () => {
+            endWith({ id: 'new', status: 'abandoned', error: 'Training stopped responding.' });
+            cy.contains('Training was abandoned: Training stopped responding.').should('be.visible');
+        });
+
+        it('toasts when the run it was watching was already in progress and then failed', () => {
+            endWith(
+                { id: 'live', status: 'failed', error: 'The server ran out of disk space.' },
+                { initialLatestRun: { id: 'live', status: 'running', error: '' } }
+            );
+            cy.contains('Training failed: The server ran out of disk space.').should('be.visible');
+        });
+
+        it('toasts when there were no runs before this one', () => {
+            endWith({ id: 'first', status: 'failed', error: 'Ran out of memory.' }, { initialLatestRun: null });
+            cy.contains('Training failed: Ran out of memory.').should('be.visible');
+        });
+
+        ['succeeded', 'skipped', 'stopped'].forEach((status) => {
+            it(`does not toast when the run ${status}`, () => {
+                endWith({ id: 'new', status, error: status === 'skipped' ? 'Not enough training data.' : '' });
+                expectNoToast();
+            });
+        });
+
+        it('does not toast an older failure when the queued run was stopped before it started', () => {
+            const olderFailure = { id: 'older', status: 'failed', error: 'Ran out of memory.' };
+            endWith(olderFailure, { initialLatestRun: olderFailure });
+            expectNoToast();
+        });
+
+        it('does not toast while the ended run is still waiting to be marked abandoned', () => {
+            endWith(
+                { id: 'live', status: 'running', error: '' },
+                { initialLatestRun: { id: 'live', status: 'running', error: '' } }
+            );
+            expectNoToast();
+        });
+
+        it('does not toast a run that ended before the banner first looked', () => {
+            cy.intercept('GET', '/api/model-management/status', {
+                body: { is_running: false, latest_run: { id: 'new', status: 'failed', error: 'Ran out of memory.' } },
+            }).as('ended');
+            cy.fullMount(<TrainingStatusBanner initialIsRunning={true} pollInterval={100} />, mountOpts);
+            cy.wait('@ended');
+            cy.get('@router:refresh').should('have.been.calledOnce');
+            expectNoToast();
+        });
+    });
 });

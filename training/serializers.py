@@ -265,10 +265,13 @@ class TrainingRunCaseDocSerializer(serializers.ModelSerializer):
 
 
 class TrainingRunSerializer(serializers.ModelSerializer):
-    model_name = serializers.ReadOnlyField(source="model.name")
-    f1_score = serializers.ReadOnlyField(source="model.f1_score")
-    precision = serializers.ReadOnlyField(source="model.precision")
-    recall = serializers.ReadOnlyField(source="model.recall")
+    # Only a run that succeeded has a model; the rest serialize these as null.
+    model_name = serializers.ReadOnlyField(source="model.name", default=None)
+    f1_score = serializers.ReadOnlyField(source="model.f1_score", default=None)
+    precision = serializers.ReadOnlyField(
+        source="model.precision", default=None
+    )
+    recall = serializers.ReadOnlyField(source="model.recall", default=None)
     training_documents = serializers.SerializerMethodField()
     case_documents = serializers.SerializerMethodField()
 
@@ -278,7 +281,10 @@ class TrainingRunSerializer(serializers.ModelSerializer):
             "id",
             "model_name",
             "source",
+            "status",
+            "error",
             "created_at",
+            "finished_at",
             "f1_score",
             "precision",
             "recall",

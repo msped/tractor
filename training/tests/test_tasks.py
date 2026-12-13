@@ -1,4 +1,6 @@
+import errno
 import os
+import shutil
 import tempfile
 import uuid
 from datetime import timedelta
@@ -606,6 +608,8 @@ class TrainModelTests(WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase):
             train_model(source="both")
 
         collect.assert_not_called()
+        # The live run has its own row; a refused one doesn't get another.
+        self.assertFalse(TrainingRun.objects.exists())
 
     def test_train_model_replaces_an_abandoned_run(self):
         """A run killed outright leaves its marker behind; a stale heartbeat
@@ -621,6 +625,29 @@ class TrainModelTests(WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase):
             train_model(source="both")
 
         collect.assert_called_once()
+
+    def test_replacing_an_abandoned_run_closes_its_row_first(self):
+        """The dead run's row is closed as of its last heartbeat, before the
+        claim overwrites it, and the new run gets a row of its own."""
+        last_seen = timezone.now() - timedelta(hours=4)
+        control = TrainingControl.get()
+        control.started_at = last_seen
+        control.heartbeat_at = last_seen
+        control.pid = 4242
+        control.save()
+        dead = TrainingRun.objects.create(
+            source="redactions", status=TrainingRun.Status.RUNNING
+        )
+
+        with patch("training.tasks.collect_training_data_detailed") as collect:
+            collect.return_value = ([], [], [])
+            train_model(source="both")
+
+        dead.refresh_from_db()
+        self.assertEqual(dead.status, TrainingRun.Status.ABANDONED)
+        self.assertEqual(dead.finished_at, last_seen)
+        new = TrainingRun.objects.exclude(pk=dead.pk).get()
+        self.assertEqual(new.status, TrainingRun.Status.SKIPPED)
 
     def test_train_model_aborts_with_insufficient_data(self):
         """train_model() aborts if fewer than 75 training examples exist."""
@@ -1034,7 +1061,9 @@ class TrainingStopTests(
         train_model(source="redactions")
 
         self.assertEqual(Model.objects.count(), before)
-        self.assertEqual(TrainingRun.objects.count(), 0)
+        run = TrainingRun.objects.get()
+        self.assertEqual(run.status, TrainingRun.Status.STOPPED)
+        self.assertIsNone(run.model)
         self.assertFalse(
             created[0].exists(), "partial model dir was left behind"
         )
@@ -1078,6 +1107,250 @@ class TrainingStopTests(
 
         self.assertFalse(TrainingControl.get().cancel_requested)
         self.assertEqual(Model.objects.count(), 1)
+
+
+class TrainingRunOutcomeTests(
+    WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase
+):
+    """Every run that claims the slot is listed, and says how it ended."""
+
+    def setUp(self):
+        super().setUp()
+        # Model folders go here rather than into the real nlp_models/.
+        self.base_dir = Path(tempfile.mkdtemp(prefix="test_run_outcomes"))
+        self.addCleanup(shutil.rmtree, self.base_dir, ignore_errors=True)
+        settings_override = override_settings(BASE_DIR=self.base_dir)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+
+        patches = {
+            "collect": "training.tasks.collect_training_data_detailed",
+            "build": "training.tasks._build_spancat_pipeline",
+            "prepare": "training.tasks._prepare_examples",
+            "loop": "training.tasks._run_training_loop",
+        }
+        for name, target in patches.items():
+            patcher = patch(target)
+            setattr(self, name, patcher.start())
+            self.addCleanup(patcher.stop)
+
+        self.collect.return_value = (self._data(75), [], [])
+        nlp = MagicMock()
+        nlp.pipe_names = []
+        self.build.return_value = nlp
+        self.prepare.return_value = [MagicMock()]
+        self.loop.return_value = {
+            "spans_sc_p": 0.8,
+            "spans_sc_r": 0.75,
+            "spans_sc_f": 0.77,
+        }
+
+    def _data(self, n):
+        return [
+            (f"text {i}", {"entities": [(0, 4, "OPERATIONAL")]})
+            for i in range(n)
+        ]
+
+    def _model_dirs(self):
+        models_dir = self.base_dir / "nlp_models"
+        return list(models_dir.iterdir()) if models_dir.exists() else []
+
+    def _fail_with(self, exc):
+        self.loop.side_effect = exc
+        with self.assertRaises(type(exc)):
+            train_model(source="redactions")
+        return TrainingRun.objects.get()
+
+    def test_a_successful_run_is_recorded_with_its_model(self):
+        train_model(source="redactions")
+
+        run = TrainingRun.objects.get()
+        self.assertEqual(run.status, TrainingRun.Status.SUCCEEDED)
+        self.assertEqual(run.model, Model.objects.get())
+        self.assertEqual(run.error, "")
+        self.assertIsNotNone(run.finished_at)
+
+    def test_too_little_data_is_recorded_as_skipped_with_the_counts(self):
+        self.collect.return_value = (self._data(3), [], [])
+
+        train_model(source="redactions")
+
+        run = TrainingRun.objects.get()
+        self.assertEqual(run.status, TrainingRun.Status.SKIPPED)
+        self.assertEqual(
+            run.error, "Not enough training data: 3 examples found, 75 needed."
+        )
+        self.assertIsNone(run.model)
+        self.assertIsNotNone(run.finished_at)
+        self.build.assert_not_called()
+
+    def test_an_exception_is_recorded_as_failed_and_still_raised(self):
+        run = self._fail_with(RuntimeError("spaCy load failed"))
+
+        self.assertEqual(run.status, TrainingRun.Status.FAILED)
+        self.assertEqual(
+            run.error,
+            "Training failed with an unexpected error (RuntimeError). "
+            "The worker log has the details.",
+        )
+        self.assertIsNone(run.model)
+        self.assertIsNotNone(run.finished_at)
+        self.assertFalse(Model.objects.exists())
+        self.assertEqual(self._model_dirs(), [])
+
+    def test_the_reason_never_carries_the_exceptions_message(self):
+        """spaCy's alignment errors quote the document, and the row is in
+        the audit log."""
+        run = self._fail_with(
+            ValueError("[E024] Could not align 'Jane Smith of 4 Mill Lane'")
+        )
+
+        self.assertNotIn("Jane Smith", run.error)
+        self.assertNotIn("Mill Lane", run.error)
+        self.assertIn("ValueError", run.error)
+
+    def test_running_out_of_memory_says_so(self):
+        run = self._fail_with(MemoryError())
+
+        self.assertEqual(run.error, "Ran out of memory.")
+
+    def test_running_out_of_disk_says_so(self):
+        run = self._fail_with(OSError(errno.ENOSPC, "No space left on device"))
+
+        self.assertEqual(run.error, "The server ran out of disk space.")
+
+    def test_any_other_os_error_is_unexpected(self):
+        run = self._fail_with(OSError(errno.EACCES, "Permission denied"))
+
+        self.assertIn("unexpected error (PermissionError)", run.error)
+
+    def test_a_stop_while_waiting_for_documents_is_recorded(self):
+        with patch(
+            "training.tasks._wait_for_running_documents",
+            side_effect=TrainingStopped("while waiting for documents"),
+        ):
+            train_model(source="redactions")
+
+        run = TrainingRun.objects.get()
+        self.assertEqual(run.status, TrainingRun.Status.STOPPED)
+        self.assertEqual(run.error, "")
+        self.assertIsNotNone(run.finished_at)
+        self.collect.assert_not_called()
+
+    def test_a_stop_while_freeing_memory_is_recorded(self):
+        self.worker_memory.free_memory_for_training.side_effect = (
+            TrainingStopped("while freeing worker memory")
+        )
+
+        train_model(source="redactions")
+
+        run = TrainingRun.objects.get()
+        self.assertEqual(run.status, TrainingRun.Status.STOPPED)
+        self.collect.assert_not_called()
+
+    def test_a_stop_after_collecting_is_recorded_before_training(self):
+        def collect_then_stop(source):
+            TrainingControl.objects.filter(pk=1).update(cancel_requested=True)
+            return (self._data(75), [], [])
+
+        self.collect.side_effect = collect_then_stop
+
+        train_model(source="redactions")
+
+        run = TrainingRun.objects.get()
+        self.assertEqual(run.status, TrainingRun.Status.STOPPED)
+        self.build.assert_not_called()
+        self.assertEqual(self._model_dirs(), [])
+
+    def test_a_stop_during_training_is_recorded(self):
+        self.loop.side_effect = TrainingStopped("during epoch 2")
+
+        train_model(source="redactions")
+
+        run = TrainingRun.objects.get()
+        self.assertEqual(run.status, TrainingRun.Status.STOPPED)
+        self.assertIsNone(run.model)
+        self.assertEqual(self._model_dirs(), [])
+
+    def _collected_documents(self, n_examples):
+        """Have the run collect one training and one case document."""
+        user = User.objects.create_user("collector", password="password")
+        tdoc = TrainingDocument.objects.create(
+            name="Collected Doc",
+            original_file=SimpleUploadedFile("collected.docx", b"content"),
+            created_by=user,
+        )
+        case = Case.objects.create(case_reference="COLL01")
+        cdoc = CaseDocument.objects.create(
+            case=case,
+            extracted_text="Some case text",
+            status=CaseDocument.Status.COMPLETED,
+        )
+        self.collect.return_value = (self._data(n_examples), [tdoc], [cdoc])
+        return tdoc, cdoc
+
+    def _linked(self, run):
+        return (
+            [
+                link.document
+                for link in TrainingRunTrainingDoc.objects.filter(
+                    training_run=run
+                )
+            ],
+            [
+                link.document
+                for link in TrainingRunCaseDoc.objects.filter(training_run=run)
+            ],
+        )
+
+    def test_a_failed_run_shows_the_documents_it_collected(self):
+        tdoc, cdoc = self._collected_documents(75)
+
+        run = self._fail_with(RuntimeError("broke mid-training"))
+
+        self.assertEqual(self._linked(run), ([tdoc], [cdoc]))
+
+    def test_a_failed_run_does_not_mark_its_training_documents_processed(self):
+        tdoc, _ = self._collected_documents(75)
+
+        self._fail_with(RuntimeError("broke mid-training"))
+
+        tdoc.refresh_from_db()
+        self.assertFalse(tdoc.processed)
+
+    def test_a_skipped_run_shows_the_documents_it_collected(self):
+        tdoc, cdoc = self._collected_documents(3)
+
+        train_model(source="both")
+
+        run = TrainingRun.objects.get()
+        self.assertEqual(run.status, TrainingRun.Status.SKIPPED)
+        self.assertEqual(self._linked(run), ([tdoc], [cdoc]))
+        tdoc.refresh_from_db()
+        self.assertFalse(tdoc.processed)
+
+    def test_a_successful_run_links_each_document_once(self):
+        tdoc, cdoc = self._collected_documents(75)
+
+        train_model(source="both")
+
+        run = TrainingRun.objects.get()
+        self.assertEqual(self._linked(run), ([tdoc], [cdoc]))
+        tdoc.refresh_from_db()
+        self.assertTrue(tdoc.processed)
+
+    def test_the_outcome_is_written_before_the_slot_is_released(self):
+        """Only a killed run may leave a row running while the slot is free;
+        the abandoned-run check relies on it."""
+        seen = []
+
+        def release():
+            seen.append(TrainingRun.objects.get().status)
+
+        with patch("training.tasks._release_run", side_effect=release):
+            train_model(source="redactions")
+
+        self.assertEqual(seen, [TrainingRun.Status.SUCCEEDED])
 
 
 class SuggesterCeilingTests(NetworkBlockerMixin, TestCase):
@@ -1381,7 +1654,8 @@ class TrainingWaitsForProcessingTests(
         train_model(source="training_docs")
 
         sleep.assert_called_once()
-        inner.assert_called_once_with("training_docs")
+        inner.assert_called_once()
+        self.assertEqual(inner.call_args.args[0].source, "training_docs")
 
     @patch("training.tasks.time.sleep")
     @patch("training.tasks._train_model_inner")
@@ -1551,3 +1825,78 @@ class AbandonedRunTests(NetworkBlockerMixin, TestCase):
 
         self.assertEqual(forget_abandoned_run(), 0)
         self.assertEqual(len(training_queue_entries()), 1)
+
+    def _running_row(self):
+        return TrainingRun.objects.create(
+            source="redactions", status=TrainingRun.Status.RUNNING
+        )
+
+    def test_a_dead_runs_row_is_marked_abandoned(self):
+        last_seen = timezone.now() - timedelta(minutes=40)
+        self._run(last_seen)
+        run = self._running_row()
+
+        with self.assertLogs("training.tasks", "WARNING") as logs:
+            forget_abandoned_run()
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, TrainingRun.Status.ABANDONED)
+        self.assertEqual(
+            run.error,
+            "Training stopped responding. This usually means the server ran "
+            "out of memory; the worker log may say more.",
+        )
+        self.assertEqual(run.finished_at, last_seen)
+        self.assertIn("pid 4242", logs.output[0])
+
+    def test_a_dead_runs_row_is_marked_with_its_queue_row_removed_too(self):
+        self._dead_run()
+        run = self._running_row()
+
+        with self.assertLogs("training.tasks", "WARNING"):
+            self.assertEqual(forget_abandoned_run(), 1)
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, TrainingRun.Status.ABANDONED)
+        self.assertEqual(training_queue_entries(), [])
+
+    def test_a_live_runs_row_is_left_alone(self):
+        self._run(timezone.now())
+        run = self._running_row()
+
+        forget_abandoned_run()
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, TrainingRun.Status.RUNNING)
+        self.assertIsNone(run.finished_at)
+
+    def test_finished_runs_are_left_alone(self):
+        self._run(timezone.now() - timedelta(minutes=40))
+        failed = TrainingRun.objects.create(
+            source="redactions",
+            status=TrainingRun.Status.FAILED,
+            error="Ran out of memory.",
+        )
+
+        forget_abandoned_run()
+
+        failed.refresh_from_db()
+        self.assertEqual(failed.status, TrainingRun.Status.FAILED)
+        self.assertEqual(failed.error, "Ran out of memory.")
+
+    def test_marking_a_run_abandoned_is_in_the_audit_log(self):
+        from auditlog.models import LogEntry
+
+        self._run(timezone.now() - timedelta(minutes=40))
+        run = self._running_row()
+
+        with self.assertLogs("training.tasks", "WARNING"):
+            forget_abandoned_run()
+
+        changes = LogEntry.objects.get_for_object(run).filter(
+            action=LogEntry.Action.UPDATE
+        )
+        self.assertEqual(changes.count(), 1)
+        self.assertEqual(
+            changes.get().changes_dict["status"], ["running", "abandoned"]
+        )

@@ -34,9 +34,17 @@ class TrainingRunCaseDocInline(admin.TabularInline):
 
 @admin.register(TrainingRun)
 class TrainingRunAdmin(admin.ModelAdmin):
-    list_display = ["id", "model", "source", "created_at"]
-    list_filter = ["source", "created_at"]
-    readonly_fields = ["id", "model", "source", "created_at"]
+    list_display = ["id", "model", "source", "status", "created_at"]
+    list_filter = ["source", "status", "created_at"]
+    readonly_fields = [
+        "id",
+        "model",
+        "source",
+        "status",
+        "error",
+        "created_at",
+        "finished_at",
+    ]
     inlines = [TrainingRunTrainingDocInline, TrainingRunCaseDocInline]
 
 
