@@ -42,11 +42,21 @@ The button needs at least one document that hasn't been trained on yet. Each run
 
 ## Checking a run
 
-**Training Run History** on the Model Management page lists each successful run, with the model it produced, its source, and its scores: precision, recall and F1. Open a run to see the training documents it used.
+**Training Run History** on the Model Management page lists every run, with its status, its source, and for a successful run the model it produced and its scores: precision, recall and F1. Open a run to see the training documents it used.
+
+Each run has one of these statuses:
+
+| Status | Meaning |
+| --- | --- |
+| **Running** | The run is in progress. |
+| **Succeeded** | The run produced a model. Activate it to use it. |
+| **Skipped** | The run found fewer than 75 examples to learn from, so it didn't train. The reason shows how many it found. |
+| **Stopped** | Someone stopped the run. No model was saved. |
+| **Failed** | Something went wrong. The reason says what, for example running out of memory or disk space. Whoever runs your server can find the full error in the worker log. |
+
+A run that didn't succeed has no model or scores, and the model you had active stays active.
 
 Each run scores itself on a random fifth of its own examples, so scores from different runs aren't measured on the same documents. A higher score doesn't prove a better model.
-
-A run that fails, for example with too few examples, isn't listed. Whoever runs your server can find the reason in the worker log.
 
 ## Using a new model
 

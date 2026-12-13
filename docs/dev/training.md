@@ -20,6 +20,19 @@ Training is split in two so it can run with or without the application:
 - **`training/spancat.py`**: the training itself, independent of Django. Building the pipeline, aligning annotations to tokens, dividing over-long annotations, and the epoch loop with early stopping. Nothing here reads the database, the settings module or the clock. Two callbacks let a caller reach in: `should_stop(stage)`, which raises to abandon a run, and `on_epoch(record)`, for progress.
 - **`training/tasks.py`**: everything that belongs to the application. Collecting the corpus from `TrainingDocument` and case `Redaction` rows, claiming the single training slot, honouring a Stop from the UI via `TrainingControl`, and registering the finished model.
 
+## Recording a run
+
+`train_model` creates a `TrainingRun` row as soon as it claims the training slot, with status `running`, and records how the run ended:
+
+- **succeeded**: the new model is linked to the row.
+- **skipped**: the corpus had fewer than `MIN_TRAINING_EXAMPLES` (75) examples. Nothing was trained.
+- **stopped**: Stop was pressed, at any stage from waiting for documents onwards.
+- **failed**: an exception. The task still re-raises it, so the traceback reaches django-q and the worker log.
+
+A run refused because another is live gets no row. The outcome is written before the slot is released, so a row is only left `running` by a run that was killed outright.
+
+`error` holds the reason for a run that didn't succeed. `failure_reason` writes it from the exception's type, never from its message: spaCy's alignment errors quote document text, and `TrainingRun` is registered with auditlog, so the message could put case data in both. A known failure (`MemoryError`, `OSError` with `ENOSPC`) gets a fixed message, and anything else gets the exception's class name and a pointer to the worker log. Add a case to `failure_reason` to give another failure its own message.
+
 ## The training window
 
 SpanCat training runs on the CPU inside one of the django-q workers and peaks at about 16GB of RAM. Every worker also keeps the models it loaded while processing documents, about 3.6GB each on a GPU host. To stop a training run from running the host out of memory, document processing is held while a run is live, and the workers' memory is freed before training begins. This period is the **training window**. It's always on and has no setting.
