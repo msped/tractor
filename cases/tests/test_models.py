@@ -835,10 +835,14 @@ class DocumentExportSettingsModelTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(obj.font_family_css, '"Times New Roman", serif')
         obj.font_family = DocumentExportSettings.FontFamily.COURIER_NEW
         self.assertEqual(obj.font_family_css, '"Courier New", monospace')
-        obj.font_family = DocumentExportSettings.FontFamily.GEORGIA
-        self.assertEqual(obj.font_family_css, "Georgia, serif")
-        obj.font_family = DocumentExportSettings.FontFamily.VERDANA
-        self.assertEqual(obj.font_family_css, "Verdana, sans-serif")
+
+    def test_only_fonts_the_image_can_render_are_offered(self):
+        # Georgia and Verdana always rendered as DejaVu, as no free font
+        # stands in for them.
+        self.assertEqual(
+            DocumentExportSettings.FontFamily.values,
+            ["arial", "times_new_roman", "courier_new"],
+        )
 
 
 @override_settings(MEDIA_ROOT=MEDIA_ROOT)

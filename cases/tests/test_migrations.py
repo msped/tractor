@@ -131,3 +131,53 @@ class BackfillExportsMigrationTests(NetworkBlockerMixin, TransactionTestCase):
         executor.migrate(leaf_nodes)
         executor = MigrationExecutor(connection)
         self.assertEqual(executor.migration_plan(leaf_nodes), [])
+
+
+class MoveRemovedExportFontsMigrationTests(
+    NetworkBlockerMixin, TransactionTestCase
+):
+    """
+    0036_move_removed_export_fonts moves export settings off Georgia and
+    Verdana, which the image can't render, to the remaining font of the same
+    style.
+    """
+
+    migrate_from = [("cases", "0035_alter_document_status")]
+    migrate_to = [("cases", "0036_move_removed_export_fonts")]
+
+    def _apps(self, targets):
+        return MigrationExecutor(connection).loader.project_state(targets).apps
+
+    def _migrate(self, targets):
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(targets)
+
+    def test_removed_fonts_move_to_the_same_style(self):
+        cases = {
+            "georgia": "times_new_roman",
+            "verdana": "arial",
+            "courier_new": "courier_new",
+        }
+        for old, new in cases.items():
+            with self.subTest(font=old):
+                self._migrate(self.migrate_from)
+                Settings = self._apps(self.migrate_from).get_model(
+                    "cases", "DocumentExportSettings"
+                )
+                Settings.objects.all().delete()
+                Settings.objects.create(pk=1, font_family=old)
+
+                self._migrate(self.migrate_to)
+                Settings = self._apps(self.migrate_to).get_model(
+                    "cases", "DocumentExportSettings"
+                )
+                self.assertEqual(Settings.objects.get(pk=1).font_family, new)
+
+    def tearDown(self):
+        # Leave the schema at the latest migration for the rest of the suite.
+        executor = MigrationExecutor(connection)
+        leaf_nodes = executor.loader.graph.leaf_nodes()
+        executor.migrate(leaf_nodes)
+        executor = MigrationExecutor(connection)
+        self.assertEqual(executor.migration_plan(leaf_nodes), [])

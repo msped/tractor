@@ -1044,7 +1044,7 @@ def _build_document_html(
     <!DOCTYPE html>
     <html>
     <head><title>{html_escape(document.filename or "")}</title></head>
-    <body style="font-family: {export_settings.font_family_css};">
+    <body style="font-family: {html_escape(export_settings.font_family_css)};">
     {watermark_html}
     {body_content}
     </body>

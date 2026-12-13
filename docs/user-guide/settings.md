@@ -30,15 +30,13 @@ Enable **Show page numbers** to add "Page X of Y" below the footer text on every
 
 The **Export font** dropdown controls the typeface used for all body text in exported PDFs. Choose from the following options:
 
-| Option          | Font                   |
-|-----------------|------------------------|
-| Arial           | Arial, sans-serif      |
-| Times New Roman | Times New Roman, serif |
-| Courier New     | Courier New, monospace |
-| Georgia         | Georgia, serif         |
-| Verdana         | Verdana, sans-serif    |
+| Option          | Style      |
+|-----------------|------------|
+| Arial           | Sans-serif |
+| Times New Roman | Serif      |
+| Courier New     | Monospace  |
 
-The default is **Arial**. A font is used only if it's installed on the server; otherwise a similar font is used in its place.
+The default is **Arial**. The server renders each with Liberation Sans, Serif or Mono, which have the same letter widths as the fonts they replace, so text fits the page as it would in the named font.
 
 ### Disclosure Style
 

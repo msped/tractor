@@ -642,6 +642,36 @@ class ServiceTests(NetworkBlockerMixin, TestCase):
         self.assertIsNotNone(html_redacted)
         self.assertIn('class="redaction', html_redacted)
 
+    def test_build_document_html_keeps_the_whole_font_stack(self):
+        """The font stack survives the body's style attribute intact.
+
+        Times New Roman and Courier New are quoted in CSS. Unescaped, their
+        quotes ended the attribute, so those fonts were never applied.
+        """
+        from html.parser import HTMLParser
+
+        class BodyStyle(HTMLParser):
+            style = None
+
+            def handle_starttag(self, tag, attrs):
+                if tag == "body":
+                    self.style = dict(attrs).get("style")
+
+        self.document.extracted_text = "Some text."
+        self.document.save()
+        settings = DocumentExportSettings.get()
+        for choice in DocumentExportSettings.FontFamily:
+            with self.subTest(font=choice.label):
+                settings.font_family = choice
+                html, _ = _build_document_html(
+                    self.document, export_settings=settings
+                )
+                parser = BodyStyle()
+                parser.feed(html)
+                self.assertEqual(
+                    parser.style, f"font-family: {settings.font_family_css};"
+                )
+
     def test_build_document_html_disclosure_excludes_ds_information(self):
         """DS_INFORMATION spans must not receive redaction markup in disclosure mode."""
         self.document.extracted_text = (

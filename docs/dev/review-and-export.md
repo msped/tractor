@@ -45,7 +45,9 @@ The export font sets the typeface of every PDF WeasyPrint generates. The fonts a
     "roboto": "Roboto, sans-serif",
     ```
 
-3. **Install the font in the backend image.** WeasyPrint renders PDFs on the server, through `fontconfig`. The `python:3.13-slim` base has only the DejaVu fonts, and fontconfig quietly substitutes one of them for any font that isn't installed. So install the font in the `Dockerfile`, for example with a system package, and check it resolves with `fc-match "<font name>"` inside the backend container.
+    End every stack with a generic family (`serif`, `sans-serif` or `monospace`). For a font that isn't installed, fontconfig's own nearest match can be a monospace font. The stack goes into the body's `style` attribute escaped, so a quoted family such as `"Times New Roman"` is safe.
+
+3. **Install the font in the backend image.** WeasyPrint renders PDFs on the server, through `fontconfig`. The image has only the DejaVu fonts and `fonts-liberation`, which stands in for Arial, Times New Roman and Courier New, and fontconfig quietly substitutes one of those for any font that isn't installed. So install the font in the `Dockerfile`, for example with a system package, and check it resolves with `fc-match "<font name>, <generic family>"` inside the backend container.
 
 4. **Generate the migration** with `make be-makemigrations`, then apply it with `make be-migrate`.
 
