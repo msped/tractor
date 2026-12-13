@@ -8,7 +8,22 @@ import { uploadTrainingDoc, runManualTraining } from '@/services/trainingService
 import toast from 'react-hot-toast';
 import { toastError } from '@/api/toastError';
 
-export const TrainingUpload = ({ onUpload, unprocessedDocsCount }) => {
+const documents = (n) => `${n} ${n === 1 ? 'document' : 'documents'}`;
+
+// The button counts only new documents, but a run trains on every one, so
+// say so where the decision is made.
+function runScope(unprocessed, total) {
+    if (unprocessed === 0) {
+        return 'Upload at least one new document to train again. Each run uses every document below.';
+    }
+    const earlier = total - unprocessed;
+    if (earlier <= 0) {
+        return `Trains a new model on the ${documents(total)} below.`;
+    }
+    return `Trains a new model on all ${documents(total)} below: ${unprocessed} new and ${earlier} from earlier runs.`;
+}
+
+export const TrainingUpload = ({ onUpload, unprocessedDocsCount, totalDocsCount }) => {
     const router = useRouter();
     const [isDragging, setIsDragging] = useState(false);
     const fileInputRef = useRef(null);
@@ -119,6 +134,11 @@ export const TrainingUpload = ({ onUpload, unprocessedDocsCount }) => {
             >
                 Run Training on {unprocessedDocsCount} Unprocessed Document(s)
             </Button>
+            {totalDocsCount !== undefined && (
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    {runScope(unprocessedDocsCount, totalDocsCount)}
+                </Typography>
+            )}
         </Paper>
     );
 }
