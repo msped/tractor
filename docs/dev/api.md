@@ -80,7 +80,7 @@ The backend's REST API is served under `/api/`, except `/api/auth/`, which belon
 | GET, PUT, PATCH, DELETE | `/schedules/<id>` | A training schedule |
 | GET | `/training-runs`, `/training-runs/<id>` | Training run history: every run's `status`, `error` (the reason a run didn't succeed), `created_at` (its start) and `finished_at`. `model_name` and the scores are `null` for a run without a model |
 | POST | `/model-management/run-now` | Start training now |
-| GET | `/model-management/status` | Whether training is running, and its progress |
+| GET | `/model-management/status` | Whether training is running, and its progress. `latest_run` is the most recent run's `id`, `status` and `error`, or `null` when there are none |
 | POST | `/model-management/training/stop` | Stop the running training |
 | GET | `/training-window` | Whether document processing is held for training. Any signed-in user |
 

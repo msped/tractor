@@ -43,6 +43,8 @@ It locks the `TrainingControl` row while it checks and writes, so a new run can'
 
 `error` holds the reason for a run that didn't succeed. `failure_reason` writes it from the exception's type, never from its message: spaCy's alignment errors quote document text, and `TrainingRun` is registered with auditlog, so the message could put case data in both. A known failure (`MemoryError`, `OSError` with `ENOSPC`) gets a fixed message, and anything else gets the exception's class name and a pointer to the worker log. Add a case to `failure_reason` to give another failure its own message.
 
+The Training page's banner shows a toast when the run it was watching ends failed or abandoned. It reads `latest_run` from the status endpoint, and compares it with the latest run when it started watching. A queued run stopped before it starts gets no row, so without that comparison the banner would announce an older run's failure. An abandoned run usually isn't marked until after the banner has stopped watching, so it rarely gets a toast; its history row turns red when the job marks it.
+
 ## The training window
 
 SpanCat training runs on the CPU inside one of the django-q workers and peaks at about 16GB of RAM. Every worker also keeps the models it loaded while processing documents, about 3.6GB each on a GPU host. To stop a training run from running the host out of memory, document processing is held while a run is live, and the workers' memory is freed before training begins. This period is the **training window**. It's always on and has no setting.
