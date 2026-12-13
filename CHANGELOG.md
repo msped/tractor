@@ -45,9 +45,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **The Georgia and Verdana export fonts.** Neither is installed in the backend image and no free font has their letter widths, so both always rendered as DejaVu. A setting on Georgia moves to Times New Roman, and one on Verdana to Arial, when the migration runs
+
 - The `train_spancat` management command. It existed to run training outside django-q's per-task timeout and redelivery, both of which are now handled (`retry` raised above the task timeout, with a stoppable run and a heartbeat), so a run can simply be started from the application. Training off-box no longer needs the application at all — see `scripts/sweep_spancat.py`
 
 ### Fixed
+
+- **Export PDFs now use the chosen font.** The font setting goes into each page's `style` attribute, and the quotes around `"Times New Roman"` and `"Courier New"` ended that attribute early, so those two choices were never applied and the PDF used WeasyPrint's default font. The value is now escaped. The backend image also had only the DejaVu fonts, so even Arial rendered as DejaVu Sans. It now includes `fonts-liberation`, whose Liberation Sans, Serif and Mono have the same letter widths as Arial, Times New Roman and Courier New and stand in for them. Rebuild the image to pick it up
 
 - **Files in S3 or Azure now download through Tractor, so every download needs a sign-in and is audited.** With cloud storage, the API gave the browser the storage's own link to each file. For S3 that was a presigned link anyone holding it could use for an hour, without signing in, and the download wasn't in the audit log. For Azure the link wasn't signed at all, so downloads from a private container failed, and a public container let anyone with a link download the file. File links are now `/media/` paths for every storage, and the backend reads the file from the storage after its sign-in check, as it already did for local storage. Keep the bucket or container private
 
