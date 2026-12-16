@@ -27,6 +27,11 @@ if [ "${RUN_SETUP:-true}" = "true" ]; then
     echo "GLiNER model not found — downloading from HuggingFace (this may take a few minutes)..."
     python manage.py download_model
   fi
+
+  if [ ! -d "/app/nlp_models/docling" ]; then
+    echo "PDF layout models not found — downloading (about 500MB)..."
+    python manage.py download_pdf_layout_models
+  fi
 fi
 
 touch "$SETUP_MARKER"

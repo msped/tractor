@@ -35,7 +35,7 @@ tractor/
 ## How a document moves through Tractor
 
 1. **Upload.** The file is saved to media storage and `Document.start_processing` queues it for the worker, or holds it while a training run is live. See [Document Processing](processing.md).
-2. **Text extraction.** python-docx reads a Word file's paragraphs and tables; pypdf reads a PDF's text. See [Text extraction](processing.md#text-extraction).
+2. **Text extraction.** python-docx reads a Word file's paragraphs and tables. Docling finds a PDF's headings, paragraphs and tables, and their text is read from the PDF's text layer. See [Text extraction](processing.md#text-extraction).
 3. **Detection.** Four detectors run, span rules adjust their output, and deduplication combines it in priority order: custom recognizers, SpanCat, built-in Presidio, GLiNER, then Gemma filling the gaps. See [Detection Pipeline](detection.md).
 4. **Whose information it is.** Each span becomes Third-Party PII, Operational Data, or the data subject's own information, accepted when it matches the case record and pending when it's inferred. See [Whose information it is](detection.md#whose-information-it-is).
 5. **Review.** Reviewers accept, reject or add redactions. Neighbouring spans of one type show as one item. See [Review and Export](review-and-export.md).

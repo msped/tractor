@@ -2444,7 +2444,7 @@ class DocumentStructureTests(NetworkBlockerMixin, TestCase):
         finally:
             os.remove(path)
 
-    def test_extract_document_pdf_returns_unstructured(self):
+    def test_extract_document_unreadable_pdf_returns_unstructured(self):
         with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
             path = f.name
         try:

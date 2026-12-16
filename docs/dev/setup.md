@@ -34,6 +34,10 @@ python manage.py migrate
 # Download the GLiNER model (required on first setup)
 python manage.py download_model
 
+# Download the PDF layout models (about 500MB; without them Docling
+# downloads its own copy the first time a PDF is processed)
+python manage.py download_pdf_layout_models
+
 # Start the development server
 python manage.py runserver
 ```

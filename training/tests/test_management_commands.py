@@ -66,3 +66,29 @@ class DownloadModelCommandTests(NetworkBlockerMixin, TestCase):
         output = stdout.getvalue()
         self.assertIn("Downloading GLiNER model", output)
         self.assertIn("Saved to", output)
+
+
+class DownloadPdfLayoutModelsCommandTests(NetworkBlockerMixin, TestCase):
+    @patch("docling.utils.model_downloader.download_models")
+    def test_downloads_only_the_layout_and_table_models_to_nlp_models(
+        self, download_models
+    ):
+        from pathlib import Path
+
+        from training.loader import PDF_LAYOUT_MODELS_PATH
+
+        out = StringIO()
+        call_command("download_pdf_layout_models", stdout=out)
+
+        kwargs = download_models.call_args.kwargs
+        self.assertEqual(kwargs["output_dir"], Path(PDF_LAYOUT_MODELS_PATH))
+        self.assertTrue(kwargs["with_layout"])
+        self.assertTrue(kwargs["with_tableformer"])
+        for unused in (
+            "with_code_formula",
+            "with_picture_classifier",
+            "with_rapidocr",
+            "with_easyocr",
+        ):
+            self.assertFalse(kwargs[unused], unused)
+        self.assertIn(PDF_LAYOUT_MODELS_PATH, out.getvalue())

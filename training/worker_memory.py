@@ -28,7 +28,11 @@ from django_q.models import Task
 from django_q.tasks import async_task
 
 from .extractors.presidio_provider import PresidioEngineProvider
-from .loader import GLiNERModelManager, SpanCatModelManager
+from .loader import (
+    GLiNERModelManager,
+    PdfLayoutModelManager,
+    SpanCatModelManager,
+)
 from .models import WorkerRecycle
 
 logger = logging.getLogger(__name__)
@@ -123,6 +127,7 @@ def unload_cached_models():
     """
     GLiNERModelManager.unload_cached()
     SpanCatModelManager.unload_cached()
+    PdfLayoutModelManager.unload_cached()
     PresidioEngineProvider.drop_cached_snapshot()
     gc.collect()
 

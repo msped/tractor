@@ -1,0 +1,203 @@
+"""
+Build the PDF fixtures and record Docling's layout of each.
+
+Run from the repository root, with the layout models downloaded
+(`python manage.py download_pdf_layout_models`):
+
+    python training/tests/fixtures/pdf/build_fixtures.py
+
+Each fixture is written as <name>.pdf, from the HTML below, with
+<name>.layout.json beside it: the layout Docling found, which the tests replay
+instead of running Docling. Rebuild them after upgrading Docling or WeasyPrint.
+
+Every name, number and address is invented.
+"""
+
+import os
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[3]))
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "backend.settings.development")
+
+PAGE_HEADER = "Example Organisation - Case Record"
+
+BASE_CSS = f"""
+@page {{
+  size: A4; margin: 2.2cm 2cm;
+  @top-center {{ content: "{PAGE_HEADER}"; font-size: 9pt; }}
+  @bottom-right {{ content: "Page " counter(page) " of " counter(pages); font-size: 9pt; }}
+}}
+body {{ font-family: 'Liberation Sans', Arial, sans-serif; font-size: 11pt; }}
+table {{ border-collapse: collapse; width: 100%; margin: 10px 0; }}
+th, td {{ text-align: left; vertical-align: top; }}
+"""
+BORDERED = "th, td { border: 1px solid #000; padding: 4px 6px; }"
+BORDERLESS = "th, td { padding: 3px 10px 3px 0; }"
+
+PEOPLE = [
+    ("Alice Ashworth", "07700 900123", "12 Mill Lane, Newtown NT1 1AB"),
+    ("Ben Bramley", "07700 900456", "4 Station Road, Newtown NT2 3CD"),
+    ("Chloe Carver", "07700 900789", "88 Orchard Close, Newtown NT4 5EF"),
+    ("Daniel Dunmore", "07700 900321", "7 High Street, Newtown NT6 7GH"),
+]
+PEOPLE_ROWS = "".join(
+    f"<tr><td>{name}</td><td>{phone}</td><td>{address}</td></tr>"
+    for name, phone, address in PEOPLE
+)
+PEOPLE_HEAD = "<tr><th>Name</th><th>Telephone</th><th>Address</th></tr>"
+OPENING = (
+    "Alice Ashworth called on 3 March to report a concern about a "
+    "neighbour. The call was logged and passed to the duty team, who "
+    "arranged a visit for the following week."
+)
+CLOSING = "No further action was recorded after the visit."
+
+
+def _page(css, body):
+    return (
+        f"<html><head><style>{BASE_CSS}{css}</style></head>"
+        f"<body>{body}</body></html>"
+    )
+
+
+def _people_record(css):
+    return _page(
+        css,
+        f"""<h1>Contact Record</h1><p>{OPENING}</p>
+        <h2>People involved</h2>
+        <table>{PEOPLE_HEAD}{PEOPLE_ROWS}</table>
+        <p>{CLOSING}</p>""",
+    )
+
+
+TWO_COLUMN_PARAGRAPHS = [
+    "The community hall reopened on Saturday after a month of repairs. "
+    "Volunteers repainted the main room and replaced the kitchen units, "
+    "and the roof was made watertight before the winter.",
+    "Bookings for the spring term open next week. Groups that met in the "
+    "hall last year are asked to confirm their usual slot with the "
+    "caretaker, Erin Ellison, on 07700 900654 by the end of the month.",
+    "A coffee morning to thank the volunteers is planned for the first "
+    "Sunday in April, with cake donated by the bakery on Kings Avenue.",
+    "Parking behind the hall stays closed until the resurfacing is "
+    "finished, so visitors are asked to use the car park on Church View.",
+]
+
+# Narrow columns that wrap long words mid-word. pre-wrap keeps the space that
+# ends a wrapped line, as some report generators do; break-all splits words.
+WRAPPED_CELLS_CSS = (
+    BORDERED
+    + " table { width: auto; }"
+    + " td, th { width: 62px; white-space: pre-wrap; word-break: break-all; }"
+)
+WRAPPED_ROWS = [
+    ("Investigator action", "01/02/2026 09:00", "ASHWORTH, A. #1234567"),
+    ("Attendance", "01/02/2026 09:25", "BRAMLEY, B. #7654321"),
+]
+WRAPPED_NOTE = "Statement taken from the caller and filed with the record"
+WRAPPED_ADDRESS_LINES = ("12 Mill Lane", "Newtown")
+# A paragraph whose first line is its widest and ends on purpose, not a wrap.
+WRAPPED_HEADER_LINES = ("Report version 6 (2020/07/20)", "Newtown Council")
+
+
+def _wrapped_cells():
+    rows = "".join(
+        f"<tr><td>{kind}</td><td>{when}</td><td>{who}</td><td>{WRAPPED_NOTE}</td></tr>"
+        for kind, when, who in WRAPPED_ROWS
+    )
+    address = "\n".join(WRAPPED_ADDRESS_LINES)
+    header = "\n".join(WRAPPED_HEADER_LINES)
+    return _page(
+        WRAPPED_CELLS_CSS,
+        f"""<h1>Enquiry Log</h1>
+        <p style="white-space: pre-wrap">{header}</p>
+        <table><tr><th>Type</th><th>Time</th><th>Author</th><th>Entry</th></tr>
+        {rows}
+        <tr><td>Visit</td><td>02/02/2026 10:00</td><td>{address}</td><td>Visited</td></tr>
+        </table>""",
+    )
+
+
+HYPHEN_TEXT = (
+    "The duty officer arranged a follow-up visit with the neighbour for the "
+    "next morning."
+)
+
+# A report with a running protective marking at the top of every page, and
+# section labels in bold at the body text's size.
+RUNNING_HEADER_CSS = """
+@page { @top-center { content: "PRIVATE"; font-weight: bold; font-size: 11pt; } }
+.label { font-weight: bold; margin: 12px 0 2px; }
+"""
+RUNNING_HEADER_SECTIONS = [
+    ("Involved persons:", "Alice Ashworth, witness, 07700 900123."),
+    (
+        "Involved property:",
+        "One bag of documents, stored at the front office.",
+    ),
+    ("Summary:", OPENING),
+]
+
+
+def _running_header():
+    sections = "".join(
+        f'<p class="label">{label}</p><p>{text}</p>'
+        for label, text in RUNNING_HEADER_SECTIONS
+    )
+    filler = "".join(f"<p>{CLOSING} {OPENING}</p>" for _ in range(28))
+    return (
+        f"<html><head><style>{BASE_CSS}{RUNNING_HEADER_CSS}</style></head>"
+        f"<body><h1>Case Report</h1>{sections}{filler}{sections}</body></html>"
+    )
+
+
+FIXTURES = {
+    "bordered": _people_record(BORDERED),
+    "borderless": _people_record(BORDERLESS),
+    "merged_cells": _page(
+        BORDERED,
+        """<h1>Visit Log</h1>
+        <table>
+          <tr><th colspan="3">Visits in March</th></tr>
+          <tr><th>Date</th><th>Visitor</th><th>Notes</th></tr>
+          <tr><td rowspan="2">3 March</td><td>Alice Ashworth</td><td>Called on 07700 900123</td></tr>
+          <tr><td>Ben Bramley</td><td>Visited 4 Station Road</td></tr>
+          <tr><td>9 March</td><td colspan="2">No contact made</td></tr>
+        </table>""",
+    ),
+    "two_column": _page(
+        "main { column-count: 2; column-gap: 1cm; }",
+        "<h1>Community Newsletter</h1><main>"
+        + "".join(f"<p>{text}</p>" for text in TWO_COLUMN_PARAGRAPHS)
+        + "</main>",
+    ),
+    "wrapped_cells": _wrapped_cells(),
+    "running_header": _running_header(),
+    "hyphen": _page(
+        "p { width: 225px; }",
+        f"<h1>Visit Note</h1><p>{HYPHEN_TEXT}</p>",
+    ),
+}
+
+
+def main():
+    import django
+
+    django.setup()
+    from weasyprint import HTML
+
+    from training.loader import PDF_LAYOUT_MODELS_PATH, _load_pdf_layout_model
+
+    converter = _load_pdf_layout_model(PDF_LAYOUT_MODELS_PATH)
+    for name, html in FIXTURES.items():
+        pdf_path = HERE / f"{name}.pdf"
+        HTML(string=html).write_pdf(pdf_path)
+        layout = converter.convert(str(pdf_path)).document
+        layout.save_as_json(HERE / f"{name}.layout.json")
+        print(pdf_path.name)
+
+
+if __name__ == "__main__":
+    main()

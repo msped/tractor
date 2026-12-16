@@ -12,7 +12,7 @@ Test classes mix in `NetworkBlockerMixin` so no test can reach the network. A te
 
 ### Heavy NLP imports stay lazy
 
-GLiNER, Presidio and pandas are imported inside the functions that use them, never at module level. Importing pandas' C extensions while freezegun is active crashes the test run. Ruff enforces this (`TID253` in `ruff.toml`).
+GLiNER, Presidio, pandas and Docling are imported inside the functions that use them, never at module level. Importing pandas' C extensions while freezegun is active crashes the test run. Ruff enforces this (`TID253` in `ruff.toml`).
 
 ### Where to mock
 
@@ -25,6 +25,13 @@ Patch a function at the module that defines it, not where it is imported:
 | GLiNER extraction | `training.extractors.gliner_extractor.extract_with_gliner` |
 | SpanCat extraction | `training.extractors.spancat_extractor.extract_with_spancat` |
 | Presidio engines | `presidio_analyzer.AnalyzerEngine` and `presidio_analyzer.nlp_engine.NlpEngineProvider` |
+| Docling (PDF layout) | `training.loader._load_pdf_layout_model`, or use `replayed_layouts()` (below) |
+
+### PDF fixtures
+
+`training/tests/fixtures/pdf/` holds synthetic PDFs, built from HTML with WeasyPrint, each with the layout Docling found in it (`<name>.layout.json`). Wrap a test in `replayed_layouts()` from `training/tests/pdf_fixtures.py` and Docling is replaced by a converter that returns the recorded layout. The text still comes from the real PDF's text layer. This keeps CI off Docling's models (about 500MB) and the network.
+
+`RealLayoutDetectionTests` runs the real Docling on two fixtures and checks it still matches the recordings. It's skipped where the models aren't downloaded, as in CI. If it fails after upgrading Docling or WeasyPrint, rebuild the fixtures with `python training/tests/fixtures/pdf/build_fixtures.py`. New fixtures go in that script; every name and number in them is invented.
 
 ## Frontend
 

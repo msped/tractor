@@ -241,3 +241,26 @@ class BlockForSpanTests(SimpleTestCase):
     def test_span_exactly_filling_a_block_is_contained(self):
         block = block_for_span(self.blocks, 0, 11)
         self.assertEqual((block.start, block.end), (0, 11))
+
+
+class PdfTableBlockTests(SimpleTestCase):
+    """A PDF's table rows group a person with their details, as Word's do."""
+
+    def test_a_detail_shares_a_block_with_the_name_in_its_row(self):
+        from training.extraction import extract_document_structure
+        from training.tests.pdf_fixtures import fixture_pdf, replayed_layouts
+
+        with replayed_layouts():
+            elements, tables, text = extract_document_structure(
+                fixture_pdf("bordered")
+            )
+        blocks = build_blocks(text, elements, tables)
+
+        def block_of(fragment):
+            start = text.index(fragment)
+            return block_for_span(blocks, start, start + len(fragment))
+
+        name = block_of("Ben Bramley")
+        self.assertEqual(name.kind, BlockKind.TABLE_ROW)
+        self.assertIs(block_of("07700 900456"), name)
+        self.assertIsNot(block_of("07700 900123"), name)

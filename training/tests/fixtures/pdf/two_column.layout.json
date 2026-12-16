@@ -1,0 +1,266 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "two_column",
+  "origin": {
+    "mimetype": "application/pdf",
+    "binary_hash": 3250102837274020946,
+    "filename": "two_column.pdf"
+  },
+  "furniture": {
+    "self_ref": "#/furniture",
+    "children": [],
+    "content_layer": "furniture",
+    "name": "_root_",
+    "label": "unspecified"
+  },
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      },
+      {
+        "$ref": "#/texts/3"
+      },
+      {
+        "$ref": "#/texts/4"
+      },
+      {
+        "$ref": "#/texts/5"
+      },
+      {
+        "$ref": "#/texts/6"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  },
+  "groups": [],
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "furniture",
+      "label": "page_header",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 230.739846,
+            "t": 815.6910472578124,
+            "r": 364.54959599999984,
+            "b": 805.7280472578125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            34
+          ]
+        }
+      ],
+      "orig": "Example Organisation - Case Record",
+      "text": "Example Organisation - Case Record"
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "section_header",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 764.7813294378125,
+            "r": 301.06026951,
+            "b": 740.2076019858125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            20
+          ]
+        }
+      ],
+      "orig": "Community Newsletter",
+      "text": "Community Newsletter",
+      "level": 1
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 714.4669676178125,
+            "r": 283.4091210419999,
+            "b": 653.0262162138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            184
+          ]
+        }
+      ],
+      "orig": "The community hall reopened on Saturday after a month of repairs. Volunteers repainted the main room and replaced the kitchen units, and the roof was made watertight before the winter.",
+      "text": "The community hall reopened on Saturday after a month of repairs. Volunteers repainted the main room and replaced the kitchen units, and the roof was made watertight before the winter."
+    },
+    {
+      "self_ref": "#/texts/3",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 642.0240971178125,
+            "r": 283.39812153,
+            "b": 605.1604932138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            129
+          ]
+        },
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 311.81102325,
+            "t": 725.4669678678125,
+            "r": 524.5855833779996,
+            "b": 700.8919384638125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            130,
+            195
+          ]
+        }
+      ],
+      "orig": "Bookings for the spring term open next week. Groups that met in the hall last year are asked to confirm their usual slot with the caretaker, Erin Ellison, on 07700 900654 by the end of the month.",
+      "text": "Bookings for the spring term open next week. Groups that met in the hall last year are asked to confirm their usual slot with the caretaker, Erin Ellison, on 07700 900654 by the end of the month."
+    },
+    {
+      "self_ref": "#/texts/4",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 311.81102325,
+            "t": 689.8898193678125,
+            "r": 519.4928093219996,
+            "b": 640.7376417138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            131
+          ]
+        }
+      ],
+      "orig": "A coffee morning to thank the volunteers is planned for the first Sunday in April, with cake donated by the bakery on Kings Avenue.",
+      "text": "A coffee morning to thank the volunteers is planned for the first Sunday in April, with cake donated by the bakery on Kings Avenue."
+    },
+    {
+      "self_ref": "#/texts/5",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 311.81102325,
+            "t": 629.7355226178125,
+            "r": 528.8533940339994,
+            "b": 592.8719194638124,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            129
+          ]
+        }
+      ],
+      "orig": "Parking behind the hall stays closed until the resurfacing is finished, so visitors are asked to use the car park on Church View.",
+      "text": "Parking behind the hall stays closed until the resurfacing is finished, so visitors are asked to use the car park on Church View."
+    },
+    {
+      "self_ref": "#/texts/6",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "furniture",
+      "label": "page_footer",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 497.84097825,
+            "t": 36.163488007812475,
+            "r": 538.58397825,
+            "b": 26.20048800781251,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            11
+          ]
+        }
+      ],
+      "orig": "Page 1 of 1",
+      "text": "Page 1 of 1"
+    }
+  ],
+  "pictures": [],
+  "tables": [],
+  "key_value_items": [],
+  "form_items": [],
+  "pages": {
+    "1": {
+      "size": {
+        "width": 595.2755737304688,
+        "height": 841.8897705078125
+      },
+      "page_no": 1
+    }
+  }
+}
