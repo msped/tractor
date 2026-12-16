@@ -22,7 +22,11 @@ The worker records when each run started and finished (`processing_started_at`, 
 The text the detectors read is built once per document, and the same walk produces the text that training reads, so training and processing can't disagree about what a document says (`training/extraction.py`).
 
 - **Word (`.docx`)**: python-docx walks the document body in order. Paragraphs, with headings and their levels, and tables, with their cell structure, are kept. Empty and hidden paragraphs are skipped. Headers, footers, footnotes, comments and images aren't read.
-- **PDF**: pypdf extracts each page's text, joined by blank lines. There's no structure, so tables become lines of text and the document is marked unstructured.
+- **PDF** (`training/pdf_structure.py`): Docling's layout model finds the headings, paragraphs and tables in reading order, and its table model finds each table's rows, columns, merged cells and cell boxes. The result has the same shape as a Word file's. See [ADR-0007](../adr/0007-pdf-layout-from-docling-text-from-the-text-layer.md).
+    - **Text comes from the text layer.** Each item's text is read with pdfium inside the box Docling drew, not taken from Docling. A line ending in a hyphen joins the next with the hyphen kept. In a PDF whose text layer keeps the space at a word wrap, a line that reaches its column's right edge without a space was split mid-word, so it joins the next directly. Every other line break is a space.
+    - **Left out:** page headers and footers, as for Word, and pictures. Docling doesn't report borders, so every table is drawn with them.
+    - **Plain-text fallback.** A PDF with no text layer, one pdfium can't open, or one Docling can't read falls back to pypdf: each page's text, joined by blank lines, marked unstructured. The warning logs the file name and the exception's type, never its message, which can quote the document.
+    - **Models.** The models are downloaded into `nlp_models/docling/` by `manage.py download_pdf_layout_models`, and each worker loads them on its first PDF. Without them, Docling fetches its own copy on first use. OCR is off.
 - **Pasted text** is stored as a `.txt` file and read as it is.
 
 A document with no text, such as a scanned PDF, ends in `ERROR` with the reason `no_text`.

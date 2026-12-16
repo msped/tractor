@@ -77,6 +77,7 @@ nav:
       - "0004: Exemptions link to templates": adr/0004-exemptions-link-to-templates.md
       - "0005: Contextual AI fills gaps": adr/0005-gemma-fills-gaps.md
       - "0006: Audit history goes with its case": adr/0006-audit-history-goes-with-its-case.md
+      - "0007: PDF layout from Docling": adr/0007-pdf-layout-from-docling-text-from-the-text-layer.md
   - Reference:
       - Glossary: reference/glossary.md
       - Changelog: reference/changelog.md

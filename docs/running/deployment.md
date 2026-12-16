@@ -151,7 +151,7 @@ Then build and start the stack:
 docker compose up --build -d
 ```
 
-On the first start, the `backend` container migrates the database, collects static files and downloads the GLiNER model from HuggingFace, which can take several minutes. The `worker` waits until the backend reports healthy. Follow it with `docker compose logs -f backend`. If setup fails, the backend never becomes healthy and the worker doesn't start.
+On the first start, the `backend` container migrates the database, collects static files and downloads the GLiNER model and the PDF layout models (about 500MB) from HuggingFace, which can take several minutes. Both are kept in the `nlp_models_volume` volume, so they're downloaded only once. The `worker` waits until the backend reports healthy. Follow it with `docker compose logs -f backend`. If setup fails, the backend never becomes healthy and the worker doesn't start.
 
 | Service    | What it does                                                          |
 |------------|-----------------------------------------------------------------------|
