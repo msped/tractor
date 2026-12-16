@@ -189,22 +189,27 @@ class PdfStructureTests(NetworkBlockerMixin, SimpleTestCase):
         self.assertEqual(elements[0]["text"], "Case Report")
 
     def test_headings_are_levelled_by_their_size_against_the_body_text(self):
-        """The 22pt title is level 1; section labels in bold at the body
-        text's size are the smallest heading, not titles."""
-        elements, _, _ = self._extract("running_header")
+        """The 22pt title is level 1, the 16.5pt heading level 2."""
+        elements, _, _ = self._extract("bordered")
 
         headings = [
             (e["text"], e["level"]) for e in elements if e["type"] == "heading"
         ]
-        self.assertEqual(headings[0], ("Case Report", 1))
         self.assertEqual(
-            set(headings[1:]),
-            {
-                ("Involved persons:", 5),
-                ("Involved property:", 5),
-                ("Summary:", 5),
-            },
+            headings, [("Contact Record", 1), ("People involved", 2)]
         )
+
+    def test_a_bold_label_at_the_body_texts_size_is_a_paragraph(self):
+        """Docling calls these section headers. In the Word file a PDF like
+        this comes from, they're Normal paragraphs in bold."""
+        elements, _, _ = self._extract("running_header")
+
+        by_text = {e["text"]: e for e in elements if e["type"] != "table"}
+        self.assertEqual(by_text["Case Report"]["type"], "heading")
+        for label in ("Involved persons:", "Involved property:", "Summary:"):
+            with self.subTest(label):
+                self.assertEqual(by_text[label]["type"], "paragraph")
+                self.assertIsNone(by_text[label]["level"])
 
     def test_paragraphs_wrapped_across_lines_read_whole(self):
         """The text layer of this PDF drops the space at every wrap, as

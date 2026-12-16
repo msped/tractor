@@ -46,10 +46,9 @@ _DROPPED_LABELS = {"page_header", "page_footer", "picture", "chart"}
 _PAGE_EDGE_BAND = 0.1
 
 # Heading levels by how much larger a heading's text is than the body text's.
-# Docling gives almost every heading level 1, and a report's section labels
-# are often body-sized bold text, which shouldn't look like a title.
+# Docling gives almost every heading level 1. Below the last step, a "heading"
+# is body-sized text (see _set_heading_levels).
 _HEADING_SIZE_LEVELS = ((1.6, 1), (1.3, 2), (1.15, 3), (1.05, 4))
-_BODY_SIZED_HEADING_LEVEL = 5
 
 # Every PDF table cell gets the style a bordered Word cell does: Docling doesn't
 # report borders, and the export reads a cell's style as it is.
@@ -397,6 +396,12 @@ def _read_layout(layout, layer):
 def _set_heading_levels(blocks):
     """Level each heading by its text's size against the body text's.
 
+    A PDF has no paragraph styles, so Docling judges headings by their look,
+    and calls a short bold line followed by text a section header. Word only
+    calls a paragraph a heading when it has a heading style, and a report's
+    labels in bold at the body text's size are Normal paragraphs there. So a
+    "heading" no larger than the body text is a paragraph here too.
+
     Body text is the commonest line height among paragraphs (or, with none,
     among all lines). A heading with no text-layer lines keeps level 3.
     """
@@ -421,8 +426,10 @@ def _set_heading_levels(blocks):
         ratio = max(own) / body
         block.level = next(
             (level for floor, level in _HEADING_SIZE_LEVELS if ratio >= floor),
-            _BODY_SIZED_HEADING_LEVEL,
+            None,
         )
+        if block.level is None:
+            block.kind = "paragraph"
 
 
 def _line_groups(blocks):
