@@ -125,6 +125,34 @@ HYPHEN_TEXT = (
     "next morning."
 )
 
+# A report with a running protective marking at the top of every page, and
+# section labels in bold at the body text's size.
+RUNNING_HEADER_CSS = """
+@page { @top-center { content: "PRIVATE"; font-weight: bold; font-size: 11pt; } }
+.label { font-weight: bold; margin: 12px 0 2px; }
+"""
+RUNNING_HEADER_SECTIONS = [
+    ("Involved persons:", "Alice Ashworth, witness, 07700 900123."),
+    (
+        "Involved property:",
+        "One bag of documents, stored at the front office.",
+    ),
+    ("Summary:", OPENING),
+]
+
+
+def _running_header():
+    sections = "".join(
+        f'<p class="label">{label}</p><p>{text}</p>'
+        for label, text in RUNNING_HEADER_SECTIONS
+    )
+    filler = "".join(f"<p>{CLOSING} {OPENING}</p>" for _ in range(28))
+    return (
+        f"<html><head><style>{BASE_CSS}{RUNNING_HEADER_CSS}</style></head>"
+        f"<body><h1>Case Report</h1>{sections}{filler}{sections}</body></html>"
+    )
+
+
 FIXTURES = {
     "bordered": _people_record(BORDERED),
     "borderless": _people_record(BORDERLESS),
@@ -146,6 +174,7 @@ FIXTURES = {
         + "</main>",
     ),
     "wrapped_cells": _wrapped_cells(),
+    "running_header": _running_header(),
     "hyphen": _page(
         "p { width: 225px; }",
         f"<h1>Visit Note</h1><p>{HYPHEN_TEXT}</p>",

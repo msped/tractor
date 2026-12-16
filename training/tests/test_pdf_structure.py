@@ -15,7 +15,11 @@ from training.pipeline import ExtractionPipeline
 from training.services import extract_entities_from_text
 
 from .base import NetworkBlockerMixin
-from .pdf_fixtures import fixture_pdf, replayed_layouts
+from .pdf_fixtures import (
+    ReplayedLayoutConverter,
+    fixture_pdf,
+    replayed_layouts,
+)
 
 FIXTURES = [
     "bordered",
@@ -24,6 +28,7 @@ FIXTURES = [
     "two_column",
     "wrapped_cells",
     "hyphen",
+    "running_header",
 ]
 
 # The invented content the fixtures were built from (fixtures/pdf/build_fixtures.py).
@@ -99,7 +104,7 @@ class PdfStructureTests(NetworkBlockerMixin, SimpleTestCase):
         headings = [e for e in elements if e["type"] == "heading"]
         self.assertEqual(
             [(h["text"], h["level"]) for h in headings],
-            [("Contact Record", 1), ("People involved", 1)],
+            [("Contact Record", 1), ("People involved", 2)],
         )
         self.assertEqual(
             elements[-1]["text"],
@@ -171,6 +176,35 @@ class PdfStructureTests(NetworkBlockerMixin, SimpleTestCase):
                 _, _, full_text = self._extract(name)
                 self.assertNotIn("Example Organisation", full_text)
                 self.assertNotIn("Page 1 of", full_text)
+
+    def test_a_running_header_read_as_a_heading_on_later_pages_is_left_out(
+        self,
+    ):
+        """Docling marks this PDF's "PRIVATE" header as one on page 1 but
+        reads it as a heading on pages 2 and 3."""
+        elements, _, full_text = self._extract("running_header")
+
+        self.assertNotIn("PRIVATE", full_text)
+        # Text at the top of a page that doesn't repeat stays.
+        self.assertEqual(elements[0]["text"], "Case Report")
+
+    def test_headings_are_levelled_by_their_size_against_the_body_text(self):
+        """The 22pt title is level 1; section labels in bold at the body
+        text's size are the smallest heading, not titles."""
+        elements, _, _ = self._extract("running_header")
+
+        headings = [
+            (e["text"], e["level"]) for e in elements if e["type"] == "heading"
+        ]
+        self.assertEqual(headings[0], ("Case Report", 1))
+        self.assertEqual(
+            set(headings[1:]),
+            {
+                ("Involved persons:", 5),
+                ("Involved property:", 5),
+                ("Summary:", 5),
+            },
+        )
 
     def test_paragraphs_wrapped_across_lines_read_whole(self):
         """The text layer of this PDF drops the space at every wrap, as
@@ -256,6 +290,33 @@ class PdfStructureTests(NetworkBlockerMixin, SimpleTestCase):
         )
 
 
+class RunningHeaderNeverMarkedTests(NetworkBlockerMixin, SimpleTestCase):
+    def test_text_repeated_at_the_top_of_pages_is_left_out(self):
+        """With no page marked as having a header, the repeat alone shows
+        "PRIVATE" is one."""
+        from docling_core.types.doc import ContentLayer
+
+        converter = ReplayedLayoutConverter()
+        replay = converter.convert
+
+        def convert_without_marked_header(path):
+            result = replay(path)
+            for item, _ in result.document.iterate_items(
+                included_content_layers={ContentLayer.FURNITURE}
+            ):
+                if item.text == "PRIVATE":
+                    item.text = "Another marking"
+            return result
+
+        converter.convert = convert_without_marked_header
+        with replayed_layouts(converter):
+            _, _, full_text = extract_document_structure(
+                fixture_pdf("running_header")
+            )
+
+        self.assertNotIn("PRIVATE", full_text)
+
+
 class _FailingConverter:
     def __init__(self, error=None, status="success"):
         self.error = error
@@ -277,7 +338,7 @@ class PdfFallbackTests(NetworkBlockerMixin, SimpleTestCase):
         with replayed_layouts(_FailingConverter(error)):
             with self.assertLogs("training.pdf_structure", "WARNING") as logs:
                 result = extract_document_structure(fixture_pdf("bordered"))
-            ds = extract_document(fixture_pdf("bordered"))
+                ds = extract_document(fixture_pdf("bordered"))
 
         self.assertEqual(result, (None, None))
         self.assertFalse(ds.is_structured)

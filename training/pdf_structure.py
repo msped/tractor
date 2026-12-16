@@ -17,6 +17,7 @@ import logging
 import os
 from dataclasses import dataclass
 from html import escape as html_escape
+from statistics import median
 
 from .extraction import _PositionCursor
 from .loader import PdfLayoutModelManager
@@ -39,6 +40,16 @@ _WRAP_SPACES_SHARE = 0.2
 # headers and footers are in Docling's furniture layer, which iterate_items()
 # doesn't visit, but a stray one in the body is dropped too.
 _DROPPED_LABELS = {"page_header", "page_footer", "picture", "chart"}
+
+# A text item this close to the top or bottom of its page, as a share of the
+# page's height, may be a running header or footer (see _running_furniture).
+_PAGE_EDGE_BAND = 0.1
+
+# Heading levels by how much larger a heading's text is than the body text's.
+# Docling gives almost every heading level 1, and a report's section labels
+# are often body-sized bold text, which shouldn't look like a title.
+_HEADING_SIZE_LEVELS = ((1.6, 1), (1.3, 2), (1.15, 3), (1.05, 4))
+_BODY_SIZED_HEADING_LEVEL = 5
 
 # Every PDF table cell gets the style a bordered Word cell does: Docling doesn't
 # report borders, and the export reads a cell's style as it is.
@@ -69,6 +80,7 @@ class _Line:
     text: str
     left: float
     right: float
+    height: float  # of the font, from its characters' boxes
 
     @property
     def char_width(self):
@@ -166,6 +178,7 @@ def _make_line(chars):
         text=text,
         left=min(char.left for char in inked),
         right=max(char.right for char in inked),
+        height=median(char.top - char.bottom for char in inked),
     )
 
 
@@ -264,16 +277,6 @@ class _Table:
     rows: list  # rows of _Cell, continuations included, as Docling's grid has them
 
 
-def _heading_level(item):
-    """A title is level 1, and so is a section header unless Docling nested it.
-
-    Docling seldom finds nesting: most section headers come back at level 1.
-    """
-    if item.label.value == "title":
-        return 1
-    return max(getattr(item, "level", 1), 1)
-
-
 def _read_text(item, layout, layer):
     segments = []
     for prov in item.prov:
@@ -285,7 +288,7 @@ def _read_text(item, layout, layer):
     is_heading = label in ("title", "section_header")
     return _Text(
         kind="heading" if is_heading else "paragraph",
-        level=_heading_level(item) if is_heading else None,
+        level=None,  # set from its size once the body text's is known
         segments=segments,
         fallback=item.text or "",
     )
@@ -325,18 +328,101 @@ def _read_table(item, layout, layer):
     return _Table(rows=rows)
 
 
+def _normalise(text):
+    return " ".join((text or "").split()).casefold()
+
+
+def _at_page_edge(layout, prov):
+    """True when *prov* sits in the band along its page's top or bottom."""
+    height = layout.pages[prov.page_no].size.height
+    _, bottom, _, top = _bottom_left_box(layout, prov.page_no, prov.bbox)
+    band = height * _PAGE_EDGE_BAND
+    return top >= height - band or bottom <= band
+
+
+def _running_furniture(layout, items):
+    """
+    Texts in the body that are really running headers or footers.
+
+    Docling marks a running header as one on some pages and reads it as a
+    heading or paragraph on others, which put a page's protective marking in
+    the middle of the text. A body item at a page's top or bottom edge is
+    furniture when it repeats something Docling did mark as furniture, or
+    when the same text sits at a page edge on another page too.
+    """
+    from docling_core.types.doc import ContentLayer
+
+    marked = {
+        _normalise(item.text)
+        for item, _ in layout.iterate_items(
+            included_content_layers={ContentLayer.FURNITURE}
+        )
+        if getattr(item, "text", None)
+    }
+    pages_at_edge = {}
+    for item in items:
+        if getattr(item, "text", None) and item.prov:
+            prov = item.prov[0]
+            if _at_page_edge(layout, prov):
+                pages_at_edge.setdefault(_normalise(item.text), set()).add(
+                    prov.page_no
+                )
+    return {
+        text
+        for text, pages in pages_at_edge.items()
+        if text in marked or len(pages) > 1
+    }
+
+
 def _read_layout(layout, layer):
     """Docling's body items, in reading order, with their text-layer lines."""
+    items = [item for item, _level in layout.iterate_items()]
+    furniture = _running_furniture(layout, items)
     blocks = []
-    for item, _level in layout.iterate_items():
+    for item in items:
         label = item.label.value
         if label == "table":
             blocks.append(_read_table(item, layout, layer))
         elif label in _DROPPED_LABELS:
             continue
         elif getattr(item, "text", None) is not None and item.prov:
+            if _normalise(item.text) in furniture and _at_page_edge(
+                layout, item.prov[0]
+            ):
+                continue
             blocks.append(_read_text(item, layout, layer))
     return blocks
+
+
+def _set_heading_levels(blocks):
+    """Level each heading by its text's size against the body text's.
+
+    Body text is the commonest line height among paragraphs (or, with none,
+    among all lines). A heading with no text-layer lines keeps level 3.
+    """
+    paragraph_heights = [
+        line.height
+        for block in blocks
+        if isinstance(block, _Text) and block.kind == "paragraph"
+        for segment in block.segments
+        for line in segment.lines
+    ]
+    heights = paragraph_heights or [
+        line.height for lines in _line_groups(blocks) for line in lines
+    ]
+    body = median(heights) if heights else 0.0
+    for block in blocks:
+        if not isinstance(block, _Text) or block.kind != "heading":
+            continue
+        own = [line.height for seg in block.segments for line in seg.lines]
+        if not own or not body:
+            block.level = 3
+            continue
+        ratio = max(own) / body
+        block.level = next(
+            (level for floor, level in _HEADING_SIZE_LEVELS if ratio >= floor),
+            _BODY_SIZED_HEADING_LEVEL,
+        )
 
 
 def _line_groups(blocks):
@@ -500,6 +586,7 @@ def _write_table(table, table_index, cursor, wrap_spaces):
 
 def _build_structure(layout, layer):
     blocks = _read_layout(layout, layer)
+    _set_heading_levels(blocks)
     wrap_spaces = _keeps_wrap_spaces(_line_groups(blocks))
 
     cursor = _PositionCursor()
