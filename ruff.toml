@@ -40,8 +40,15 @@ exclude = [
 
 [lint.flake8-tidy-imports]
 # Import these inside the function that uses them: pandas' C extensions
-# crash under freezegun, and GLiNER/Presidio pull pandas in.
-banned-module-level-imports = ["gliner", "presidio_analyzer", "pandas"]
+# crash under freezegun, and GLiNER/Presidio pull pandas in. Docling pulls in
+# torch.
+banned-module-level-imports = [
+    "gliner",
+    "presidio_analyzer",
+    "pandas",
+    "docling",
+    "docling_core",
+]
 
 [lint.isort]
 known-first-party = ["authentication", "cases", "training", "backend"]

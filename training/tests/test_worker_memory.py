@@ -12,7 +12,11 @@ from django_q.models import Task
 
 from .. import worker_memory
 from ..extractors.presidio_provider import PresidioEngineProvider
-from ..loader import GLiNERModelManager, SpanCatModelManager
+from ..loader import (
+    GLiNERModelManager,
+    PdfLayoutModelManager,
+    SpanCatModelManager,
+)
 from ..models import Model, WorkerRecycle
 from .base import NetworkBlockerMixin
 
@@ -212,6 +216,8 @@ class UnloadCachedModelsTests(NetworkBlockerMixin, TestCase):
         self.addCleanup(setattr, GLiNERModelManager, "_instance", None)
         self.addCleanup(setattr, SpanCatModelManager, "_instance", None)
         self.addCleanup(PresidioEngineProvider.reset_for_tests)
+        PdfLayoutModelManager._instance = None
+        self.addCleanup(setattr, PdfLayoutModelManager, "_instance", None)
 
     @patch("training.loader._load_spancat_model")
     @patch("training.loader._load_gliner_model")
@@ -235,6 +241,18 @@ class UnloadCachedModelsTests(NetworkBlockerMixin, TestCase):
         self.assertIsNotNone(spancat.get_model())
         self.assertEqual(load_gliner.call_count, 2)
         self.assertEqual(load_spancat.call_count, 2)
+
+    @patch("training.loader._load_pdf_layout_model")
+    def test_the_pdf_layout_model_is_dropped_and_loads_again(self, load):
+        load.side_effect = lambda _path: MagicMock(name="docling")
+        manager = PdfLayoutModelManager.get_instance()
+        manager.get_model()
+
+        worker_memory.unload_cached_models()
+
+        self.assertIsNone(manager.model)
+        self.assertIsNotNone(manager.get_model())
+        self.assertEqual(load.call_count, 2)
 
     @patch("training.loader._load_spancat_model")
     def test_a_worker_that_loaded_nothing_loads_nothing(self, load_spancat):

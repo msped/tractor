@@ -15,6 +15,11 @@ _GLINER_LOCAL_NAME = (
 _GLINER_LOCAL_PATH = os.path.join(
     settings.BASE_DIR, "nlp_models", _GLINER_LOCAL_NAME
 )
+# Docling's layout and table-structure models, downloaded once by
+# `python manage.py download_pdf_layout_models`.
+PDF_LAYOUT_MODELS_PATH = os.path.join(
+    settings.BASE_DIR, "nlp_models", "docling"
+)
 
 
 def _get_device():
@@ -94,6 +99,35 @@ def _load_spancat_model(path):
         "Loading SpanCat model %s on the %s.", path, "GPU" if on_gpu else "CPU"
     )
     return spacy.load(path)
+
+
+def _load_pdf_layout_model(path):
+    """Build Docling's PDF converter: layout and table structure, no OCR.
+
+    Lazy import for the same reason as GLiNER: Docling pulls in torch.
+
+    Loads from *path* when the models have been downloaded there. Otherwise
+    Docling fetches them into its own cache on first use, as GLiNER does
+    without a local copy.
+
+    The text Docling reads is not used (see training.pdf_structure), only
+    where it finds headings, paragraphs, tables and their cells."""
+    from docling.datamodel.accelerator_options import AcceleratorOptions
+    from docling.datamodel.base_models import InputFormat
+    from docling.datamodel.pipeline_options import PdfPipelineOptions
+    from docling.document_converter import DocumentConverter, PdfFormatOption
+
+    options = PdfPipelineOptions(
+        artifacts_path=path if os.path.isdir(path) else None,
+        do_ocr=False,
+        do_table_structure=True,
+        accelerator_options=AcceleratorOptions(device=_get_device()),
+    )
+    return DocumentConverter(
+        format_options={
+            InputFormat.PDF: PdfFormatOption(pipeline_options=options)
+        }
+    )
 
 
 class _ModelManagerBase:
@@ -234,3 +268,17 @@ class SpanCatModelManager(_ModelManagerBase):
         if not model_entry.is_active:
             model_entry.is_active = True
             model_entry.save(update_fields=["is_active"])
+
+
+class PdfLayoutModelManager(_ModelManagerBase):
+    """Holds this process's Docling converter, built on the first PDF.
+
+    Each worker builds its own, like the other models, so a worker that never
+    sees a PDF never loads it.
+    """
+
+    def get_model(self):
+        if self.model is None:
+            self.model = _load_pdf_layout_model(PDF_LAYOUT_MODELS_PATH)
+            self.model_name = "docling"
+        return self.model
