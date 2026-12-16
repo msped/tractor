@@ -1,0 +1,374 @@
+import os
+import tempfile
+from types import SimpleNamespace
+from unittest import skipUnless
+
+from django.test import SimpleTestCase
+
+from training.extraction import (
+    DocumentStructure,
+    extract_document,
+    extract_document_structure,
+)
+from training.loader import PDF_LAYOUT_MODELS_PATH, PdfLayoutModelManager
+from training.pipeline import ExtractionPipeline
+from training.services import extract_entities_from_text
+
+from .base import NetworkBlockerMixin
+from .pdf_fixtures import fixture_pdf, replayed_layouts
+
+FIXTURES = [
+    "bordered",
+    "borderless",
+    "merged_cells",
+    "two_column",
+    "wrapped_cells",
+    "hyphen",
+]
+
+# The invented content the fixtures were built from (fixtures/pdf/build_fixtures.py).
+PEOPLE_ROWS = [
+    ["Name", "Telephone", "Address"],
+    ["Alice Ashworth", "07700 900123", "12 Mill Lane, Newtown NT1 1AB"],
+    ["Ben Bramley", "07700 900456", "4 Station Road, Newtown NT2 3CD"],
+    ["Chloe Carver", "07700 900789", "88 Orchard Close, Newtown NT4 5EF"],
+    ["Daniel Dunmore", "07700 900321", "7 High Street, Newtown NT6 7GH"],
+]
+TWO_COLUMN_PARAGRAPHS = [
+    "The community hall reopened on Saturday after a month of repairs. "
+    "Volunteers repainted the main room and replaced the kitchen units, "
+    "and the roof was made watertight before the winter.",
+    "Bookings for the spring term open next week. Groups that met in the "
+    "hall last year are asked to confirm their usual slot with the "
+    "caretaker, Erin Ellison, on 07700 900654 by the end of the month.",
+    "A coffee morning to thank the volunteers is planned for the first "
+    "Sunday in April, with cake donated by the bakery on Kings Avenue.",
+    "Parking behind the hall stays closed until the resurfacing is "
+    "finished, so visitors are asked to use the car park on Church View.",
+]
+WORD_CELL_KEYS = {
+    "row",
+    "col",
+    "text",
+    "start",
+    "end",
+    "style",
+    "bgColor",
+    "runs",
+    "colspan",
+    "rowspan",
+    "isMergedContinuation",
+}
+
+
+def _rows(table):
+    """Cell texts by row, leaving out merged continuations."""
+    rows = {}
+    for cell in table["cells"]:
+        if not cell["isMergedContinuation"]:
+            rows.setdefault(cell["row"], []).append(cell["text"])
+    return [rows[row] for row in sorted(rows)]
+
+
+def _cell(table, row, col):
+    return next(
+        c for c in table["cells"] if c["row"] == row and c["col"] == col
+    )
+
+
+class PdfStructureTests(NetworkBlockerMixin, SimpleTestCase):
+    """What a PDF looks like once extracted, from the replayed layouts."""
+
+    def setUp(self):
+        self.converter, _ = self.enterContext(replayed_layouts())
+
+    def _extract(self, name):
+        elements, tables, full_text = extract_document_structure(
+            fixture_pdf(name)
+        )
+        self.assertIsNotNone(elements, f"{name} fell back to plain text")
+        return elements, tables, full_text
+
+    def test_headings_paragraphs_and_tables_come_out_in_reading_order(self):
+        elements, _, _ = self._extract("bordered")
+
+        self.assertEqual(
+            [e["type"] for e in elements],
+            ["heading", "paragraph", "heading", "table", "paragraph"],
+        )
+        headings = [e for e in elements if e["type"] == "heading"]
+        self.assertEqual(
+            [(h["text"], h["level"]) for h in headings],
+            [("Contact Record", 1), ("People involved", 1)],
+        )
+        self.assertEqual(
+            elements[-1]["text"],
+            "No further action was recorded after the visit.",
+        )
+
+    def test_table_cells_hold_their_text_by_row_and_column(self):
+        _, tables, full_text = self._extract("bordered")
+
+        self.assertEqual(len(tables), 1)
+        self.assertEqual(_rows(tables[0]), PEOPLE_ROWS)
+        # Rows joined by newlines and cells by tabs, as in a Word table.
+        self.assertIn(
+            "\n".join("\t".join(row) for row in PEOPLE_ROWS), full_text
+        )
+
+    def test_borderless_table_is_read_as_a_table(self):
+        _, tables, _ = self._extract("borderless")
+
+        self.assertEqual(len(tables), 1)
+        self.assertEqual(_rows(tables[0]), PEOPLE_ROWS)
+
+    def test_tables_have_the_word_table_shape(self):
+        _, tables, _ = self._extract("bordered")
+        table = tables[0]
+
+        self.assertTrue(table["hasBorders"])
+        self.assertIn("<table", table["html"])
+        self.assertIn("Alice Ashworth", table["html"])
+        for cell in table["cells"]:
+            self.assertEqual(set(cell), WORD_CELL_KEYS)
+        self.assertEqual(len(table["colWidths"]), 3)
+        self.assertAlmostEqual(sum(table["colWidths"]), 100, delta=0.1)
+
+    def test_merged_cells_keep_their_spans(self):
+        _, tables, _ = self._extract("merged_cells")
+        table = tables[0]
+
+        title = _cell(table, 0, 0)
+        self.assertEqual(
+            (title["text"], title["colspan"]), ("Visits in March", 3)
+        )
+        for col in (1, 2):
+            continuation = _cell(table, 0, col)
+            self.assertTrue(continuation["isMergedContinuation"])
+            self.assertEqual(continuation["start"], continuation["end"])
+
+        no_contact = _cell(table, 4, 1)
+        self.assertEqual(
+            (no_contact["text"], no_contact["colspan"]), ("No contact made", 2)
+        )
+        self.assertTrue(_cell(table, 4, 2)["isMergedContinuation"])
+
+    def test_offsets_point_at_their_text_in_every_fixture(self):
+        for name in FIXTURES:
+            with self.subTest(name):
+                elements, tables, full_text = self._extract(name)
+                structure = DocumentStructure(
+                    full_text=full_text,
+                    elements=elements,
+                    tables=tables,
+                    is_structured=True,
+                )
+                self.assertEqual(structure.check_invariant(), [])
+
+    def test_page_headers_and_footers_are_left_out(self):
+        for name in FIXTURES:
+            with self.subTest(name):
+                _, _, full_text = self._extract(name)
+                self.assertNotIn("Example Organisation", full_text)
+                self.assertNotIn("Page 1 of", full_text)
+
+    def test_paragraphs_wrapped_across_lines_read_whole(self):
+        """The text layer of this PDF drops the space at every wrap, as
+        browsers do: each break must still become a space, never glue."""
+        elements, _, _ = self._extract("two_column")
+
+        paragraphs = [e["text"] for e in elements if e["type"] == "paragraph"]
+        self.assertEqual(paragraphs, TWO_COLUMN_PARAGRAPHS)
+
+    def test_a_word_split_by_a_narrow_column_comes_back_whole(self):
+        _, tables, _ = self._extract("wrapped_cells")
+
+        rows = _rows(tables[0])
+        note = "Statement taken from the caller and filed with the record"
+        self.assertEqual(
+            rows[1],
+            [
+                "Investigator action",
+                "01/02/2026 09:00",
+                "ASHWORTH, A. #1234567",
+                note,
+            ],
+        )
+        self.assertEqual(
+            rows[2],
+            ["Attendance", "01/02/2026 09:25", "BRAMLEY, B. #7654321", note],
+        )
+
+    def test_a_line_break_in_a_cell_that_isnt_a_wrap_is_a_space(self):
+        _, tables, _ = self._extract("wrapped_cells")
+
+        self.assertEqual(_rows(tables[0])[3][2], "12 Mill Lane Newtown")
+
+    def test_a_paragraph_line_ended_on_purpose_is_a_space(self):
+        """Its first line is its widest, so only the page's text column shows
+        the line wasn't full, and wasn't a word split by a wrap."""
+        elements, _, _ = self._extract("wrapped_cells")
+
+        paragraphs = [e["text"] for e in elements if e["type"] == "paragraph"]
+        self.assertEqual(
+            paragraphs, ["Report version 6 (2020/07/20) Newtown Council"]
+        )
+
+    def test_a_hyphen_ending_a_line_is_kept(self):
+        elements, _, _ = self._extract("hyphen")
+
+        self.assertEqual(
+            elements[1]["text"],
+            "The duty officer arranged a follow-up visit with the neighbour "
+            "for the next morning.",
+        )
+
+    def test_extract_document_marks_a_pdf_structured(self):
+        ds = extract_document(fixture_pdf("bordered"))
+
+        self.assertTrue(ds.is_structured)
+        self.assertEqual(len(ds.tables), 1)
+
+    def test_processing_gets_the_structure_and_detects_on_its_text(self):
+        seen = []
+        pipeline = ExtractionPipeline(
+            stages=[lambda text: seen.append(text) or []]
+        )
+
+        ner_text, _, tables, structure = extract_entities_from_text(
+            fixture_pdf("bordered"), pipeline=pipeline
+        )
+
+        self.assertEqual(seen, [ner_text])
+        self.assertEqual(len(tables), 1)
+        self.assertEqual(structure[0]["text"], "Contact Record")
+
+    def test_the_layout_model_loads_once_per_process(self):
+        self._extract("bordered")
+        self._extract("hyphen")
+
+        self.assertEqual(
+            self.converter.converted,
+            [fixture_pdf("bordered"), fixture_pdf("hyphen")],
+        )
+        self.assertIs(
+            PdfLayoutModelManager.get_instance().get_model(), self.converter
+        )
+
+
+class _FailingConverter:
+    def __init__(self, error=None, status="success"):
+        self.error = error
+        self.status = status
+
+    def convert(self, path):
+        if self.error:
+            raise self.error
+        return SimpleNamespace(
+            status=SimpleNamespace(value=self.status), document=None
+        )
+
+
+class PdfFallbackTests(NetworkBlockerMixin, SimpleTestCase):
+    """When a PDF can't be read as structured, it is read as plain text."""
+
+    def test_layout_detection_failing_falls_back_to_plain_text(self):
+        error = RuntimeError("Alice Ashworth 07700 900123")
+        with replayed_layouts(_FailingConverter(error)):
+            with self.assertLogs("training.pdf_structure", "WARNING") as logs:
+                result = extract_document_structure(fixture_pdf("bordered"))
+            ds = extract_document(fixture_pdf("bordered"))
+
+        self.assertEqual(result, (None, None))
+        self.assertFalse(ds.is_structured)
+        self.assertIn("Alice Ashworth", ds.full_text)
+        log = "\n".join(logs.output)
+        self.assertIn("RuntimeError", log)
+        # The exception's message quotes the document; the log must not.
+        self.assertNotIn("Alice", log)
+        self.assertNotIn("07700", log)
+
+    def test_a_partial_conversion_falls_back_to_plain_text(self):
+        with replayed_layouts(_FailingConverter(status="partial_success")):
+            with self.assertLogs("training.pdf_structure", "WARNING"):
+                result = extract_document_structure(fixture_pdf("bordered"))
+
+        self.assertEqual(result, (None, None))
+
+    def test_a_pdf_with_no_text_layer_skips_layout_detection(self):
+        import pypdfium2
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "scan.pdf")
+            pdf = pypdfium2.PdfDocument.new()
+            pdf.new_page(595, 842)
+            pdf.save(path)
+            pdf.close()
+
+            with replayed_layouts() as (_, load):
+                result = extract_document_structure(path)
+
+        self.assertEqual(result, (None, None))
+        load.assert_not_called()
+
+    def test_a_file_that_isnt_a_pdf_skips_layout_detection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "broken.pdf")
+            with open(path, "wb") as f:
+                f.write(b"not a pdf")
+
+            with replayed_layouts() as (_, load):
+                with self.assertLogs("training.pdf_structure", "WARNING"):
+                    result = extract_document_structure(path)
+
+        self.assertEqual(result, (None, None))
+        load.assert_not_called()
+
+
+class LoadPdfLayoutModelTests(SimpleTestCase):
+    def test_reads_layout_and_tables_without_ocr_from_the_local_models(self):
+        from docling.datamodel.base_models import InputFormat
+
+        from training.loader import _load_pdf_layout_model
+
+        with tempfile.TemporaryDirectory() as tmp:
+            converter = _load_pdf_layout_model(tmp)
+
+        options = converter.format_to_options[InputFormat.PDF].pipeline_options
+        self.assertFalse(options.do_ocr)
+        self.assertTrue(options.do_table_structure)
+        self.assertEqual(str(options.artifacts_path), tmp)
+
+    def test_without_local_models_docling_fetches_its_own(self):
+        from docling.datamodel.base_models import InputFormat
+
+        from training.loader import _load_pdf_layout_model
+
+        converter = _load_pdf_layout_model("/nonexistent/docling")
+
+        options = converter.format_to_options[InputFormat.PDF].pipeline_options
+        self.assertIsNone(options.artifacts_path)
+
+
+@skipUnless(
+    os.path.isdir(PDF_LAYOUT_MODELS_PATH),
+    "Docling's models aren't downloaded (manage.py download_pdf_layout_models)",
+)
+class RealLayoutDetectionTests(NetworkBlockerMixin, SimpleTestCase):
+    """The real Docling still reads the fixtures as their recorded layouts do.
+
+    Skipped where the models aren't downloaded, as in CI. When it fails after
+    an upgrade, rebuild the fixtures (fixtures/pdf/build_fixtures.py).
+    """
+
+    def setUp(self):
+        PdfLayoutModelManager._instance = None
+        self.addCleanup(setattr, PdfLayoutModelManager, "_instance", None)
+
+    def test_live_and_recorded_layouts_give_the_same_structure(self):
+        for name in ("bordered", "wrapped_cells"):
+            with self.subTest(name):
+                live = extract_document_structure(fixture_pdf(name))
+                with replayed_layouts():
+                    recorded = extract_document_structure(fixture_pdf(name))
+                self.assertEqual(live, recorded)

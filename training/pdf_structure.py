@@ -1,0 +1,576 @@
+"""
+Structure of a PDF: Docling for the layout, the PDF's own text layer for the text.
+
+Docling finds where a page's headings, paragraphs and tables are, and each
+table cell's row, column and box. The text inside each of them is read from the
+PDF's text layer with pdfium, inside that box, rather than taken from Docling.
+Docling puts a space at every line break and drops a hyphen that ends a line,
+so a word, an ID or a date that a narrow column wrapped mid-word came back in
+two pieces that no recogniser would match, and hyphenated text changed.
+
+What comes out is the shape the Word walker produces, through the same
+``_PositionCursor``, so the viewer, the export and attribution read a PDF the
+way they read a Word file.
+"""
+
+import logging
+import os
+from dataclasses import dataclass
+from html import escape as html_escape
+
+from .extraction import _PositionCursor
+from .loader import PdfLayoutModelManager
+
+logger = logging.getLogger(__name__)
+
+# What pdfium reports for a hyphen it found at the end of a line.
+_LINE_END_HYPHENS = ("\x02", "­")
+
+# How far, in points, a character's centre may sit outside a box Docling drew
+# and still count as inside it.
+_BOX_TOLERANCE = 1.0
+
+# A document "keeps spaces at word wraps" when at least this many of its line
+# breaks inside a paragraph or cell, and this share of them, end in a space.
+_WRAP_SPACES_MIN = 3
+_WRAP_SPACES_SHARE = 0.2
+
+# Docling labels left out, as Word headers, footers and images are. Page
+# headers and footers are in Docling's furniture layer, which iterate_items()
+# doesn't visit, but a stray one in the body is dropped too.
+_DROPPED_LABELS = {"page_header", "page_footer", "picture", "chart"}
+
+# Every PDF table cell gets the style a bordered Word cell does: Docling doesn't
+# report borders, and the export reads a cell's style as it is.
+_CELL_STYLE = "border: 1px solid #000; padding: 6px 8px;"
+
+
+@dataclass(frozen=True)
+class _Char:
+    text: str
+    left: float
+    bottom: float
+    right: float
+    top: float
+
+    @property
+    def centre_x(self):
+        return (self.left + self.right) / 2
+
+    @property
+    def centre_y(self):
+        return (self.bottom + self.top) / 2
+
+
+@dataclass(frozen=True)
+class _Line:
+    """One line of text inside a box, as the text layer has it."""
+
+    text: str
+    left: float
+    right: float
+
+    @property
+    def char_width(self):
+        length = len(self.text.rstrip())
+        return (self.right - self.left) / length if length else 0.0
+
+
+class _TextLayer:
+    """The characters pdfium reads from each page, with their positions."""
+
+    def __init__(self, pdf):
+        self._pdf = pdf
+        self._pages = {}
+
+    def _chars(self, page_no):
+        """Characters on 1-based page *page_no*, in the order the PDF has them."""
+        if page_no not in self._pages:
+            import pypdfium2.raw as pdfium_c
+
+            textpage = self._pdf[page_no - 1].get_textpage()
+            chars = []
+            for index in range(textpage.count_chars()):
+                code = pdfium_c.FPDFText_GetUnicode(textpage.raw, index)
+                text = chr(code) if code else ""
+                # pdfium marks line ends with "\r\n" of its own. Lines are
+                # found from positions instead (see lines_in), because the
+                # text of one table cell is interleaved with its neighbours'.
+                if not text or text in "\r\n":
+                    continue
+                left, bottom, right, top = textpage.get_charbox(
+                    index, loose=True
+                )
+                chars.append(_Char(text, left, bottom, right, top))
+            self._pages[page_no] = chars
+        return self._pages[page_no]
+
+    def right_margin(self, page_no):
+        """Where the page's text column ends: as far right as any text on
+        the page reaches, or the page's width less its left margin, whichever
+        is further. The second holds when nothing on the page runs full width,
+        since margins are usually even."""
+        inked = [c for c in self._chars(page_no) if not c.text.isspace()]
+        if not inked:
+            return 0.0
+        width = self._pdf[page_no - 1].get_width()
+        return max(
+            max(c.right for c in inked),
+            width - min(c.left for c in inked),
+        )
+
+    def has_text(self):
+        return any(
+            not char.text.isspace()
+            for page_no in range(1, len(self._pdf) + 1)
+            for char in self._chars(page_no)
+        )
+
+    def lines_in(self, page_no, left, bottom, right, top):
+        """The lines of text whose characters sit inside the box, top to bottom.
+
+        A space counts by where it starts, not its centre. Docling's boxes end
+        at the last letter, so the space that ends a wrapped line lies just
+        outside, and without it a word wrap would look like a mid-word split.
+        """
+        inside = [
+            char
+            for char in self._chars(page_no)
+            if left - _BOX_TOLERANCE
+            <= (char.left if char.text.isspace() else char.centre_x)
+            <= right + _BOX_TOLERANCE
+            and bottom - _BOX_TOLERANCE
+            <= char.centre_y
+            <= top + _BOX_TOLERANCE
+        ]
+        lines, current = [], []
+        for char in inside:
+            if current and not _same_line(current[-1], char):
+                lines.append(_make_line(current))
+                current = []
+            current.append(char)
+        if current:
+            lines.append(_make_line(current))
+        return lines
+
+
+def _same_line(previous, char):
+    height = max(previous.top - previous.bottom, char.top - char.bottom, 1.0)
+    return abs(previous.centre_y - char.centre_y) < height / 2
+
+
+def _make_line(chars):
+    text = "".join(char.text for char in chars)
+    inked = [char for char in chars if not char.text.isspace()] or chars
+    return _Line(
+        text=text,
+        left=min(char.left for char in inked),
+        right=max(char.right for char in inked),
+    )
+
+
+def _keeps_wrap_spaces(line_groups):
+    """
+    True when this PDF's text layer keeps the space at a word wrap.
+
+    Generators differ. Some (the report software we've seen) keep the space
+    that ended a line, so a line ending without one was split mid-word.
+    Others (browsers, WeasyPrint, LaTeX) drop it at every wrap, and there a
+    missing space means nothing. Only the first kind can be repaired.
+    """
+    with_space = total = 0
+    for lines in line_groups:
+        for line in lines[:-1]:
+            total += 1
+            if line.text[-1:].isspace():
+                with_space += 1
+    return (
+        with_space >= _WRAP_SPACES_MIN
+        and with_space >= _WRAP_SPACES_SHARE * total
+    )
+
+
+def _join_lines(lines, right_edge, wrap_spaces):
+    """
+    The text of *lines* as one line, the way it reads.
+
+    A line ending in a hyphen joins the next with the hyphen kept. In a PDF
+    that keeps spaces at word wraps, a line that reaches *right_edge* without
+    ending in a space was split mid-word, so it joins the next directly.
+    Every other line break is a space.
+    """
+    text = ""
+    previous = None
+    for line in lines:
+        if previous is None:
+            text = line.text
+        elif text.endswith(_LINE_END_HYPHENS):
+            text = text[:-1] + "-" + line.text
+        elif text[-1:].isspace():
+            text += line.text
+        elif (
+            wrap_spaces
+            and previous.right >= right_edge - 2 * previous.char_width
+        ):
+            text += line.text
+        else:
+            text += " " + line.text
+        previous = line
+    for hyphen in _LINE_END_HYPHENS:
+        text = text.replace(hyphen, "-")
+    return " ".join(text.split())
+
+
+def _bottom_left_box(layout, page_no, bbox):
+    """(left, bottom, right, top) in PDF coordinates, as pdfium uses them."""
+    height = layout.pages[page_no].size.height
+    box = bbox.to_bottom_left_origin(height)
+    return box.l, box.b, box.r, box.t
+
+
+@dataclass(frozen=True)
+class _Segment:
+    """The part of a heading or paragraph on one page."""
+
+    page_no: int
+    lines: list
+
+
+@dataclass
+class _Text:
+    """A heading or paragraph: a segment for each page it appears on."""
+
+    kind: str
+    level: int | None
+    segments: list
+    fallback: str
+
+
+@dataclass
+class _Cell:
+    row: int
+    col: int
+    colspan: int
+    rowspan: int
+    end_col: int
+    continuation: bool
+    lines: list
+    fallback: str
+    left: float | None
+
+
+@dataclass
+class _Table:
+    rows: list  # rows of _Cell, continuations included, as Docling's grid has them
+
+
+def _heading_level(item):
+    """A title is level 1, and so is a section header unless Docling nested it.
+
+    Docling seldom finds nesting: most section headers come back at level 1.
+    """
+    if item.label.value == "title":
+        return 1
+    return max(getattr(item, "level", 1), 1)
+
+
+def _read_text(item, layout, layer):
+    segments = []
+    for prov in item.prov:
+        box = _bottom_left_box(layout, prov.page_no, prov.bbox)
+        segments.append(
+            _Segment(prov.page_no, layer.lines_in(prov.page_no, *box))
+        )
+    label = item.label.value
+    is_heading = label in ("title", "section_header")
+    return _Text(
+        kind="heading" if is_heading else "paragraph",
+        level=_heading_level(item) if is_heading else None,
+        segments=segments,
+        fallback=item.text or "",
+    )
+
+
+def _read_table(item, layout, layer):
+    page_no = item.prov[0].page_no
+    rows = []
+    for row_index, grid_row in enumerate(item.data.grid):
+        row = []
+        for col_index, cell in enumerate(grid_row):
+            continuation = (
+                cell.start_row_offset_idx != row_index
+                or cell.start_col_offset_idx != col_index
+            )
+            lines, left = [], None
+            if not continuation and cell.bbox is not None:
+                box = _bottom_left_box(layout, page_no, cell.bbox)
+                lines = layer.lines_in(page_no, *box)
+                left = box[0]
+            row.append(
+                _Cell(
+                    row=row_index,
+                    col=col_index,
+                    colspan=cell.end_col_offset_idx
+                    - cell.start_col_offset_idx,
+                    rowspan=cell.end_row_offset_idx
+                    - cell.start_row_offset_idx,
+                    end_col=cell.end_col_offset_idx,
+                    continuation=continuation,
+                    lines=lines,
+                    fallback=" ".join((cell.text or "").split()),
+                    left=left,
+                )
+            )
+        rows.append(row)
+    return _Table(rows=rows)
+
+
+def _read_layout(layout, layer):
+    """Docling's body items, in reading order, with their text-layer lines."""
+    blocks = []
+    for item, _level in layout.iterate_items():
+        label = item.label.value
+        if label == "table":
+            blocks.append(_read_table(item, layout, layer))
+        elif label in _DROPPED_LABELS:
+            continue
+        elif getattr(item, "text", None) is not None and item.prov:
+            blocks.append(_read_text(item, layout, layer))
+    return blocks
+
+
+def _line_groups(blocks):
+    for block in blocks:
+        if isinstance(block, _Table):
+            for row in block.rows:
+                for cell in row:
+                    yield cell.lines
+        else:
+            for segment in block.segments:
+                yield segment.lines
+
+
+def _text_of(block, wrap_spaces, layer):
+    """A heading's or paragraph's text.
+
+    Its lines wrap at the page's right margin, not at its own widest line:
+    measured against itself, a short paragraph's first line would always look
+    full, and a line ended on purpose would read as a split word.
+    """
+    parts = [
+        _join_lines(
+            segment.lines, layer.right_margin(segment.page_no), wrap_spaces
+        )
+        for segment in block.segments
+    ]
+    text = " ".join(part for part in parts if part)
+    return text or " ".join(block.fallback.split())
+
+
+def _cell_texts(table, wrap_spaces):
+    """Each cell's text, keyed by (row, col).
+
+    A cell's right edge is the furthest any cell ending at the same column
+    reaches, not its own text's: a cell's box is only as wide as its text, so
+    only the column shows how far a line can go before it wraps.
+    """
+    edges = {}
+    for row in table.rows:
+        for cell in row:
+            for line in cell.lines:
+                edges[cell.end_col] = max(
+                    edges.get(cell.end_col, 0.0), line.right
+                )
+    texts = {}
+    for row in table.rows:
+        for cell in row:
+            if cell.continuation:
+                continue
+            text = _join_lines(
+                cell.lines, edges.get(cell.end_col, 0.0), wrap_spaces
+            )
+            texts[(cell.row, cell.col)] = text if cell.lines else cell.fallback
+    return texts
+
+
+def _col_widths(table):
+    """Each column's share of the table's width, in percent, from where its cells start."""
+    cells = [cell for row in table.rows for cell in row]
+    if not cells:
+        return []
+    num_cols = max(cell.end_col for cell in cells)
+    starts = {}
+    for cell in cells:
+        if cell.left is not None and not cell.continuation:
+            starts[cell.col] = min(starts.get(cell.col, cell.left), cell.left)
+    right = max(
+        (line.right for cell in cells for line in cell.lines), default=None
+    )
+    if right is None or any(col not in starts for col in range(num_cols)):
+        return []
+    edges = [starts[col] for col in range(num_cols)] + [right]
+    total = edges[-1] - edges[0]
+    if total <= 0:
+        return []
+    return [
+        round((edges[col + 1] - edges[col]) / total * 100, 2)
+        for col in range(num_cols)
+    ]
+
+
+def _write_table(table, table_index, cursor, wrap_spaces):
+    """Lay *table* out in the Word walker's shape at the cursor."""
+    texts = _cell_texts(table, wrap_spaces)
+    position = cursor.position
+    cells, text_rows = [], []
+    html = ['<table style="border-collapse: collapse; width: 100%;">']
+    for row in table.rows:
+        row_texts = []
+        html.append("<tr>")
+        for cell in row:
+            if cell.continuation:
+                cells.append(
+                    {
+                        "row": cell.row,
+                        "col": cell.col,
+                        "text": "",
+                        "start": position,
+                        "end": position,
+                        "style": "",
+                        "bgColor": None,
+                        "runs": [],
+                        "colspan": cell.colspan,
+                        "rowspan": cell.rowspan,
+                        "isMergedContinuation": True,
+                    }
+                )
+                continue
+            text = texts[(cell.row, cell.col)]
+            start, end = position, position + len(text)
+            position = end + 1
+            row_texts.append(text)
+            cells.append(
+                {
+                    "row": cell.row,
+                    "col": cell.col,
+                    "text": text,
+                    "start": start,
+                    "end": end,
+                    "style": _CELL_STYLE,
+                    "bgColor": None,
+                    "runs": [{"text": text, "style": None}] if text else [],
+                    "colspan": cell.colspan,
+                    "rowspan": cell.rowspan,
+                    "isMergedContinuation": False,
+                }
+            )
+            span_attrs = ""
+            if cell.colspan > 1:
+                span_attrs += f' colspan="{cell.colspan}"'
+            if cell.rowspan > 1:
+                span_attrs += f' rowspan="{cell.rowspan}"'
+            html.append(
+                f'<td{span_attrs} style="{_CELL_STYLE}">{html_escape(text)}</td>'
+            )
+        html.append("</tr>")
+        if row_texts:
+            text_rows.append("\t".join(row_texts))
+    html.append("</table>")
+
+    table_text = "\n".join(text_rows)
+    start, end = cursor.consume(table_text)
+    table_data = {
+        "id": table_index,
+        "html": "".join(html),
+        "text": table_text,
+        "cells": cells,
+        "hasBorders": True,
+        "colWidths": _col_widths(table),
+        "ner_start": start,
+        "ner_end": end,
+    }
+    element = {
+        "type": "table",
+        "table_id": table_index,
+        "start": start,
+        "end": end,
+    }
+    return table_data, element
+
+
+def _build_structure(layout, layer):
+    blocks = _read_layout(layout, layer)
+    wrap_spaces = _keeps_wrap_spaces(_line_groups(blocks))
+
+    cursor = _PositionCursor()
+    elements, tables = [], []
+    for block in blocks:
+        if isinstance(block, _Table):
+            table_data, element = _write_table(
+                block, len(tables), cursor, wrap_spaces
+            )
+            tables.append(table_data)
+            elements.append(element)
+            continue
+        text = _text_of(block, wrap_spaces, layer)
+        if not text:
+            continue
+        start, end = cursor.consume(text)
+        elements.append(
+            {
+                "type": block.kind,
+                "level": block.level,
+                "text": text,
+                "start": start,
+                "end": end,
+            }
+        )
+    return elements, tables, cursor.build_full_text()
+
+
+def _detect_layout(path):
+    """Docling's layout of the PDF at *path*. Raises if it can't be read."""
+    converter = PdfLayoutModelManager.get_instance().get_model()
+    result = converter.convert(path)
+    if result.status.value != "success":
+        raise RuntimeError(f"layout detection ended {result.status.value}")
+    return result.document
+
+
+def extract_pdf_structure(path):
+    """Headings, paragraphs and tables of the PDF at *path*.
+
+    Returns (elements, tables, full_text) in the shape the Word walker
+    produces, or None when the PDF can't be read as structured: it has no text
+    layer, or layout detection failed. The caller then reads its text with
+    pypdf, as it did before PDFs had structure.
+    """
+    import pypdfium2
+
+    name = os.path.basename(path)
+    try:
+        pdf = pypdfium2.PdfDocument(path)
+    except Exception as e:
+        logger.warning("Couldn't open PDF %s (%s).", name, type(e).__name__)
+        return None
+
+    try:
+        layer = _TextLayer(pdf)
+        if not layer.has_text():
+            return None
+        layout = _detect_layout(path)
+        elements, tables, full_text = _build_structure(layout, layer)
+    except Exception as e:
+        # Only the exception's type: its message can quote the document.
+        logger.warning(
+            "Couldn't read the layout of PDF %s (%s); reading its text only.",
+            name,
+            type(e).__name__,
+        )
+        return None
+    finally:
+        pdf.close()
+
+    if not full_text.strip():
+        return None
+    return elements, tables, full_text

@@ -492,11 +492,19 @@ def _walk_docx(path: str, labels=None):
 
 
 def extract_document_structure(path: str):
-    """Extract headings, paragraphs, and tables from a DOCX file.
+    """Extract headings, paragraphs, and tables from a DOCX or PDF file.
 
     Returns (elements, tables, full_text) on success, or (None, None) for
-    non-DOCX paths and parse failures.
+    other paths, parse failures, and a PDF that can't be read as structured
+    (the caller reads its text with pypdf instead).
     """
+    if path.lower().endswith(".pdf"):
+        # Imported here: pdf_structure builds on _PositionCursor above.
+        from .pdf_structure import extract_pdf_structure
+
+        result = extract_pdf_structure(path)
+        return result if result is not None else (None, None)
+
     result = _walk_docx(path)
     if result is None:
         return None, None
@@ -540,8 +548,8 @@ def _extract_text_from_pdf(path: str) -> str:
 def extract_document(path: str) -> DocumentStructure:
     """Single entry point returning a DocumentStructure for any supported file type.
 
-    Tries DOCX extraction first; falls back to PDF for all other paths or on
-    parse failure.
+    Word files and PDFs come back structured. Anything else, and a PDF that
+    can't be read as structured, falls back to pypdf's plain text.
     """
     result = extract_document_structure(path)
     if result[0] is not None:
