@@ -153,6 +153,83 @@ def _running_header():
     )
 
 
+# A long table that runs over two page breaks, its header row repeated on each
+# page (thead), as browsers and report software print it.
+PAGE_SPLIT_PEOPLE = [
+    (f"Person {n:02d}", f"07700 9{n:05d}", f"{n} Station Road, Newtown")
+    for n in range(1, 71)
+]
+
+
+def _page_split_table():
+    rows = "".join(
+        f"<tr><td>{name}</td><td>{phone}</td><td>{address}</td></tr>"
+        for name, phone, address in PAGE_SPLIT_PEOPLE
+    )
+    return _page(
+        BORDERED,
+        f"""<h1>Call Log</h1>
+        <table><thead>{PEOPLE_HEAD}</thead><tbody>{rows}</tbody></table>
+        <p>{CLOSING}</p>""",
+    )
+
+
+# An enquiry log in narrow columns that keep the space at a word wrap and split
+# long words (as WRAPPED_CELLS_CSS), with entries tall enough that rows break
+# across pages. Every row has "No" in the Link column.
+SPLIT_ROW_ENTRY = (
+    "Statement taken from the caller and filed with the record after "
+    "the visit, with a copy sent to the duty team for review"
+)
+
+
+def _split_row_times():
+    return [
+        f"0{1 + n // 24}/02/2026 {9 + n % 10:02d}:{(n * 7) % 60:02d}"
+        for n in range(14)
+    ]
+
+
+def _split_rows():
+    rows = "".join(
+        f"<tr><td>Investigator action</td><td>{when}</td>"
+        f"<td>ASHWORTH, A. #1234567</td><td>No</td><td>{SPLIT_ROW_ENTRY}</td></tr>"
+        for when in _split_row_times()
+    )
+    return _page(
+        WRAPPED_CELLS_CSS
+        + " td:last-child { width: 180px; }"
+        # Let a page break cut a cell after any line, so a date or a word
+        # split mid-way by its column is also split by the page.
+        + " td { orphans: 1; widows: 1; }",
+        f"""<h1>Enquiry Log</h1>
+        <table><thead><tr><th>Type</th><th>Time</th><th>Author</th><th>Link</th><th>Entry</th></tr></thead>
+        <tbody>{rows}</tbody></table>""",
+    )
+
+
+# Tables on consecutive pages that are not one table: different widths, and a
+# paragraph between two of the same width.
+def _separate_tables():
+    three = "".join(
+        f"<tr><td>{name}</td><td>{phone}</td><td>{address}</td></tr>"
+        for name, phone, address in PAGE_SPLIT_PEOPLE[:28]
+    )
+    two = "".join(
+        f"<tr><td>{name}</td><td>{phone}</td></tr>"
+        for name, phone, _ in PAGE_SPLIT_PEOPLE[:5]
+    )
+    return _page(
+        BORDERED,
+        f"""<h1>Contacts</h1>
+        <table>{PEOPLE_HEAD}{three}</table>
+        <table style="break-before: page"><tr><th>Name</th><th>Telephone</th></tr>{two}</table>
+        <table style="break-before: page">{PEOPLE_HEAD}{three}</table>
+        <p style="break-before: page">{CLOSING}</p>
+        <table>{PEOPLE_HEAD}{three}</table>""",
+    )
+
+
 FIXTURES = {
     "bordered": _people_record(BORDERED),
     "borderless": _people_record(BORDERLESS),
@@ -175,6 +252,9 @@ FIXTURES = {
     ),
     "wrapped_cells": _wrapped_cells(),
     "running_header": _running_header(),
+    "page_split_table": _page_split_table(),
+    "split_row": _split_rows(),
+    "separate_tables": _separate_tables(),
     "hyphen": _page(
         "p { width: 225px; }",
         f"<h1>Visit Note</h1><p>{HYPHEN_TEXT}</p>",
