@@ -355,6 +355,104 @@ class PdfStructureTests(NetworkBlockerMixin, SimpleTestCase):
         )
 
 
+class _EditedLayoutConverter(ReplayedLayoutConverter):
+    """Replays a recorded layout after *edit* has changed it, to stand in for
+    a layout Docling got wrong."""
+
+    def __init__(self, edit):
+        super().__init__()
+        self.edit = edit
+
+    def convert(self, path):
+        result = super().convert(path)
+        self.edit(result.document)
+        return result
+
+
+def _layout_cell(layout, text):
+    return next(
+        cell
+        for table in layout.tables
+        for cell in table.data.table_cells
+        if cell.text == text
+    )
+
+
+class CoverageCheckTests(NetworkBlockerMixin, SimpleTestCase):
+    """Text the layout loses sends the PDF to plain text; text left out on
+    purpose doesn't."""
+
+    def _extract_edited(self, name, edit):
+        with replayed_layouts(_EditedLayoutConverter(edit)):
+            return extract_document_structure(fixture_pdf(name))
+
+    def test_a_paragraph_the_layout_misses_falls_back_to_plain_text(self):
+        def drop_closing_paragraph(layout):
+            closing = next(
+                text
+                for text in layout.texts
+                if text.text.startswith("No further action")
+            )
+            layout.delete_items(node_items=[closing])
+
+        with self.assertLogs("training.pdf_structure", "WARNING") as logs:
+            result = self._extract_edited("bordered", drop_closing_paragraph)
+
+        self.assertEqual(result, (None, None))
+        log = "\n".join(logs.output)
+        self.assertIn("characters were missing", log)
+        self.assertIn("(1 pages)", log)
+        self.assertNotIn("No further action", log)
+
+    def test_a_cell_the_layout_reads_empty_falls_back_to_plain_text(self):
+        def empty_a_cell(layout):
+            cell = _layout_cell(layout, "12 Mill Lane, Newtown NT1 1AB")
+            cell.text = ""
+            cell.bbox = None
+
+        with self.assertLogs("training.pdf_structure", "WARNING"):
+            result = self._extract_edited("bordered", empty_a_cell)
+
+        self.assertEqual(result, (None, None))
+
+    def test_a_falling_back_pdf_is_processed_as_unstructured_text(self):
+        def drop_table(layout):
+            layout.delete_items(node_items=[layout.tables[0]])
+
+        with replayed_layouts(_EditedLayoutConverter(drop_table)):
+            with self.assertLogs("training.pdf_structure", "WARNING"):
+                ds = extract_document(fixture_pdf("bordered"))
+
+        self.assertFalse(ds.is_structured)
+        self.assertIn("Alice Ashworth", ds.full_text)
+
+    def test_text_left_out_on_purpose_counts_as_accounted_for(self):
+        """Page headers and footers, a running header Docling took for a
+        heading, and a table's header row repeated on each page."""
+        with replayed_layouts():
+            with self.assertNoLogs("training.pdf_structure", "WARNING"):
+                for name in ("bordered", "running_header", "page_split_table"):
+                    with self.subTest(name):
+                        result = extract_document_structure(fixture_pdf(name))
+                        self.assertIsNotNone(result[0])
+
+    def test_a_word_the_box_cuts_through_stays_whole(self):
+        """Docling's box can end part-way through a word's last letter."""
+
+        def cut_into_last_letter(layout):
+            cell = _layout_cell(layout, "12 Mill Lane, Newtown NT1 1AB")
+            cell.bbox.r -= 5
+
+        with self.assertNoLogs("training.pdf_structure", "WARNING"):
+            _, tables, _ = self._extract_edited(
+                "bordered", cut_into_last_letter
+            )
+
+        self.assertEqual(
+            _rows(tables[0])[1][2], "12 Mill Lane, Newtown NT1 1AB"
+        )
+
+
 class RunningHeaderNeverMarkedTests(NetworkBlockerMixin, SimpleTestCase):
     def test_text_repeated_at_the_top_of_pages_is_left_out(self):
         """With no page marked as having a header, the repeat alone shows

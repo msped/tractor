@@ -15,6 +15,7 @@ way they read a Word file.
 
 import logging
 import os
+from collections import Counter
 from dataclasses import dataclass
 from html import escape as html_escape
 from statistics import median
@@ -44,6 +45,15 @@ _DROPPED_LABELS = {"page_header", "page_footer", "picture", "chart"}
 # A text item this close to the top or bottom of its page, as a share of the
 # page's height, may be a running header or footer (see _running_furniture).
 _PAGE_EDGE_BAND = 0.1
+
+# How many of the text layer's characters may go missing from the structured
+# text before the PDF is read as plain text instead. Every clean PDF tried,
+# synthetic and real, loses none; the one real loss seen (a passage Docling's
+# table model left out of a tall cell) lost 303. A name or an ID is only a
+# few characters, so the allowance is a count, not a share: 1% of a long
+# document would let whole names go silently. It leaves room for a stray
+# glyph or two that pdfium reads but nothing prints.
+_MAX_MISSING_CHARS = 5
 
 # Heading levels by how much larger a heading's text is than the body text's.
 # Docling gives almost every heading level 1. Below the last step, a "heading"
@@ -136,6 +146,15 @@ class _TextLayer:
             width - min(c.left for c in inked),
         )
 
+    def ink(self):
+        """Every character the PDF's text layer holds, spaces aside, counted."""
+        return _ink(
+            char.text
+            for page_no in range(1, len(self._pdf) + 1)
+            for char in self._chars(page_no)
+            if not char.generated
+        )
+
     def has_text(self):
         return any(
             not char.text.isspace()
@@ -146,11 +165,12 @@ class _TextLayer:
     def lines_in(self, page_no, left, bottom, right, top):
         """The lines of text whose characters sit inside the box, top to bottom.
 
-        A letter counts when its centre is inside. A space counts when the
-        character before it does: it is that word's space. Docling's boxes
-        end at a line's last letter, sometimes part-way through it, so the
-        space ending a wrapped line lies outside, and without it a word wrap
-        would look like a word split mid-way.
+        A letter counts when its centre is inside, or when it touches a letter
+        that counts. A space counts when the character before it does: it is
+        that word's space. Docling's boxes end at a line's last letter,
+        sometimes part-way through it, so without these a cut word would lose
+        its last letter, and the space ending a wrapped line would be lost,
+        making a word wrap look like a word split mid-way.
         """
 
         def centre_inside(char):
@@ -163,16 +183,29 @@ class _TextLayer:
                 <= top + _BOX_TOLERANCE
             )
 
-        inside = []
-        previous_inside = False
-        for char in self._chars(page_no):
+        chars = self._chars(page_no)
+        selected = [
+            not char.text.isspace() and centre_inside(char) for char in chars
+        ]
+        # A word the box cuts through belongs to it whole: a letter touching
+        # a selected one on the same line joins it, forwards and backwards.
+        for index in range(1, len(chars)):
+            if selected[index - 1] and _touching(
+                chars[index - 1], chars[index]
+            ):
+                selected[index] = True
+        for index in range(len(chars) - 2, -1, -1):
+            if selected[index + 1] and _touching(
+                chars[index], chars[index + 1]
+            ):
+                selected[index] = True
+        # A space belongs to the character before it.
+        for index, char in enumerate(chars):
             if char.text.isspace():
-                is_inside = previous_inside
-            else:
-                is_inside = centre_inside(char)
-            if is_inside:
-                inside.append(char)
-            previous_inside = is_inside
+                selected[index] = index > 0 and selected[index - 1]
+        inside = [
+            char for char, keep in zip(chars, selected, strict=True) if keep
+        ]
         lines, current = [], []
         for char in inside:
             if current and not _same_line(current[-1], char):
@@ -182,6 +215,29 @@ class _TextLayer:
         if current:
             lines.append(_make_line(current))
         return lines
+
+
+def _ink(texts):
+    """The characters of *texts*, spaces aside, counted.
+
+    A hyphen pdfium found at a line's end counts as the hyphen it becomes.
+    """
+    ink = Counter()
+    for text in texts:
+        for hyphen in _LINE_END_HYPHENS:
+            text = text.replace(hyphen, "-")
+        ink.update(char for char in text if not char.isspace())
+    return ink
+
+
+def _touching(left_char, right_char):
+    """True when two letters run on from one another on one line, as in a word."""
+    return (
+        not left_char.text.isspace()
+        and not right_char.text.isspace()
+        and _same_line(left_char, right_char)
+        and abs(right_char.left - left_char.right) < _BOX_TOLERANCE
+    )
 
 
 def _same_line(previous, char):
@@ -399,8 +455,34 @@ def _running_furniture(layout, items):
     }
 
 
+def _text_in_item(item, layout, layer):
+    """The text-layer lines inside each of *item*'s boxes."""
+    return [
+        line.text
+        for prov in item.prov
+        for line in layer.lines_in(
+            prov.page_no, *_bottom_left_box(layout, prov.page_no, prov.bbox)
+        )
+    ]
+
+
 def _read_layout(layout, layer):
-    """Docling's body items, in reading order, with their text-layer lines."""
+    """
+    Docling's body items, in reading order, with their text-layer lines.
+
+    Returns (blocks, set_aside): *set_aside* is the text left out on purpose
+    (page headers and footers, pictures), which the coverage check counts as
+    accounted for.
+    """
+    from docling_core.types.doc import ContentLayer
+
+    set_aside = []
+    for item, _level in layout.iterate_items(
+        included_content_layers=set(ContentLayer) - {ContentLayer.BODY}
+    ):
+        if getattr(item, "prov", None):
+            set_aside.extend(_text_in_item(item, layout, layer))
+
     items = [item for item, _level in layout.iterate_items()]
     furniture = _running_furniture(layout, items)
     blocks = []
@@ -409,14 +491,16 @@ def _read_layout(layout, layer):
         if label == "table":
             blocks.append(_read_table(item, layout, layer))
         elif label in _DROPPED_LABELS:
-            continue
+            if item.prov:
+                set_aside.extend(_text_in_item(item, layout, layer))
         elif getattr(item, "text", None) is not None and item.prov:
             if _normalise(item.text) in furniture and _at_page_edge(
                 layout, item.prov[0]
             ):
+                set_aside.extend(_text_in_item(item, layout, layer))
                 continue
             blocks.append(_read_text(item, layout, layer))
-    return blocks
+    return blocks, set_aside
 
 
 def _set_heading_levels(blocks):
@@ -522,10 +606,15 @@ def _continues(table, following):
 
 
 def _append_continuation(table, following):
+    """Add *following*'s rows to *table*. Returns the text of a repeated
+    header row it leaves out."""
     rows = list(following.rows)
     first = [_cell_preview(cell) for cell in table.rows[0]]
+    set_aside = []
     if rows and [_cell_preview(cell) for cell in rows[0]] == first:
-        rows = rows[1:]  # the header row, repeated on the new page
+        # The header row, repeated on the new page.
+        set_aside = [line.text for cell in rows[0] for line in cell.lines]
+        rows = rows[1:]
     if rows and _is_split_row(rows[0], table.rows + rows[1:]):
         _join_split_row(table.rows[-1], rows[0])
         rows = rows[1:]
@@ -535,6 +624,7 @@ def _append_continuation(table, following):
             cell.row = index
         table.rows.append(row)
     table.last_page_no = following.last_page_no
+    return set_aside
 
 
 def _merge_page_split_tables(blocks):
@@ -547,7 +637,7 @@ def _merge_page_split_tables(blocks):
     A table with anything between it and the last, or of another width, is a
     table of its own.
     """
-    merged = []
+    merged, set_aside = [], []
     for block in blocks:
         previous = merged[-1] if merged else None
         if (
@@ -557,10 +647,10 @@ def _merge_page_split_tables(blocks):
             and previous.rows
             and _continues(previous, block)
         ):
-            _append_continuation(previous, block)
+            set_aside.extend(_append_continuation(previous, block))
         else:
             merged.append(block)
-    return merged
+    return merged, set_aside
 
 
 def _line_groups(blocks):
@@ -723,7 +813,9 @@ def _write_table(table, table_index, cursor, wrap_spaces):
 
 
 def _build_structure(layout, layer):
-    blocks = _merge_page_split_tables(_read_layout(layout, layer))
+    blocks, set_aside = _read_layout(layout, layer)
+    blocks, repeated_headers = _merge_page_split_tables(blocks)
+    set_aside.extend(repeated_headers)
     _set_heading_levels(blocks)
     wrap_spaces = _keeps_wrap_spaces(_line_groups(blocks))
 
@@ -750,7 +842,18 @@ def _build_structure(layout, layer):
                 "end": end,
             }
         )
-    return elements, tables, cursor.build_full_text()
+    return elements, tables, cursor.build_full_text(), set_aside
+
+
+def _missing_ink(layer, full_text, set_aside):
+    """(characters of the text layer the extraction lost, characters in all).
+
+    Characters are compared as counts, spaces aside, so how lines and words
+    were joined doesn't matter: only text that went nowhere counts as lost.
+    """
+    reference = layer.ink()
+    missing = reference - _ink([full_text, *set_aside])
+    return sum(missing.values()), sum(reference.values())
 
 
 def _detect_layout(path):
@@ -762,12 +865,20 @@ def _detect_layout(path):
     return result.document
 
 
+def _fall_back(name, pages, reason):
+    """Log why a PDF is being read as plain text. *reason* never quotes it."""
+    logger.warning(
+        "Reading PDF %s (%d pages) as plain text: %s.", name, pages, reason
+    )
+
+
 def extract_pdf_structure(path):
     """Headings, paragraphs and tables of the PDF at *path*.
 
     Returns (elements, tables, full_text) in the shape the Word walker
     produces, or None when the PDF can't be read as structured: it has no text
-    layer, or layout detection failed. The caller then reads its text with
+    layer, layout detection failed, or the structured text lost some of the
+    PDF's text (see _MAX_MISSING_CHARS). The caller then reads its text with
     pypdf, as it did before PDFs had structure.
     """
     import pypdfium2
@@ -779,23 +890,33 @@ def extract_pdf_structure(path):
         logger.warning("Couldn't open PDF %s (%s).", name, type(e).__name__)
         return None
 
+    pages = len(pdf)
     try:
         layer = _TextLayer(pdf)
         if not layer.has_text():
             return None
         layout = _detect_layout(path)
-        elements, tables, full_text = _build_structure(layout, layer)
+        elements, tables, full_text, set_aside = _build_structure(
+            layout, layer
+        )
+        missing, total = _missing_ink(layer, full_text, set_aside)
     except Exception as e:
         # Only the exception's type: its message can quote the document.
-        logger.warning(
-            "Couldn't read the layout of PDF %s (%s); reading its text only.",
-            name,
-            type(e).__name__,
+        _fall_back(
+            name, pages, f"layout detection failed ({type(e).__name__})"
         )
         return None
     finally:
         pdf.close()
 
+    if missing > _MAX_MISSING_CHARS:
+        _fall_back(
+            name,
+            pages,
+            f"{missing} of its {total} characters were missing from the "
+            "structured text",
+        )
+        return None
     if not full_text.strip():
         return None
     return elements, tables, full_text
