@@ -29,6 +29,9 @@ FIXTURES = [
     "wrapped_cells",
     "hyphen",
     "running_header",
+    "page_split_table",
+    "split_row",
+    "separate_tables",
 ]
 
 # The invented content the fixtures were built from (fixtures/pdf/build_fixtures.py).
@@ -210,6 +213,63 @@ class PdfStructureTests(NetworkBlockerMixin, SimpleTestCase):
             with self.subTest(label):
                 self.assertEqual(by_text[label]["type"], "paragraph")
                 self.assertIsNone(by_text[label]["level"])
+
+    def test_a_table_over_two_page_breaks_is_one_table_with_its_header_once(
+        self,
+    ):
+        elements, tables, _ = self._extract("page_split_table")
+
+        self.assertEqual(
+            [e["type"] for e in elements], ["heading", "table", "paragraph"]
+        )
+        people = [
+            [
+                f"Person {n:02d}",
+                f"07700 9{n:05d}",
+                f"{n} Station Road, Newtown",
+            ]
+            for n in range(1, 71)
+        ]
+        self.assertEqual(_rows(tables[0]), [PEOPLE_ROWS[0], *people])
+
+    def test_a_row_cut_by_a_page_break_is_one_row(self):
+        """The page cuts one row mid-cell: its type, time and author ID are
+        each split mid-word, half on each page, and its Link cell is empty on
+        the second page while every other row's says "No"."""
+        _, tables, _ = self._extract("split_row")
+
+        self.assertEqual(len(tables), 1)
+        header, *rows = _rows(tables[0])
+        self.assertEqual(header, ["Type", "Time", "Author", "Link", "Entry"])
+        self.assertEqual(len(rows), 14)
+        entry = (
+            "Statement taken from the caller and filed with the record after "
+            "the visit, with a copy sent to the duty team for review"
+        )
+        for row in rows:
+            with self.subTest(row[1]):
+                self.assertEqual(row[0], "Investigator action")
+                self.assertRegex(row[1], r"^\d\d/02/2026 \d\d:\d\d$")
+                self.assertEqual(
+                    row[2:], ["ASHWORTH, A. #1234567", "No", entry]
+                )
+
+    def test_tables_of_other_widths_or_with_text_between_stay_separate(self):
+        elements, tables, _ = self._extract("separate_tables")
+
+        self.assertEqual(
+            [e["type"] for e in elements],
+            ["heading", "table", "table", "table", "paragraph", "table"],
+        )
+        self.assertEqual(
+            [(_rows(t)[0], len(_rows(t))) for t in tables],
+            [
+                (PEOPLE_ROWS[0], 29),
+                (["Name", "Telephone"], 6),
+                (PEOPLE_ROWS[0], 29),
+                (PEOPLE_ROWS[0], 29),
+            ],
+        )
 
     def test_paragraphs_wrapped_across_lines_read_whole(self):
         """The text layer of this PDF drops the space at every wrap, as
@@ -432,7 +492,7 @@ class RealLayoutDetectionTests(NetworkBlockerMixin, SimpleTestCase):
         self.addCleanup(setattr, PdfLayoutModelManager, "_instance", None)
 
     def test_live_and_recorded_layouts_give_the_same_structure(self):
-        for name in ("bordered", "wrapped_cells"):
+        for name in ("bordered", "wrapped_cells", "split_row"):
             with self.subTest(name):
                 live = extract_document_structure(fixture_pdf(name))
                 with replayed_layouts():

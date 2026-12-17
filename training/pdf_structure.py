@@ -62,6 +62,9 @@ class _Char:
     bottom: float
     right: float
     top: float
+    # pdfium's own, not the document's: a space it puts between two runs of
+    # text on one baseline, such as neighbouring table cells.
+    generated: bool = False
 
     @property
     def centre_x(self):
@@ -112,7 +115,10 @@ class _TextLayer:
                 left, bottom, right, top = textpage.get_charbox(
                     index, loose=True
                 )
-                chars.append(_Char(text, left, bottom, right, top))
+                generated = (
+                    pdfium_c.FPDFText_IsGenerated(textpage.raw, index) == 1
+                )
+                chars.append(_Char(text, left, bottom, right, top, generated))
             self._pages[page_no] = chars
         return self._pages[page_no]
 
@@ -140,20 +146,33 @@ class _TextLayer:
     def lines_in(self, page_no, left, bottom, right, top):
         """The lines of text whose characters sit inside the box, top to bottom.
 
-        A space counts by where it starts, not its centre. Docling's boxes end
-        at the last letter, so the space that ends a wrapped line lies just
-        outside, and without it a word wrap would look like a mid-word split.
+        A letter counts when its centre is inside. A space counts when the
+        character before it does: it is that word's space. Docling's boxes
+        end at a line's last letter, sometimes part-way through it, so the
+        space ending a wrapped line lies outside, and without it a word wrap
+        would look like a word split mid-way.
         """
-        inside = [
-            char
-            for char in self._chars(page_no)
-            if left - _BOX_TOLERANCE
-            <= (char.left if char.text.isspace() else char.centre_x)
-            <= right + _BOX_TOLERANCE
-            and bottom - _BOX_TOLERANCE
-            <= char.centre_y
-            <= top + _BOX_TOLERANCE
-        ]
+
+        def centre_inside(char):
+            return (
+                left - _BOX_TOLERANCE
+                <= char.centre_x
+                <= right + _BOX_TOLERANCE
+                and bottom - _BOX_TOLERANCE
+                <= char.centre_y
+                <= top + _BOX_TOLERANCE
+            )
+
+        inside = []
+        previous_inside = False
+        for char in self._chars(page_no):
+            if char.text.isspace():
+                is_inside = previous_inside
+            else:
+                is_inside = centre_inside(char)
+            if is_inside:
+                inside.append(char)
+            previous_inside = is_inside
         lines, current = [], []
         for char in inside:
             if current and not _same_line(current[-1], char):
@@ -171,6 +190,11 @@ def _same_line(previous, char):
 
 
 def _make_line(chars):
+    # A space pdfium added after a line's last word, before the next cell's
+    # text on the same baseline, would read as the space a word wrap keeps.
+    # It ends a table cell's line where a page break cut the cell.
+    while len(chars) > 1 and chars[-1].generated and chars[-1].text.isspace():
+        chars = chars[:-1]
     text = "".join(char.text for char in chars)
     inked = [char for char in chars if not char.text.isspace()] or chars
     return _Line(
@@ -274,6 +298,8 @@ class _Cell:
 @dataclass
 class _Table:
     rows: list  # rows of _Cell, continuations included, as Docling's grid has them
+    page_no: int
+    last_page_no: int  # differs from page_no once a continuation is merged in
 
 
 def _read_text(item, layout, layer):
@@ -324,7 +350,7 @@ def _read_table(item, layout, layer):
                 )
             )
         rows.append(row)
-    return _Table(rows=rows)
+    return _Table(rows=rows, page_no=page_no, last_page_no=page_no)
 
 
 def _normalise(text):
@@ -430,6 +456,111 @@ def _set_heading_levels(blocks):
         )
         if block.level is None:
             block.kind = "paragraph"
+
+
+def _cell_preview(cell):
+    """A cell's text, roughly, for comparing cells before lines are joined."""
+    if cell.continuation:
+        return ""
+    return _normalise(
+        " ".join(line.text for line in cell.lines) or cell.fallback
+    )
+
+
+def _is_split_row(row, other_rows):
+    """
+    True when *row*, at the top of a page, is the rest of a row the page
+    break cut.
+
+    Either its first cell is empty, or it has an empty cell in a column that
+    every other row fills (a "Link" or "Type" column, say). The first test
+    alone misses a row whose first cell itself ran over the page.
+    """
+    texts = [_cell_preview(cell) for cell in row]
+    if not texts[0] and not row[0].continuation:
+        return True
+    for col, cell in enumerate(row):
+        if cell.continuation or texts[col]:
+            continue
+        if other_rows and all(
+            _cell_preview(other[col]) for other in other_rows
+        ):
+            return True
+    return False
+
+
+def _origin_cell(row, col):
+    """The cell holding the text at *col*: itself, or the one a span starts from."""
+    while col > 0 and row[col].continuation:
+        col -= 1
+    return row[col]
+
+
+def _join_split_row(row, rest):
+    """Add each cell of *rest*, the part on the next page, to *row*'s cell.
+
+    Lines, not text, are joined, so a word or date cut by the page break is
+    rejoined by the same rule as one wrapped within a page.
+    """
+    for col, cell in enumerate(rest):
+        if cell.continuation:
+            continue
+        target = _origin_cell(row, col)
+        if cell.lines:
+            target.lines = target.lines + cell.lines
+        elif cell.fallback and not target.lines:
+            target.fallback = " ".join(
+                filter(None, [target.fallback, cell.fallback])
+            )
+
+
+def _continues(table, following):
+    """True when *following* carries on *table* on the next page."""
+    return following.page_no == table.last_page_no + 1 and len(
+        following.rows[0]
+    ) == len(table.rows[0])
+
+
+def _append_continuation(table, following):
+    rows = list(following.rows)
+    first = [_cell_preview(cell) for cell in table.rows[0]]
+    if rows and [_cell_preview(cell) for cell in rows[0]] == first:
+        rows = rows[1:]  # the header row, repeated on the new page
+    if rows and _is_split_row(rows[0], table.rows + rows[1:]):
+        _join_split_row(table.rows[-1], rows[0])
+        rows = rows[1:]
+    for row in rows:
+        index = len(table.rows)
+        for cell in row:
+            cell.row = index
+        table.rows.append(row)
+    table.last_page_no = following.last_page_no
+
+
+def _merge_page_split_tables(blocks):
+    """
+    Join each table that runs over a page break back into one.
+
+    Docling reads one table per page. A table directly after another, on the
+    next page and as wide, carries it on: its first row is dropped when it
+    repeats the header, and a row the page break cut is joined back together.
+    A table with anything between it and the last, or of another width, is a
+    table of its own.
+    """
+    merged = []
+    for block in blocks:
+        previous = merged[-1] if merged else None
+        if (
+            isinstance(block, _Table)
+            and isinstance(previous, _Table)
+            and block.rows
+            and previous.rows
+            and _continues(previous, block)
+        ):
+            _append_continuation(previous, block)
+        else:
+            merged.append(block)
+    return merged
 
 
 def _line_groups(blocks):
@@ -592,7 +723,7 @@ def _write_table(table, table_index, cursor, wrap_spaces):
 
 
 def _build_structure(layout, layer):
-    blocks = _read_layout(layout, layer)
+    blocks = _merge_page_split_tables(_read_layout(layout, layer))
     _set_heading_levels(blocks)
     wrap_spaces = _keeps_wrap_spaces(_line_groups(blocks))
 
