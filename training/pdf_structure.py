@@ -55,6 +55,10 @@ _PAGE_EDGE_BAND = 0.1
 # glyph or two that pdfium reads but nothing prints.
 _MAX_MISSING_CHARS = 5
 
+# How far a line may sit above its table row's top, as a share of the line's
+# height, and still be in that row (see _row_at).
+_ROW_TOP_TOLERANCE = 0.5
+
 # Heading levels by how much larger a heading's text is than the body text's.
 # Docling gives almost every heading level 1. Below the last step, a "heading"
 # is body-sized text (see _set_heading_levels).
@@ -93,6 +97,8 @@ class _Line:
     left: float
     right: float
     height: float  # of the font, from its characters' boxes
+    top: float
+    bottom: float
 
     @property
     def char_width(self):
@@ -101,11 +107,16 @@ class _Line:
 
 
 class _TextLayer:
-    """The characters pdfium reads from each page, with their positions."""
+    """The characters pdfium reads from each page, with their positions.
+
+    It notes every character a box takes (see lines_in), so the characters no
+    box took can be found afterwards (see unclaimed_chars).
+    """
 
     def __init__(self, pdf):
         self._pdf = pdf
         self._pages = {}
+        self._claimed = {}
 
     def _chars(self, page_no):
         """Characters on 1-based page *page_no*, in the order the PDF has them."""
@@ -171,6 +182,8 @@ class _TextLayer:
         sometimes part-way through it, so without these a cut word would lose
         its last letter, and the space ending a wrapped line would be lost,
         making a word wrap look like a word split mid-way.
+
+        The characters it takes are noted as claimed.
         """
 
         def centre_inside(char):
@@ -203,18 +216,33 @@ class _TextLayer:
         for index, char in enumerate(chars):
             if char.text.isspace():
                 selected[index] = index > 0 and selected[index - 1]
-        inside = [
+        claimed = self._claimed.setdefault(page_no, set())
+        claimed.update(index for index, keep in enumerate(selected) if keep)
+        return _group_lines(
             char for char, keep in zip(chars, selected, strict=True) if keep
+        )
+
+    def unclaimed_chars(self, page_no):
+        """Characters on the page no box has taken so far, in the PDF's order."""
+        claimed = self._claimed.get(page_no, set())
+        return [
+            char
+            for index, char in enumerate(self._chars(page_no))
+            if index not in claimed
         ]
-        lines, current = [], []
-        for char in inside:
-            if current and not _same_line(current[-1], char):
-                lines.append(_make_line(current))
-                current = []
-            current.append(char)
-        if current:
+
+
+def _group_lines(chars):
+    """*chars*, in the PDF's order, as lines."""
+    lines, current = [], []
+    for char in chars:
+        if current and not _same_line(current[-1], char):
             lines.append(_make_line(current))
-        return lines
+            current = []
+        current.append(char)
+    if current:
+        lines.append(_make_line(current))
+    return lines
 
 
 def _ink(texts):
@@ -258,6 +286,8 @@ def _make_line(chars):
         left=min(char.left for char in inked),
         right=max(char.right for char in inked),
         height=median(char.top - char.bottom for char in inked),
+        top=max(char.top for char in inked),
+        bottom=min(char.bottom for char in inked),
     )
 
 
@@ -356,6 +386,7 @@ class _Table:
     rows: list  # rows of _Cell, continuations included, as Docling's grid has them
     page_no: int
     last_page_no: int  # differs from page_no once a continuation is merged in
+    box: tuple  # (left, bottom, right, top) on page_no
 
 
 def _read_text(item, layout, layer):
@@ -406,7 +437,12 @@ def _read_table(item, layout, layer):
                 )
             )
         rows.append(row)
-    return _Table(rows=rows, page_no=page_no, last_page_no=page_no)
+    return _Table(
+        rows=rows,
+        page_no=page_no,
+        last_page_no=page_no,
+        box=_bottom_left_box(layout, page_no, item.prov[0].bbox),
+    )
 
 
 def _normalise(text):
@@ -501,6 +537,187 @@ def _read_layout(layout, layer):
                 continue
             blocks.append(_read_text(item, layout, layer))
     return blocks, set_aside
+
+
+def _owners(table):
+    """The cell holding the text at each (row, col): itself, or the one a
+    span starts from."""
+    owners = {}
+    for row in table.rows:
+        for cell in row:
+            if cell.continuation:
+                continue
+            for row_index in range(cell.row, cell.row + cell.rowspan):
+                for col in range(cell.col, cell.end_col):
+                    owners.setdefault((row_index, col), cell)
+    return owners
+
+
+def _row_tops(table):
+    """Where each row starts: the top of its first line, by row index.
+
+    Taken from the column with the most rows of exactly one line (a type or
+    time column, say), since a tall column's first line may be one that
+    belongs to the row above. A row with nothing in that column takes the
+    middle of its other cells' tops. A row with no lines has no top.
+    """
+
+    def single(cell):
+        return cell.rowspan == 1 and cell.colspan == 1 and len(cell.lines) == 1
+
+    starting = [
+        [cell for cell in row if not cell.continuation and cell.lines]
+        for row in table.rows
+    ]
+    counts = Counter(
+        cell.col for cells in starting for cell in cells if single(cell)
+    )
+    anchor = (
+        min(counts, key=lambda col: (-counts[col], col)) if counts else None
+    )
+    tops = {}
+    for row_index, cells in enumerate(starting):
+        own = [cell for cell in cells if cell.col == anchor]
+        if own:
+            tops[row_index] = max(line.top for line in own[0].lines)
+        elif cells:
+            tops[row_index] = median(
+                max(line.top for line in cell.lines) for cell in cells
+            )
+    return tops
+
+
+def _row_at(row_tops, line):
+    """The row whose top is the nearest at or above *line*, or None."""
+    reach = line.top - _ROW_TOP_TOLERANCE * line.height
+    above = [(top, row) for row, top in row_tops.items() if top >= reach]
+    return min(above)[1] if above else None
+
+
+def _col_starts(table):
+    """Where each column starts: the leftmost of its own cells' boxes."""
+    starts = {}
+    for row in table.rows:
+        for cell in row:
+            if cell.continuation or cell.colspan != 1 or cell.left is None:
+                continue
+            starts[cell.col] = min(starts.get(cell.col, cell.left), cell.left)
+    return starts
+
+
+def _col_at(starts, x):
+    """The column that *x* falls in: the last to start at or before it."""
+    started = [
+        col for col, start in starts.items() if start <= x + _BOX_TOLERANCE
+    ]
+    if not started:
+        return min(starts, key=starts.get)
+    return max(started, key=starts.get)
+
+
+def _top_down(lines):
+    return sorted(lines, key=lambda line: -line.top)
+
+
+def _place_missed_text(table, layer, owners, row_tops):
+    """
+    Put text-layer lines inside *table*'s box that no box took into their cell.
+
+    Docling's table model can leave out lines of a tall cell in a table without
+    borders. Each line goes in the column it falls in, by where the columns
+    start, and the row whose top is nearest above it, among the cell's lines
+    from top to bottom. A line in no row, or a table with a column whose start
+    isn't known, stays out, and the coverage check sees it.
+    """
+    starts = _col_starts(table)
+    if len(starts) < len(table.rows[0]) or not row_tops:
+        return
+    left, bottom, right, top = table.box
+    by_col, col = {}, None
+    for char in layer.unclaimed_chars(table.page_no):
+        # A space goes where the character before it went.
+        if not char.text.isspace():
+            inside = (
+                left - _BOX_TOLERANCE
+                <= char.centre_x
+                <= right + _BOX_TOLERANCE
+                and bottom - _BOX_TOLERANCE
+                <= char.centre_y
+                <= top + _BOX_TOLERANCE
+            )
+            col = _col_at(starts, char.centre_x) if inside else None
+        if col is not None:
+            by_col.setdefault(col, []).append(char)
+    for col, chars in by_col.items():
+        for line in _group_lines(chars):
+            row = _row_at(row_tops, line)
+            cell = owners.get((row, col))
+            if cell is not None:
+                cell.lines = _top_down([*cell.lines, line])
+
+
+def _move_slipped_lines(table, owners, row_tops):
+    """
+    Move a tall cell's last lines that Docling put in the row below back up.
+
+    Lines at the top of a cell that sit above its row's top belong to the row
+    above, in the same column, when they are nearer that cell's last line than
+    the rest of their own cell. Without that test, a table whose cells are
+    centred vertically would lose the top of every tall cell to the row
+    above, since a tall cell there starts above its row's one-line cells.
+    """
+    for row in table.rows:
+        for cell in row:
+            if cell.continuation or cell.rowspan != 1 or not cell.lines:
+                continue
+            lines = _top_down(cell.lines)
+            slipped, target = [], None
+            for line in lines:
+                row_index = _row_at(row_tops, line)
+                if row_index is None or row_index >= cell.row:
+                    break
+                if target not in (None, row_index):
+                    break
+                target = row_index
+                slipped.append(line)
+            if not slipped:
+                continue
+            above = owners.get((target, cell.col))
+            if above is None or (
+                above.row,
+                above.col,
+                above.end_col,
+                above.rowspan,
+            ) != (target, cell.col, cell.end_col, 1):
+                continue
+            rest = lines[len(slipped) :]
+            gap_up = (
+                min(line.bottom for line in above.lines) - slipped[0].top
+                if above.lines
+                else float("inf")
+            )
+            gap_down = (
+                slipped[-1].bottom - rest[0].top if rest else float("inf")
+            )
+            if gap_up > gap_down + _BOX_TOLERANCE:
+                continue
+            above.lines = _top_down([*above.lines, *slipped])
+            cell.lines = rest
+
+
+def _repair_tables(blocks, layer):
+    """Put the text Docling's table model misplaced back in its cells.
+
+    Runs once every box has taken its text, and before tables split across
+    pages are merged, while each table is on one page.
+    """
+    for block in blocks:
+        if not isinstance(block, _Table) or not block.rows:
+            continue
+        owners = _owners(block)
+        row_tops = _row_tops(block)
+        _place_missed_text(block, layer, owners, row_tops)
+        _move_slipped_lines(block, owners, row_tops)
 
 
 def _set_heading_levels(blocks):
@@ -814,6 +1031,7 @@ def _write_table(table, table_index, cursor, wrap_spaces):
 
 def _build_structure(layout, layer):
     blocks, set_aside = _read_layout(layout, layer)
+    _repair_tables(blocks, layer)
     blocks, repeated_headers = _merge_page_split_tables(blocks)
     set_aside.extend(repeated_headers)
     _set_heading_levels(blocks)
