@@ -32,6 +32,8 @@ FIXTURES = [
     "page_split_table",
     "split_row",
     "separate_tables",
+    "borderless_log",
+    "centred_log",
 ]
 
 # The invented content the fixtures were built from (fixtures/pdf/build_fixtures.py).
@@ -53,6 +55,24 @@ TWO_COLUMN_PARAGRAPHS = [
     "Sunday in April, with cake donated by the bakery on Kings Avenue.",
     "Parking behind the hall stays closed until the resurfacing is "
     "finished, so visitors are asked to use the car park on Church View.",
+]
+LOG_ROWS = [
+    ["Type", "Time", "Entry"],
+    [
+        "Investigator action",
+        "01/02/2026 09:00",
+        "Statement taken from the caller and filed with the record after the "
+        "visit, with a copy sent to the duty team for review the next morning.",
+    ],
+    ["Attendance", "01/02/2026 09:25", "Officer attended the address."],
+    [
+        "Enquiry",
+        "02/02/2026 14:10",
+        "House-to-house enquiries made along Mill Lane and Station Road. No "
+        "one at numbers 4 to 12 saw the van, and the occupant of number 14 "
+        "was away until the weekend, so a card was left asking them to call.",
+    ],
+    ["Closure", "03/02/2026 16:45", "Closed with no further action."],
 ]
 WORD_CELL_KEYS = {
     "row",
@@ -404,14 +424,19 @@ class CoverageCheckTests(NetworkBlockerMixin, SimpleTestCase):
         self.assertIn("(1 pages)", log)
         self.assertNotIn("No further action", log)
 
-    def test_a_cell_the_layout_reads_empty_falls_back_to_plain_text(self):
-        def empty_a_cell(layout):
-            cell = _layout_cell(layout, "12 Mill Lane, Newtown NT1 1AB")
-            cell.text = ""
-            cell.bbox = None
+    def test_text_outside_every_table_still_falls_back(self):
+        """A tall cell's lines Docling missed, below the table's own box,
+        are in no table to put them back in."""
+
+        def miss_lines_below_the_table(layout):
+            _miss_last_entry_lines(layout)
+            # The table's box ends above the missed lines (bottom-left origin).
+            layout.tables[0].prov[0].bbox.b = 630
 
         with self.assertLogs("training.pdf_structure", "WARNING"):
-            result = self._extract_edited("bordered", empty_a_cell)
+            result = self._extract_edited(
+                "borderless_log", miss_lines_below_the_table
+            )
 
         self.assertEqual(result, (None, None))
 
@@ -451,6 +476,85 @@ class CoverageCheckTests(NetworkBlockerMixin, SimpleTestCase):
         self.assertEqual(
             _rows(tables[0])[1][2], "12 Mill Lane, Newtown NT1 1AB"
         )
+
+
+# Each line of the log fixtures is 12.3pt tall, and its cells' boxes have a
+# top-left origin.
+_LOG_LINE = 12.3
+
+
+def _miss_last_entry_lines(layout):
+    """Shrink the Enquiry entry's box to its first two of five lines, as
+    Docling's table model does when it misses a tall cell's lines."""
+    cell = _layout_cell(layout, LOG_ROWS[3][2])
+    cell.bbox.b = cell.bbox.t + 2 * _LOG_LINE
+
+
+def _slip_last_entry_line(layout):
+    """Put the first entry's last line in the next row's box, as Docling's
+    table model does with a tall cell's last line."""
+    tall = _layout_cell(layout, LOG_ROWS[1][2])
+    below = _layout_cell(layout, LOG_ROWS[2][2])
+    tall.bbox.b = tall.bbox.t + 2 * _LOG_LINE
+    below.bbox.t = tall.bbox.b
+
+
+class TableRepairTests(NetworkBlockerMixin, SimpleTestCase):
+    """Text Docling's table model puts in no cell, or in the row below, goes
+    back in its own cell."""
+
+    def _extract_edited(self, name, edit):
+        with replayed_layouts(_EditedLayoutConverter(edit)):
+            with self.assertNoLogs("training.pdf_structure", "WARNING"):
+                elements, tables, full_text = extract_document_structure(
+                    fixture_pdf(name)
+                )
+        self.assertIsNotNone(elements, f"{name} fell back to plain text")
+        return elements, tables, full_text
+
+    def test_a_tall_cells_missed_lines_go_back_in_it_in_order(self):
+        elements, tables, _ = self._extract_edited(
+            "borderless_log", _miss_last_entry_lines
+        )
+
+        self.assertEqual(
+            [e["type"] for e in elements], ["heading", "table", "paragraph"]
+        )
+        self.assertEqual(_rows(tables[0]), LOG_ROWS)
+
+    def test_a_tall_cells_last_line_in_the_next_row_moves_back(self):
+        _, tables, _ = self._extract_edited(
+            "borderless_log", _slip_last_entry_line
+        )
+
+        self.assertEqual(_rows(tables[0]), LOG_ROWS)
+
+    def test_both_repairs_in_one_table(self):
+        def miss_and_slip(layout):
+            _miss_last_entry_lines(layout)
+            _slip_last_entry_line(layout)
+
+        _, tables, _ = self._extract_edited("borderless_log", miss_and_slip)
+
+        self.assertEqual(_rows(tables[0]), LOG_ROWS)
+
+    def test_a_cell_the_layout_reads_empty_gets_its_text_back(self):
+        def empty_a_cell(layout):
+            cell = _layout_cell(layout, "12 Mill Lane, Newtown NT1 1AB")
+            cell.text = ""
+            cell.bbox = None
+
+        _, tables, _ = self._extract_edited("bordered", empty_a_cell)
+
+        self.assertEqual(_rows(tables[0]), PEOPLE_ROWS)
+
+    def test_a_tall_cell_centred_in_its_row_keeps_its_first_line(self):
+        """Centred, the first entry starts a line above its row's Type and
+        Time, but runs on into its own next line rather than on from the
+        cell above, so it isn't a line slipped from that row."""
+        _, tables, _ = self._extract_edited("centred_log", lambda layout: None)
+
+        self.assertEqual(_rows(tables[0])[1], LOG_ROWS[1])
 
 
 class RunningHeaderNeverMarkedTests(NetworkBlockerMixin, SimpleTestCase):

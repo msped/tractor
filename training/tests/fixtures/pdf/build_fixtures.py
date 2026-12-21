@@ -4,9 +4,9 @@ Build the PDF fixtures and record Docling's layout of each.
 Run from the repository root, with the layout models downloaded
 (`python manage.py download_pdf_layout_models`):
 
-    python training/tests/fixtures/pdf/build_fixtures.py
+    python training/tests/fixtures/pdf/build_fixtures.py [name ...]
 
-Each fixture is written as <name>.pdf, from the HTML below, with
+Name fixtures to build only those. Each fixture is written as <name>.pdf, from the HTML below, with
 <name>.layout.json beside it: the layout Docling found, which the tests replay
 instead of running Docling. Rebuild them after upgrading Docling or WeasyPrint.
 
@@ -208,6 +208,41 @@ def _split_rows():
     )
 
 
+# An enquiry log without borders whose entries run to several lines: the shape
+# where Docling's table model can leave a tall cell's lines out, or put its last
+# line in the row below. Its rows' tops line up with the Type column's one line.
+BORDERLESS_LOG_ROWS = [
+    (
+        "Investigator action",
+        "01/02/2026 09:00",
+        "Statement taken from the caller and filed with the record after the "
+        "visit, with a copy sent to the duty team for review the next morning.",
+    ),
+    ("Attendance", "01/02/2026 09:25", "Officer attended the address."),
+    (
+        "Enquiry",
+        "02/02/2026 14:10",
+        "House-to-house enquiries made along Mill Lane and Station Road. No "
+        "one at numbers 4 to 12 saw the van, and the occupant of number 14 "
+        "was away until the weekend, so a card was left asking them to call.",
+    ),
+    ("Closure", "03/02/2026 16:45", "Closed with no further action."),
+]
+
+
+def _borderless_log(css=""):
+    rows = "".join(
+        f"<tr><td>{kind}</td><td>{when}</td><td>{entry}</td></tr>"
+        for kind, when, entry in BORDERLESS_LOG_ROWS
+    )
+    return _page(
+        BORDERLESS + " td:last-child { width: 55%; }" + css,
+        f"""<h1>Enquiry Log</h1>
+        <table><tr><th>Type</th><th>Time</th><th>Entry</th></tr>{rows}</table>
+        <p>{CLOSING}</p>""",
+    )
+
+
 # Tables on consecutive pages that are not one table: different widths, and a
 # paragraph between two of the same width.
 def _separate_tables():
@@ -255,6 +290,10 @@ FIXTURES = {
     "page_split_table": _page_split_table(),
     "split_row": _split_rows(),
     "separate_tables": _separate_tables(),
+    "borderless_log": _borderless_log(),
+    # The same log with each cell centred in its row, as a browser prints a
+    # table by default: a tall entry starts above its row's Type and Time.
+    "centred_log": _borderless_log("th, td { vertical-align: middle; }"),
     "hyphen": _page(
         "p { width: 225px; }",
         f"<h1>Visit Note</h1><p>{HYPHEN_TEXT}</p>",
@@ -270,8 +309,11 @@ def main():
 
     from training.loader import PDF_LAYOUT_MODELS_PATH, _load_pdf_layout_model
 
+    # Names on the command line build only those fixtures.
+    names = sys.argv[1:] or list(FIXTURES)
     converter = _load_pdf_layout_model(PDF_LAYOUT_MODELS_PATH)
-    for name, html in FIXTURES.items():
+    for name in names:
+        html = FIXTURES[name]
         pdf_path = HERE / f"{name}.pdf"
         HTML(string=html).write_pdf(pdf_path)
         layout = converter.convert(str(pdf_path)).document
