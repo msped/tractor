@@ -296,6 +296,24 @@ def _label_value():
     )
 
 
+# Paragraphs that run over page breaks. With no page header or footer between
+# its halves, Docling joins one back together.
+def _page_split_paragraphs():
+    paragraphs = "".join(
+        f"<p>Visit {n} was made to {n} Station Road, where the occupant said "
+        + "that the van had been parked outside since the weekend and that "
+        "nobody had been seen near it, although the engine was heard running "
+        "late in the evening and again before it was light. "
+        * 3
+        + "The visit was logged.</p>"
+        for n in range(1, 19)
+    )
+    return _page(
+        "@page { @top-center { content: none } @bottom-right { content: none } }",
+        f"<h1>Visit Statements</h1>{paragraphs}",
+    )
+
+
 # Tables on consecutive pages that are not one table: different widths, and a
 # paragraph between two of the same width.
 def _separate_tables():
@@ -341,6 +359,7 @@ FIXTURES = {
     "wrapped_cells": _wrapped_cells(),
     "running_header": _running_header(),
     "page_split_table": _page_split_table(),
+    "page_split_paragraphs": _page_split_paragraphs(),
     "split_row": _split_rows(),
     "separate_tables": _separate_tables(),
     "borderless_log": _borderless_log(),

@@ -491,18 +491,21 @@ def _walk_docx(path: str, labels=None):
     return elements, tables_data, cursor.build_full_text(), highlights
 
 
-def extract_document_structure(path: str):
+def extract_document_structure(path: str, is_cancelled=None):
     """Extract headings, paragraphs, and tables from a DOCX or PDF file.
 
     Returns (elements, tables, full_text) on success, or (None, None) for
     other paths, parse failures, and a PDF that can't be read as structured
     (the caller reads its text with pypdf instead).
+
+    ``is_cancelled`` is a no-argument callable checked between chunks of a
+    PDF's pages. Once it returns True the PDF comes back as unreadable.
     """
     if path.lower().endswith(".pdf"):
         # Imported here: pdf_structure builds on _PositionCursor above.
         from .pdf_structure import extract_pdf_structure
 
-        result = extract_pdf_structure(path)
+        result = extract_pdf_structure(path, is_cancelled)
         return result if result is not None else (None, None)
 
     result = _walk_docx(path)

@@ -41,8 +41,8 @@ def extract_entities_from_text(
     Pass a custom ExtractionPipeline via ``pipeline`` to override the default
     (useful in tests — no model manager mocking required).
 
-    ``is_cancelled`` is a no-argument callable checked before the detectors
-    start and between Gemma chunks. Once it returns True the work stops early
+    ``is_cancelled`` is a no-argument callable checked between chunks of a
+    PDF's pages, before the detectors start and between Gemma chunks. Once it returns True the work stops early
     and the suggestions returned are incomplete: the caller must discard them.
 
     ``document_name`` only labels the Gemma and gap-fill log lines.
@@ -71,7 +71,7 @@ def extract_entities_from_text(
         )
 
     # Try structure extraction for DOCX files first
-    structure_result = extract_document_structure(path)
+    structure_result = extract_document_structure(path, is_cancelled)
 
     if structure_result[0] is not None:
         # DOCX file - use python-docx extraction
