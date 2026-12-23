@@ -230,6 +230,17 @@ RETENTION_WARNING_DAYS = int(os.environ.get("RETENTION_WARNING_DAYS", 30))
 # existing model, whose ceiling is fixed in its own config.
 SPANCAT_MAX_SPAN_TOKENS = int(os.environ.get("SPANCAT_MAX_SPAN_TOKENS", 40))
 
+# Pages of a PDF given to Docling's layout detection at a time. Its memory
+# grows with the pages converted at once (about 55MB each, on top of about
+# 1.3GB, in early tests), so this caps what a long PDF can take. The result is
+# the same whatever the size (see training.pdf_structure._detect_layout).
+PDF_STRUCTURE_PAGE_CHUNK = int(os.environ.get("PDF_STRUCTURE_PAGE_CHUNK", 20))
+# A PDF with more pages than this skips layout detection and is read as plain
+# text, because detection and the detectors after it share one task's time
+# limit (Q_CLUSTER["timeout"]). 0 turns layout detection off. Provisional
+# until it's timed on a real host (#265).
+PDF_STRUCTURE_MAX_PAGES = int(os.environ.get("PDF_STRUCTURE_MAX_PAGES", 200))
+
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://ollama:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "gemma4:e4b")
 OLLAMA_ENABLED = os.environ.get("OLLAMA_ENABLED", "False").lower() in (

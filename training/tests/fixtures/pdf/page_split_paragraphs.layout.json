@@ -1,0 +1,640 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "page_split_paragraphs",
+  "origin": {
+    "mimetype": "application/pdf",
+    "binary_hash": 9529580830766403442,
+    "filename": "page_split_paragraphs.pdf"
+  },
+  "furniture": {
+    "self_ref": "#/furniture",
+    "children": [],
+    "content_layer": "furniture",
+    "name": "_root_",
+    "label": "unspecified"
+  },
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      },
+      {
+        "$ref": "#/texts/3"
+      },
+      {
+        "$ref": "#/texts/4"
+      },
+      {
+        "$ref": "#/texts/5"
+      },
+      {
+        "$ref": "#/texts/6"
+      },
+      {
+        "$ref": "#/texts/7"
+      },
+      {
+        "$ref": "#/texts/8"
+      },
+      {
+        "$ref": "#/texts/9"
+      },
+      {
+        "$ref": "#/texts/10"
+      },
+      {
+        "$ref": "#/texts/11"
+      },
+      {
+        "$ref": "#/texts/12"
+      },
+      {
+        "$ref": "#/texts/13"
+      },
+      {
+        "$ref": "#/texts/14"
+      },
+      {
+        "$ref": "#/texts/15"
+      },
+      {
+        "$ref": "#/texts/16"
+      },
+      {
+        "$ref": "#/texts/17"
+      },
+      {
+        "$ref": "#/texts/18"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  },
+  "groups": [],
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "section_header",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 764.7813294378125,
+            "r": 233.455019322,
+            "b": 740.2076019858125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            16
+          ]
+        }
+      ],
+      "orig": "Visit Statements",
+      "text": "Visit Statements",
+      "level": 1
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 725.4669678678125,
+            "r": 512.1109745459996,
+            "b": 639.4490674638125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            630
+          ]
+        }
+      ],
+      "orig": "Visit 1 was made to 1 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 1 was made to 1 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 628.4469483678125,
+            "r": 512.1109745459996,
+            "b": 542.4290479638125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            630
+          ]
+        }
+      ],
+      "orig": "Visit 2 was made to 2 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 2 was made to 2 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/3",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 531.4269288678125,
+            "r": 512.1109745459996,
+            "b": 445.40902846381255,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            630
+          ]
+        }
+      ],
+      "orig": "Visit 3 was made to 3 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 3 was made to 3 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/4",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 434.40690936781255,
+            "r": 512.1109745459996,
+            "b": 348.3890089638125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            630
+          ]
+        }
+      ],
+      "orig": "Visit 4 was made to 4 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 4 was made to 4 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/5",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 337.3868898678125,
+            "r": 512.1109745459996,
+            "b": 251.36898946381257,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            630
+          ]
+        }
+      ],
+      "orig": "Visit 5 was made to 5 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 5 was made to 5 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/6",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 240.36687036781257,
+            "r": 512.1109745459996,
+            "b": 154.34896996381258,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            630
+          ]
+        }
+      ],
+      "orig": "Visit 6 was made to 6 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 6 was made to 6 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/7",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 143.34685086781246,
+            "r": 512.1109745459996,
+            "b": 81.90609871381253,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            454
+          ]
+        },
+        {
+          "page_no": 2,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 779.5248491178126,
+            "r": 509.06410972199956,
+            "b": 754.9498197138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            455,
+            630
+          ]
+        }
+      ],
+      "orig": "Visit 7 was made to 7 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 7 was made to 7 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/8",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 2,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 743.9477006178125,
+            "r": 512.1109745459996,
+            "b": 657.9298002138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            630
+          ]
+        }
+      ],
+      "orig": "Visit 8 was made to 8 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 8 was made to 8 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/9",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 2,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 646.9276811178125,
+            "r": 512.1109745459996,
+            "b": 560.9097807138126,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            630
+          ]
+        }
+      ],
+      "orig": "Visit 9 was made to 9 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 9 was made to 9 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/10",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 2,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 549.9076616178126,
+            "r": 517.4017398179996,
+            "b": 463.88976121381245,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            632
+          ]
+        }
+      ],
+      "orig": "Visit 10 was made to 10 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 10 was made to 10 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/11",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 2,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 452.88764136781253,
+            "r": 515.7738120419996,
+            "b": 366.8697417138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            632
+          ]
+        }
+      ],
+      "orig": "Visit 11 was made to 11 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 11 was made to 11 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/12",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 2,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 355.86762186781255,
+            "r": 517.4017398179996,
+            "b": 269.8497222138126,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            632
+          ]
+        }
+      ],
+      "orig": "Visit 12 was made to 12 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 12 was made to 12 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/13",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 2,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 258.84760236781256,
+            "r": 517.4017398179996,
+            "b": 172.82970271381248,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            632
+          ]
+        }
+      ],
+      "orig": "Visit 13 was made to 13 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 13 was made to 13 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/14",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 2,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 161.82758286781245,
+            "r": 517.4017398179996,
+            "b": 75.8096832138126,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            632
+          ]
+        }
+      ],
+      "orig": "Visit 14 was made to 14 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 14 was made to 14 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/15",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 3,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 779.5248491178126,
+            "r": 517.4017398179996,
+            "b": 693.5069487138126,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            632
+          ]
+        }
+      ],
+      "orig": "Visit 15 was made to 15 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 15 was made to 15 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/16",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 3,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 682.5048288678125,
+            "r": 517.4017398179996,
+            "b": 596.4869292138126,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            632
+          ]
+        }
+      ],
+      "orig": "Visit 16 was made to 16 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 16 was made to 16 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/17",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 3,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 585.4848093678125,
+            "r": 517.4017398179996,
+            "b": 499.4669097138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            632
+          ]
+        }
+      ],
+      "orig": "Visit 17 was made to 17 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 17 was made to 17 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    },
+    {
+      "self_ref": "#/texts/18",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 3,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 488.4647898678125,
+            "r": 517.4017398179996,
+            "b": 402.4468902138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            632
+          ]
+        }
+      ],
+      "orig": "Visit 18 was made to 18 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged.",
+      "text": "Visit 18 was made to 18 Station Road, where the occupant said that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. that the van had been parked outside since the weekend and that nobody had been seen near it, although the engine was heard running late in the evening and again before it was light. The visit was logged."
+    }
+  ],
+  "pictures": [],
+  "tables": [],
+  "key_value_items": [],
+  "form_items": [],
+  "pages": {
+    "1": {
+      "size": {
+        "width": 595.2755737304688,
+        "height": 841.8897705078125
+      },
+      "page_no": 1
+    },
+    "2": {
+      "size": {
+        "width": 595.2755737304688,
+        "height": 841.8897705078125
+      },
+      "page_no": 2
+    },
+    "3": {
+      "size": {
+        "width": 595.2755737304688,
+        "height": 841.8897705078125
+      },
+      "page_no": 3
+    }
+  }
+}

@@ -3,7 +3,7 @@ import tempfile
 from types import SimpleNamespace
 from unittest import skipUnless
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from training.extraction import (
     DocumentStructure,
@@ -30,6 +30,7 @@ FIXTURES = [
     "hyphen",
     "running_header",
     "page_split_table",
+    "page_split_paragraphs",
     "split_row",
     "separate_tables",
     "borderless_log",
@@ -383,8 +384,8 @@ class _EditedLayoutConverter(ReplayedLayoutConverter):
         super().__init__()
         self.edit = edit
 
-    def convert(self, path):
-        result = super().convert(path)
+    def convert(self, path, page_range):
+        result = super().convert(path, page_range)
         self.edit(result.document)
         return result
 
@@ -566,8 +567,8 @@ class RunningHeaderNeverMarkedTests(NetworkBlockerMixin, SimpleTestCase):
         converter = ReplayedLayoutConverter()
         replay = converter.convert
 
-        def convert_without_marked_header(path):
-            result = replay(path)
+        def convert_without_marked_header(path, page_range):
+            result = replay(path, page_range)
             for item, _ in result.document.iterate_items(
                 included_content_layers={ContentLayer.FURNITURE}
             ):
@@ -584,12 +585,113 @@ class RunningHeaderNeverMarkedTests(NetworkBlockerMixin, SimpleTestCase):
         self.assertNotIn("PRIVATE", full_text)
 
 
+class PageChunkTests(NetworkBlockerMixin, SimpleTestCase):
+    """A long PDF's layout is read some pages at a time."""
+
+    def _extract(self, name, chunk, is_cancelled=None):
+        with override_settings(PDF_STRUCTURE_PAGE_CHUNK=chunk):
+            with replayed_layouts() as (converter, _):
+                result = extract_document_structure(
+                    fixture_pdf(name), is_cancelled
+                )
+        return result, converter.page_ranges
+
+    def test_pages_are_converted_a_chunk_at_a_time(self):
+        _, page_ranges = self._extract("page_split_table", chunk=2)
+
+        self.assertEqual(page_ranges, [(1, 2), (3, 3)])
+
+    def test_the_chunk_size_doesnt_change_the_structure(self):
+        for name in (
+            "page_split_table",
+            "page_split_paragraphs",
+            "running_header",
+            "separate_tables",
+            "split_row",
+        ):
+            whole, page_ranges = self._extract(name, chunk=20)
+            self.assertEqual(len(page_ranges), 1)
+            self.assertIsNotNone(whole[0], f"{name} fell back to plain text")
+            for chunk in (1, 2):
+                with self.subTest(name, chunk=chunk):
+                    chunked, _ = self._extract(name, chunk)
+                    self.assertEqual(chunked, whole)
+
+    def test_a_table_over_a_chunks_end_is_one_table(self):
+        (_, tables, _), _ = self._extract("page_split_table", chunk=1)
+
+        self.assertEqual(len(tables), 1)
+        self.assertEqual(len(_rows(tables[0])), 71)
+
+    def test_a_paragraph_over_a_chunks_end_is_one_paragraph(self):
+        """Docling joins its halves itself only when it sees both pages."""
+        (elements, _, _), _ = self._extract("page_split_paragraphs", chunk=1)
+
+        paragraphs = [e["text"] for e in elements if e["type"] == "paragraph"]
+        self.assertEqual(len(paragraphs), 18)
+        for number, text in enumerate(paragraphs, start=1):
+            with self.subTest(number):
+                self.assertTrue(text.startswith(f"Visit {number} was made"))
+                self.assertTrue(text.endswith("The visit was logged."))
+
+    def test_cancelling_between_chunks_stops_the_conversion(self):
+        checks = iter([False, True])
+
+        with self.assertNoLogs("training.pdf_structure", "WARNING"):
+            result, page_ranges = self._extract(
+                "page_split_table", 1, lambda: next(checks)
+            )
+
+        self.assertEqual(result, (None, None))
+        self.assertEqual(page_ranges, [(1, 1)])
+
+    @override_settings(PDF_STRUCTURE_PAGE_CHUNK=1)
+    def test_processing_cancelled_between_chunks_skips_the_detectors(self):
+        seen = []
+        pipeline = ExtractionPipeline(
+            stages=[lambda text: seen.append(text) or []]
+        )
+
+        with replayed_layouts() as (converter, _):
+            extract_entities_from_text(
+                fixture_pdf("page_split_table"),
+                pipeline=pipeline,
+                is_cancelled=lambda: bool(converter.page_ranges),
+            )
+
+        self.assertEqual(converter.page_ranges, [(1, 1)])
+        self.assertEqual(seen, [])
+
+
+class PageLimitTests(NetworkBlockerMixin, SimpleTestCase):
+    """page_split_table has three pages."""
+
+    @override_settings(PDF_STRUCTURE_MAX_PAGES=2)
+    def test_a_pdf_over_the_limit_is_read_as_plain_text(self):
+        with replayed_layouts() as (_, load):
+            with self.assertLogs("training.pdf_structure", "WARNING") as logs:
+                ds = extract_document(fixture_pdf("page_split_table"))
+
+        load.assert_not_called()
+        self.assertFalse(ds.is_structured)
+        self.assertIn("Person 70", ds.full_text)
+        self.assertIn("(3 pages)", logs.output[0])
+        self.assertIn("over PDF_STRUCTURE_MAX_PAGES (2)", logs.output[0])
+
+    @override_settings(PDF_STRUCTURE_MAX_PAGES=3)
+    def test_a_pdf_at_the_limit_is_structured(self):
+        with replayed_layouts():
+            ds = extract_document(fixture_pdf("page_split_table"))
+
+        self.assertTrue(ds.is_structured)
+
+
 class _FailingConverter:
     def __init__(self, error=None, status="success"):
         self.error = error
         self.status = status
 
-    def convert(self, path):
+    def convert(self, path, page_range):
         if self.error:
             raise self.error
         return SimpleNamespace(
@@ -697,6 +799,15 @@ class RealLayoutDetectionTests(NetworkBlockerMixin, SimpleTestCase):
         for name in ("bordered", "wrapped_cells", "split_row"):
             with self.subTest(name):
                 live = extract_document_structure(fixture_pdf(name))
+                with replayed_layouts():
+                    recorded = extract_document_structure(fixture_pdf(name))
+                self.assertEqual(live, recorded)
+
+    def test_live_chunks_give_the_same_structure_as_the_whole_recording(self):
+        for name in ("page_split_paragraphs", "split_row"):
+            with self.subTest(name):
+                with override_settings(PDF_STRUCTURE_PAGE_CHUNK=1):
+                    live = extract_document_structure(fixture_pdf(name))
                 with replayed_layouts():
                     recorded = extract_document_structure(fixture_pdf(name))
                 self.assertEqual(live, recorded)

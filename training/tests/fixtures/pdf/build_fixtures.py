@@ -243,6 +243,77 @@ def _borderless_log(css=""):
     )
 
 
+# A report's details as label/value pairs in tables without borders, as report
+# software prints them: one pair per row, and an author block of two pairs per
+# row whose values run to two lines.
+LABEL_VALUE_DETAILS = [
+    ("Report no.:", "26000012345"),
+    ("Dispatch type:", "Scheduled"),
+    ("Occurrence type:", "Noise complaint"),
+    ("Occurrence time:", "18/01/2026 22:10 - 18/01/2026 22:30"),
+    ("Reported time:", "18/01/2026 22:35"),
+    ("Place:", "MILL LANE / STATION ROAD JUNCTION, NEWTOWN NT1"),
+    ("Source:", "Telephone"),
+    ("Priority:", "Routine"),
+    ("Status:", "Ongoing"),
+    ("Summary:", "Noise complaint recorded; caller appears as witness."),
+]
+LABEL_VALUE_AUTHOR = [
+    (
+        ("Author:", "#1234567\nASHWORTH, ALICE"),
+        ("Report time:", "19/01/2026 12:00"),
+    ),
+    (
+        ("Entered by:", "#7654321\nBRAMLEY, BEN"),
+        ("Entered time:", "19/01/2026 12:05"),
+    ),
+]
+
+
+def _label_value():
+    details = "".join(
+        f'<tr><td class="label">{label}</td><td>{value}</td></tr>'
+        for label, value in LABEL_VALUE_DETAILS
+    )
+    author = "".join(
+        "<tr>"
+        + "".join(
+            f'<td class="label">{label}</td>'
+            f'<td style="white-space: pre-line">{value}</td>'
+            for label, value in pairs
+        )
+        + "</tr>"
+        for pairs in LABEL_VALUE_AUTHOR
+    )
+    return _page(
+        BORDERLESS
+        + " .label { font-weight: bold; width: 22%; }"
+        + " .author .label { width: 15%; }",
+        f"""<h1>Occurrence Report</h1>
+        <table>{details}</table>
+        <table class="author">{author}</table>
+        <p>{CLOSING}</p>""",
+    )
+
+
+# Paragraphs that run over page breaks. With no page header or footer between
+# its halves, Docling joins one back together.
+def _page_split_paragraphs():
+    paragraphs = "".join(
+        f"<p>Visit {n} was made to {n} Station Road, where the occupant said "
+        + "that the van had been parked outside since the weekend and that "
+        "nobody had been seen near it, although the engine was heard running "
+        "late in the evening and again before it was light. "
+        * 3
+        + "The visit was logged.</p>"
+        for n in range(1, 19)
+    )
+    return _page(
+        "@page { @top-center { content: none } @bottom-right { content: none } }",
+        f"<h1>Visit Statements</h1>{paragraphs}",
+    )
+
+
 # Tables on consecutive pages that are not one table: different widths, and a
 # paragraph between two of the same width.
 def _separate_tables():
@@ -288,12 +359,14 @@ FIXTURES = {
     "wrapped_cells": _wrapped_cells(),
     "running_header": _running_header(),
     "page_split_table": _page_split_table(),
+    "page_split_paragraphs": _page_split_paragraphs(),
     "split_row": _split_rows(),
     "separate_tables": _separate_tables(),
     "borderless_log": _borderless_log(),
     # The same log with each cell centred in its row, as a browser prints a
     # table by default: a tall entry starts above its row's Type and Time.
     "centred_log": _borderless_log("th, td { vertical-align: middle; }"),
+    "label_value": _label_value(),
     "hyphen": _page(
         "p { width: 225px; }",
         f"<h1>Visit Note</h1><p>{HYPHEN_TEXT}</p>",

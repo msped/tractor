@@ -15,10 +15,13 @@ way they read a Word file.
 
 import logging
 import os
+import re
 from collections import Counter
 from dataclasses import dataclass
 from html import escape as html_escape
 from statistics import median
+
+from django.conf import settings
 
 from .extraction import _PositionCursor
 from .loader import PdfLayoutModelManager
@@ -38,8 +41,8 @@ _WRAP_SPACES_MIN = 3
 _WRAP_SPACES_SHARE = 0.2
 
 # Docling labels left out, as Word headers, footers and images are. Page
-# headers and footers are in Docling's furniture layer, which iterate_items()
-# doesn't visit, but a stray one in the body is dropped too.
+# headers and footers are in Docling's furniture layer, not its body, but a
+# stray one in the body is dropped too.
 _DROPPED_LABELS = {"page_header", "page_footer", "picture", "chart"}
 
 # A text item this close to the top or bottom of its page, as a share of the
@@ -350,6 +353,15 @@ def _bottom_left_box(layout, page_no, bbox):
     return box.l, box.b, box.r, box.t
 
 
+@dataclass
+class _Layout:
+    """Docling's layout of the whole PDF, put together from its chunks."""
+
+    pages: dict  # Docling's pages, by 1-based page number
+    body: list  # items in reading order
+    other: list  # items outside the body: page headers and footers
+
+
 @dataclass(frozen=True)
 class _Segment:
     """The part of a heading or paragraph on one page."""
@@ -457,7 +469,7 @@ def _at_page_edge(layout, prov):
     return top >= height - band or bottom <= band
 
 
-def _running_furniture(layout, items):
+def _running_furniture(layout):
     """
     Texts in the body that are really running headers or footers.
 
@@ -471,13 +483,12 @@ def _running_furniture(layout, items):
 
     marked = {
         _normalise(item.text)
-        for item, _ in layout.iterate_items(
-            included_content_layers={ContentLayer.FURNITURE}
-        )
-        if getattr(item, "text", None)
+        for item in layout.other
+        if item.content_layer == ContentLayer.FURNITURE
+        and getattr(item, "text", None)
     }
     pages_at_edge = {}
-    for item in items:
+    for item in layout.body:
         if getattr(item, "text", None) and item.prov:
             prov = item.prov[0]
             if _at_page_edge(layout, prov):
@@ -510,19 +521,14 @@ def _read_layout(layout, layer):
     (page headers and footers, pictures), which the coverage check counts as
     accounted for.
     """
-    from docling_core.types.doc import ContentLayer
-
     set_aside = []
-    for item, _level in layout.iterate_items(
-        included_content_layers=set(ContentLayer) - {ContentLayer.BODY}
-    ):
+    for item in layout.other:
         if getattr(item, "prov", None):
             set_aside.extend(_text_in_item(item, layout, layer))
 
-    items = [item for item, _level in layout.iterate_items()]
-    furniture = _running_furniture(layout, items)
+    furniture = _running_furniture(layout)
     blocks = []
-    for item in items:
+    for item in layout.body:
         label = item.label.value
         if label == "table":
             blocks.append(_read_table(item, layout, layer))
@@ -1074,13 +1080,68 @@ def _missing_ink(layer, full_text, set_aside):
     return sum(missing.values()), sum(reference.values())
 
 
-def _detect_layout(path):
-    """Docling's layout of the PDF at *path*. Raises if it can't be read."""
-    converter = PdfLayoutModelManager.get_instance().get_model()
-    result = converter.convert(path)
-    if result.status.value != "success":
-        raise RuntimeError(f"layout detection ended {result.status.value}")
-    return result.document
+def _runs_on(last, first):
+    """
+    True when Docling would read *first*, the item after *last* on a later
+    page, as the rest of the same paragraph.
+
+    This is Docling's own rule (ReadingOrderPredictor.predict_merges), needed
+    here for a paragraph cut by a chunk's end, whose halves Docling never sees
+    together. It joins items in pairs, so one already joined isn't joined
+    again. A page header or footer between the two keeps them apart, so
+    *last* and *first* must be neighbours with every layer counted.
+    """
+    return (
+        last is not None
+        and last.label.value == first.label.value == "text"
+        and last.parent.cref == first.parent.cref == "#/body"
+        and len(last.prov) == 1
+        and re.fullmatch(r".+[a-z,\-]\s*", last.text) is not None
+        and re.fullmatch(r"\s*[a-z].+", first.text) is not None
+    )
+
+
+def _detect_layout(path, pages, is_cancelled=None):
+    """Docling's layout of the PDF at *path*, which has *pages* pages.
+
+    Docling's memory grows with the pages it converts at once, so it gets
+    PDF_STRUCTURE_PAGE_CHUNK of them at a time. Only the items found are kept
+    from each chunk. Page numbers are the PDF's own throughout.
+
+    Returns None once *is_cancelled* returns True, which is checked before
+    each chunk. Raises if any chunk can't be read.
+    """
+    from docling_core.types.doc import ContentLayer
+
+    chunk = settings.PDF_STRUCTURE_PAGE_CHUNK
+    layout = _Layout(pages={}, body=[], other=[])
+    last = None
+    for first_page in range(1, pages + 1, chunk):
+        if is_cancelled is not None and is_cancelled():
+            return None
+        converter = PdfLayoutModelManager.get_instance().get_model()
+        result = converter.convert(
+            path, page_range=(first_page, min(first_page + chunk - 1, pages))
+        )
+        if result.status.value != "success":
+            raise RuntimeError(f"layout detection ended {result.status.value}")
+        layout.pages.update(result.document.pages)
+        items = [
+            item
+            for item, _level in result.document.iterate_items(
+                included_content_layers=set(ContentLayer)
+            )
+        ]
+        if items and _runs_on(last, items[0]):
+            rest = items.pop(0)
+            last.text = f"{last.text} {rest.text}"
+            last.prov.extend(rest.prov)
+        for item in items:
+            in_body = item.content_layer == ContentLayer.BODY
+            (layout.body if in_body else layout.other).append(item)
+        if items:
+            last = items[-1]
+    return layout
 
 
 def _fall_back(name, pages, reason):
@@ -1090,14 +1151,19 @@ def _fall_back(name, pages, reason):
     )
 
 
-def extract_pdf_structure(path):
+def extract_pdf_structure(path, is_cancelled=None):
     """Headings, paragraphs and tables of the PDF at *path*.
 
     Returns (elements, tables, full_text) in the shape the Word walker
     produces, or None when the PDF can't be read as structured: it has no text
-    layer, layout detection failed, or the structured text lost some of the
-    PDF's text (see _MAX_MISSING_CHARS). The caller then reads its text with
-    pypdf, as it did before PDFs had structure.
+    layer, it has more than PDF_STRUCTURE_MAX_PAGES pages, layout detection
+    failed, or the structured text lost some of the PDF's text (see
+    _MAX_MISSING_CHARS). The caller then reads its text with pypdf, as it did
+    before PDFs had structure.
+
+    Also returns None, without a warning, when *is_cancelled* (a no-argument
+    callable) returns True between chunks of pages: the run's results are
+    discarded, so the rest isn't converted.
     """
     import pypdfium2
 
@@ -1113,7 +1179,17 @@ def extract_pdf_structure(path):
         layer = _TextLayer(pdf)
         if not layer.has_text():
             return None
-        layout = _detect_layout(path)
+        if pages > settings.PDF_STRUCTURE_MAX_PAGES:
+            _fall_back(
+                name,
+                pages,
+                "it is over PDF_STRUCTURE_MAX_PAGES "
+                f"({settings.PDF_STRUCTURE_MAX_PAGES})",
+            )
+            return None
+        layout = _detect_layout(path, pages, is_cancelled)
+        if layout is None:
+            return None
         elements, tables, full_text, set_aside = _build_structure(
             layout, layer
         )
