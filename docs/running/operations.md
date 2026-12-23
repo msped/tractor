@@ -185,6 +185,28 @@ The table shows a batch of 15 test documents of 4,800–8,500 characters each, o
 
 These are short test documents. Long documents take longer and use more memory per worker.
 
+### Long PDFs and memory
+
+A worker loads the PDF layout models on its first PDF and keeps them, on top of its other models. Finding a PDF's headings, paragraphs and tables then takes memory for each page read at once, so a worker reads `PDF_STRUCTURE_PAGE_CHUNK` pages at a time (default 20).
+
+In early tests on a development machine, using only the CPU, a process with just the layout models loaded peaked at:
+
+| Pages at a time | Peak memory, 39-page PDF |
+|---|---|
+| 10 | 2.8GB |
+| 20 (default) | 3.1GB |
+| All 39 | 4.2GB |
+
+Read all at once, a 100-page PDF reached 6.9GB. At 20 pages at a time it levelled off at about 3.5GB.
+
+These figures haven't been measured on a server yet. Until they are, plan for each worker to peak at about 7GB of RAM: 3–4GB for its other models, and up to about 3.5GB more while it reads a long PDF. A worker that hasn't had a PDF stays at 3–4GB. After a long one, it may not give all of the memory back.
+
+- **Choose the worker count for long PDFs arriving together.** Four workers each reading one could need about 28GB, before PostgreSQL, the backend and Ollama (about 4GB). On a 32GB server, use 2 workers with the contextual AI on, or 3 with it off. Four workers need more than 32GB.
+- **Fewer workers saves more than smaller chunks.** Going from 20 pages at a time to 10 saved about 0.3GB per worker.
+- **On a GPU host, the layout models use the card's memory too**, with a copy in each worker. How much hasn't been measured, and the worker counts in the table above were measured without PDF layout detection. Four workers and the contextual AI already peaked at 18.2GB of a 20GB card, so check `nvidia-smi` while every worker reads a PDF before relying on that count.
+
+If the server runs short, lower `QCLUSTER_WORKERS`, then recreate the worker as above.
+
 ---
 
 ## Training and memory
