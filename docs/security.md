@@ -26,7 +26,7 @@ Tractor is currently designed for a single team of trusted users inside one orga
 Tractor contacts outside services only in these cases:
 
 - **Sign-in with Microsoft Entra ID**, if you configure it.
-- **Model downloads during setup.** GLiNER is downloaded once from HuggingFace, and Gemma is pulled once through Ollama. After that they load from disk.
+- **Model downloads during setup.** GLiNER and the PDF layout models are downloaded once from HuggingFace, and Gemma is pulled once through Ollama. After that they load from disk.
 - **Building the frontend image.** Next.js telemetry is turned off in the image build, so nothing is sent.
 
 ## Signing in and sessions
