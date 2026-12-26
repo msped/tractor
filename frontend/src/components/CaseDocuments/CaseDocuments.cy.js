@@ -60,6 +60,17 @@ describe('<CaseDocuments />', () => {
     cy.contains('button', 'Add Document').trigger('mouseover', { force: true });
     cy.contains('This case is finalised and no longer accepts new documents.').should('be.visible');
   });
+
+  it('can still allow documents to be deleted once the case is finalised', () => {
+    cy.fullMount(
+        <CaseDocuments caseId={caseId} documents={docs} onUpdate={() => {}} isCaseFinalised={true} canDeleteDocuments={true} />,
+        mountOpts
+    );
+
+    cy.contains('button', 'Add Document').should('be.disabled');
+    cy.get('button[aria-label="delete"]').first().should('not.be.disabled');
+  });
+
   it('opens upload dialog and lists selected files', () => {
     cy.fullMount(
         <CaseDocuments caseId={caseId} documents={[]} onUpdate={() => {}} isCaseFinalised={false} />,

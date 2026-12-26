@@ -1,0 +1,182 @@
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
+from django.test import override_settings
+from django.urls import reverse
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from training.tests.base import NetworkBlockerMixin
+
+from ..models import Case, Document, Export
+from ..services import delete_cases_past_retention_date
+
+User = get_user_model()
+
+
+class CaseDeletionTests(NetworkBlockerMixin, APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="u", password="p")
+        self.admin = User.objects.create_superuser(username="a", password="p")
+        self.client.force_authenticate(user=self.user)
+        self.today = timezone.now().date()
+
+    def _case(
+        self,
+        reference="250001",
+        case_status=Case.Status.OPEN,
+        disclosed=False,
+        documents=0,
+        days_left=365,
+    ):
+        case = Case.objects.create(
+            case_reference=reference,
+            data_subject_name="Test Subject",
+            status=case_status,
+            retention_review_date=self.today + timedelta(days=days_left),
+        )
+        for _ in range(documents):
+            Document.objects.create(
+                case=case, original_file=ContentFile(b"x", name="a.pdf")
+            )
+        if disclosed:
+            Export.objects.create(
+                case=case,
+                export_file=ContentFile(b"x", name="a.zip"),
+                sequence=1,
+                label="Original disclosure",
+            )
+        return case
+
+    def _url(self, case):
+        return reverse("case-detail", kwargs={"case_id": case.id})
+
+    def _bulk_delete(self, *cases):
+        self.client.force_authenticate(user=self.admin)
+        return self.client.post(
+            reverse("bulk-case-delete"),
+            {"ids": [str(case.id) for case in cases]},
+            format="json",
+        )
+
+    def _assert_deletable(self, expected, reason=None, **details):
+        """The case page and the delete itself agree, in every status."""
+        for index, case_status in enumerate(Case.Status.values):
+            with self.subTest(case_status):
+                case = self._case(f"{index}", case_status, **details)
+
+                shown = self.client.get(self._url(case)).data["delete_refusal"]
+                response = self.client.delete(self._url(case))
+
+                exists = Case.objects.filter(id=case.id).exists()
+                self.assertEqual(exists, not expected)
+                if expected:
+                    self.assertIsNone(shown)
+                    self.assertEqual(
+                        response.status_code, status.HTTP_204_NO_CONTENT
+                    )
+                else:
+                    self.assertEqual(
+                        response.status_code, status.HTTP_409_CONFLICT
+                    )
+                    self.assertIn(reason, response.data["detail"])
+                    self.assertEqual(shown, response.data["detail"])
+
+    def test_disclosed_case_is_kept_until_its_retention_date(self):
+        for documents in (0, 1):
+            with self.subTest(documents=documents):
+                self._assert_deletable(
+                    False, "disclosed", disclosed=True, documents=documents
+                )
+                Case.objects.all().delete()
+
+    def test_disclosed_case_can_be_deleted_from_its_retention_date(self):
+        for days_left in (0, -1):
+            for documents in (0, 1):
+                with self.subTest(days_left=days_left, documents=documents):
+                    self._assert_deletable(
+                        True,
+                        disclosed=True,
+                        documents=documents,
+                        days_left=days_left,
+                    )
+
+    def test_undisclosed_case_with_documents_cannot_be_deleted(self):
+        self._assert_deletable(False, "still has documents", documents=1)
+
+    def test_undisclosed_case_without_documents_can_be_deleted(self):
+        self._assert_deletable(True)
+
+    def test_refusal_gives_the_retention_date(self):
+        case = self._case(disclosed=True)
+        case.retention_review_date = case.retention_review_date.replace(
+            year=2099, month=3, day=4
+        )
+        case.save()
+
+        response = self.client.delete(self._url(case))
+
+        self.assertIn("4 March 2099", response.data["detail"])
+
+    def test_deleting_a_missing_case_returns_404(self):
+        case = self._case()
+        url = self._url(case)
+        case.delete()
+
+        self.assertEqual(
+            self.client.delete(url).status_code, status.HTTP_404_NOT_FOUND
+        )
+
+    def test_bulk_delete_refuses_them_all_if_one_must_be_kept(self):
+        due = self._case("DUE", disclosed=True, days_left=-1)
+        kept = self._case("KEPT", disclosed=True, days_left=1)
+
+        response = self._bulk_delete(due, kept)
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertIn("KEPT", response.data["detail"])
+        self.assertNotIn("DUE", response.data["detail"])
+        self.assertEqual(Case.objects.count(), 2)
+
+    def test_bulk_delete_refuses_cases_never_disclosed(self):
+        """Due or not, with documents or without."""
+        due = self._case("DUE", disclosed=True, days_left=-1)
+        for index, (documents, days_left) in enumerate(
+            ((0, -1), (1, -1), (0, 1), (1, 1))
+        ):
+            with self.subTest(documents=documents, days_left=days_left):
+                undisclosed = self._case(
+                    f"UND{index}", documents=documents, days_left=days_left
+                )
+
+                response = self._bulk_delete(due, undisclosed)
+
+                self.assertEqual(
+                    response.status_code, status.HTTP_409_CONFLICT
+                )
+                self.assertIn("never disclosed", response.data["detail"])
+                self.assertIn(f"UND{index}", response.data["detail"])
+                self.assertNotIn("DUE", response.data["detail"])
+                self.assertTrue(Case.objects.filter(id=due.id).exists())
+
+    def test_bulk_delete_takes_disclosed_cases_that_are_due(self):
+        response = self._bulk_delete(
+            self._case("1", disclosed=True, documents=1, days_left=-1),
+            self._case("2", disclosed=True, days_left=0),
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["deleted"], 2)
+        self.assertFalse(Case.objects.exists())
+
+    @override_settings(AUTO_CASE_DELETION_ENABLED=True)
+    def test_automatic_deletion_ignores_the_rules_for_people(self):
+        self._case("1", disclosed=True, documents=1, days_left=-1)
+        self._case("2", documents=1, days_left=-1)
+        self._case("KEPT", disclosed=True, days_left=1)
+
+        delete_cases_past_retention_date()
+
+        self.assertEqual(Case.objects.get().case_reference, "KEPT")
