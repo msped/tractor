@@ -84,7 +84,7 @@ Docker Compose reads these from `.env` itself. Tractor doesn't use them.
 |------------------------------------|-------------|---------|
 | `CASE_RETENTION_YEARS`             | Years a case is kept. Read when a case is created, so changing it doesn't move existing cases' retention dates | `6` |
 | `AUTO_CASE_DELETION_ENABLED`       | Deletes cases automatically once their retention date has passed | `true` |
-| `RETENTION_WARNING_DAYS`           | Days before its retention date that a case appears on the Retention Review page as upcoming | `30` |
+| `RETENTION_WARNING_DAYS`           | Days before its retention date that a disclosed case appears on the Retention Review page as upcoming | `30` |
 | `DELETE_ORIGINAL_FILES`            | Clears original uploaded files from finished cases | `false` |
 | `DELETE_ORIGINAL_FILES_AFTER_DAYS` | Days a finished case must go without changes before its original files are cleared | `30` |
 
@@ -158,7 +158,7 @@ Every case gets a retention date when it's created. For an adult data subject, o
 
 With `AUTO_CASE_DELETION_ENABLED=true`, the worker deletes every case whose retention date has passed, once a day at 02:00 UTC. Deleting a case removes its documents, redactions, exports and audit history. It can't be undone, so check `CASE_RETENTION_YEARS` meets your organisation's retention obligations before Tractor holds real cases.
 
-With it set to `false`, administrators delete cases from the **Retention Review** page instead. See [Retention Review](../user-guide/retention.md). Administrators can see whether automatic deletion is on in the **Auto Case Deletion** card on the **Settings** page.
+With it set to `false`, administrators delete disclosed cases from the **Retention Review** page instead. Cases that were never disclosed aren't listed there, and stay until someone deletes them from their own page. See [Retention Review](../user-guide/retention.md). Administrators can see whether automatic deletion is on in the **Auto Case Deletion** card on the **Settings** page.
 
 Changing the setting needs `docker compose up -d`, like any other.
 

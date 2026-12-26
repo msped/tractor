@@ -188,13 +188,13 @@ Navigate to **Settings** and find the **Auto Case Deletion** card. It shows whet
 | Status       | Meaning                                                                                                                   |
 |--------------|---------------------------------------------------------------------------------------------------------------------------|
 | **Enabled**  | Cases past their retention date are deleted automatically each day by a scheduled background task.                        |
-| **Disabled** | No automatic deletion occurs. Administrators must review and delete overdue cases manually via the Retention Review page. |
+| **Disabled** | No automatic deletion occurs. Administrators must delete overdue cases manually: disclosed ones on the Retention Review page, the rest on their own pages. |
 
 This setting is read-only in the UI: it shows the server's `AUTO_CASE_DELETION_ENABLED` setting. To change it, whoever runs your server changes that setting (see [How retention works](../running/configuration.md#how-retention-works)).
 
 ### Retention Review page
 
-When automatic deletion is disabled, administrators review and delete cases manually from the **Retention Review** page. A disclosed case can't be deleted before its retention date. See the dedicated [Retention Review](retention.md) guide for a full walkthrough.
+When automatic deletion is disabled, administrators review and delete disclosed cases manually from the **Retention Review** page, once they reach their retention date. Cases that were never disclosed are deleted from their own page. See the dedicated [Retention Review](retention.md) guide for a full walkthrough.
 
 ---
 
