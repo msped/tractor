@@ -1,0 +1,734 @@
+{
+  "schema_name": "DoclingDocument",
+  "version": "1.10.0",
+  "name": "label_value_lookalikes",
+  "origin": {
+    "mimetype": "application/pdf",
+    "binary_hash": 5807644689830944653,
+    "filename": "label_value_lookalikes.pdf"
+  },
+  "furniture": {
+    "self_ref": "#/furniture",
+    "children": [],
+    "content_layer": "furniture",
+    "name": "_root_",
+    "label": "unspecified"
+  },
+  "body": {
+    "self_ref": "#/body",
+    "children": [
+      {
+        "$ref": "#/texts/0"
+      },
+      {
+        "$ref": "#/texts/1"
+      },
+      {
+        "$ref": "#/texts/2"
+      },
+      {
+        "$ref": "#/texts/3"
+      },
+      {
+        "$ref": "#/texts/4"
+      },
+      {
+        "$ref": "#/texts/5"
+      },
+      {
+        "$ref": "#/texts/6"
+      },
+      {
+        "$ref": "#/texts/7"
+      },
+      {
+        "$ref": "#/texts/8"
+      },
+      {
+        "$ref": "#/texts/9"
+      },
+      {
+        "$ref": "#/texts/10"
+      },
+      {
+        "$ref": "#/texts/11"
+      },
+      {
+        "$ref": "#/texts/12"
+      },
+      {
+        "$ref": "#/texts/13"
+      },
+      {
+        "$ref": "#/texts/14"
+      },
+      {
+        "$ref": "#/texts/15"
+      },
+      {
+        "$ref": "#/texts/16"
+      },
+      {
+        "$ref": "#/texts/17"
+      },
+      {
+        "$ref": "#/texts/18"
+      },
+      {
+        "$ref": "#/texts/19"
+      },
+      {
+        "$ref": "#/texts/20"
+      },
+      {
+        "$ref": "#/texts/21"
+      }
+    ],
+    "content_layer": "body",
+    "name": "_root_",
+    "label": "unspecified"
+  },
+  "groups": [],
+  "texts": [
+    {
+      "self_ref": "#/texts/0",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "furniture",
+      "label": "page_header",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 230.739846,
+            "t": 815.6910472578124,
+            "r": 364.54959599999984,
+            "b": 805.7280472578125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            34
+          ]
+        }
+      ],
+      "orig": "Example Organisation - Case Record",
+      "text": "Example Organisation - Case Record"
+    },
+    {
+      "self_ref": "#/texts/1",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "section_header",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 768.5248488678125,
+            "r": 116.48052693000002,
+            "b": 756.2383939638125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            8
+          ]
+        }
+      ],
+      "orig": "Summary:",
+      "text": "Summary:",
+      "level": 1
+    },
+    {
+      "self_ref": "#/texts/2",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 745.2362748678125,
+            "r": 514.3108769459998,
+            "b": 720.6612454638125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            165
+          ]
+        }
+      ],
+      "orig": "Alice Ashworth called on 3 March to report a concern about a neighbour. The call was logged and passed to the duty team, who arranged a visit for the following week.",
+      "text": "Alice Ashworth called on 3 March to report a concern about a neighbour. The call was logged and passed to the duty team, who arranged a visit for the following week."
+    },
+    {
+      "self_ref": "#/texts/3",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "section_header",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 709.6591263678125,
+            "r": 109.759825098,
+            "b": 697.3726714638125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            8
+          ]
+        }
+      ],
+      "orig": "Persons:",
+      "text": "Persons:",
+      "level": 1
+    },
+    {
+      "self_ref": "#/texts/4",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 686.3705516178125,
+            "r": 514.3108769459998,
+            "b": 661.7955229638125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            165
+          ]
+        }
+      ],
+      "orig": "Alice Ashworth called on 3 March to report a concern about a neighbour. The call was logged and passed to the duty team, who arranged a visit for the following week.",
+      "text": "Alice Ashworth called on 3 March to report a concern about a neighbour. The call was logged and passed to the duty team, who arranged a visit for the following week."
+    },
+    {
+      "self_ref": "#/texts/5",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "section_header",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 650.7934031178124,
+            "r": 111.58574409,
+            "b": 638.5069482138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            9
+          ]
+        }
+      ],
+      "orig": "Property:",
+      "text": "Property:",
+      "level": 1
+    },
+    {
+      "self_ref": "#/texts/6",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 627.5048291178125,
+            "r": 514.3108769459998,
+            "b": 602.9298004638125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            165
+          ]
+        }
+      ],
+      "orig": "Alice Ashworth called on 3 March to report a concern about a neighbour. The call was logged and passed to the duty team, who arranged a visit for the following week.",
+      "text": "Alice Ashworth called on 3 March to report a concern about a neighbour. The call was logged and passed to the duty team, who arranged a visit for the following week."
+    },
+    {
+      "self_ref": "#/texts/7",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "furniture",
+      "label": "page_footer",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 497.84097825,
+            "t": 36.163488007812475,
+            "r": 538.58397825,
+            "b": 26.20048800781251,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            11
+          ]
+        }
+      ],
+      "orig": "Page 1 of 5",
+      "text": "Page 1 of 5"
+    },
+    {
+      "self_ref": "#/texts/8",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "furniture",
+      "label": "page_header",
+      "prov": [
+        {
+          "page_no": 2,
+          "bbox": {
+            "l": 230.739846,
+            "t": 815.6910472578124,
+            "r": 364.54959599999984,
+            "b": 805.7280472578125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            34
+          ]
+        }
+      ],
+      "orig": "Example Organisation - Case Record",
+      "text": "Example Organisation - Case Record"
+    },
+    {
+      "self_ref": "#/texts/9",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 2,
+          "bbox": {
+            "l": 85.78617525,
+            "t": 768.5248488678125,
+            "r": 155.66511945000005,
+            "b": 719.3726712138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            41
+          ]
+        }
+      ],
+      "orig": "Bring: a coat Do not bring: a dog \u00b7 \u00b7 \u00b7 \u00b7",
+      "text": "Bring: a coat Do not bring: a dog \u00b7 \u00b7 \u00b7 \u00b7"
+    },
+    {
+      "self_ref": "#/texts/10",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "furniture",
+      "label": "page_footer",
+      "prov": [
+        {
+          "page_no": 2,
+          "bbox": {
+            "l": 497.84097825,
+            "t": 36.163488007812475,
+            "r": 538.58397825,
+            "b": 26.20048800781251,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            11
+          ]
+        }
+      ],
+      "orig": "Page 2 of 5",
+      "text": "Page 2 of 5"
+    },
+    {
+      "self_ref": "#/texts/11",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "furniture",
+      "label": "page_header",
+      "prov": [
+        {
+          "page_no": 3,
+          "bbox": {
+            "l": 230.739846,
+            "t": 815.6910472578124,
+            "r": 364.54959599999984,
+            "b": 805.7280472578125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            34
+          ]
+        }
+      ],
+      "orig": "Example Organisation - Case Record",
+      "text": "Example Organisation - Case Record"
+    },
+    {
+      "self_ref": "#/texts/12",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "section_header",
+      "prov": [
+        {
+          "page_no": 3,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 768.5248488678125,
+            "r": 189.8912700180001,
+            "b": 731.6612457138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            66
+          ]
+        }
+      ],
+      "orig": "Name: Alice Ashworth Telephone: 07700 900123 Address: 12 Mill Lane",
+      "text": "Name: Alice Ashworth Telephone: 07700 900123 Address: 12 Mill Lane",
+      "level": 1
+    },
+    {
+      "self_ref": "#/texts/13",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "section_header",
+      "prov": [
+        {
+          "page_no": 3,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 720.6591258678125,
+            "r": 192.94913435400008,
+            "b": 683.7955227138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            69
+          ]
+        }
+      ],
+      "orig": "Name:  Alice Ashworth Telephone:  07700 900123 Address:  12 Mill Lane",
+      "text": "Name:  Alice Ashworth Telephone:  07700 900123 Address:  12 Mill Lane",
+      "level": 1
+    },
+    {
+      "self_ref": "#/texts/14",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "furniture",
+      "label": "page_footer",
+      "prov": [
+        {
+          "page_no": 3,
+          "bbox": {
+            "l": 497.84097825,
+            "t": 36.163488007812475,
+            "r": 538.58397825,
+            "b": 26.20048800781251,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            11
+          ]
+        }
+      ],
+      "orig": "Page 3 of 5",
+      "text": "Page 3 of 5"
+    },
+    {
+      "self_ref": "#/texts/15",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "furniture",
+      "label": "page_header",
+      "prov": [
+        {
+          "page_no": 4,
+          "bbox": {
+            "l": 230.739846,
+            "t": 815.6910472578124,
+            "r": 364.54959599999984,
+            "b": 805.7280472578125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            34
+          ]
+        }
+      ],
+      "orig": "Example Organisation - Case Record",
+      "text": "Example Organisation - Case Record"
+    },
+    {
+      "self_ref": "#/texts/16",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 4,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 768.5248488678125,
+            "r": 206.3837616506393,
+            "b": 596.4869292138126,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            402
+          ]
+        }
+      ],
+      "orig": "Note: Alice Ashworth called on   3   March   to   report   a concern about a neighbour. The   call   was   logged   and passed   to   the   duty   team, who arranged a visit for the following week. The following applies: Alice Ashworth called on 3 March to report a concern about a neighbour. The   call   was   logged   and passed   to   the   duty   team, who arranged a visit for the following week.",
+      "text": "Note: Alice Ashworth called on   3   March   to   report   a concern about a neighbour. The   call   was   logged   and passed   to   the   duty   team, who arranged a visit for the following week. The following applies: Alice Ashworth called on 3 March to report a concern about a neighbour. The   call   was   logged   and passed   to   the   duty   team, who arranged a visit for the following week."
+    },
+    {
+      "self_ref": "#/texts/17",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "furniture",
+      "label": "page_footer",
+      "prov": [
+        {
+          "page_no": 4,
+          "bbox": {
+            "l": 497.84097825,
+            "t": 36.163488007812475,
+            "r": 538.58397825,
+            "b": 26.20048800781251,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            11
+          ]
+        }
+      ],
+      "orig": "Page 4 of 5",
+      "text": "Page 4 of 5"
+    },
+    {
+      "self_ref": "#/texts/18",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "furniture",
+      "label": "page_header",
+      "prov": [
+        {
+          "page_no": 5,
+          "bbox": {
+            "l": 230.739846,
+            "t": 815.6910472578124,
+            "r": 364.54959599999984,
+            "b": 805.7280472578125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            34
+          ]
+        }
+      ],
+      "orig": "Example Organisation - Case Record",
+      "text": "Example Organisation - Case Record"
+    },
+    {
+      "self_ref": "#/texts/19",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 5,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 779.5248491178126,
+            "r": 182.93957843400005,
+            "b": 705.7955224638125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            119
+          ]
+        }
+      ],
+      "orig": "Please bring: a warm coat and boots Please do not bring: a dog or a bicycle Meet the others at: the gate on Church View",
+      "text": "Please bring: a warm coat and boots Please do not bring: a dog or a bicycle Meet the others at: the gate on Church View"
+    },
+    {
+      "self_ref": "#/texts/20",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 5,
+          "bbox": {
+            "l": 297.6377955,
+            "t": 779.5248491178126,
+            "r": 505.5285722999997,
+            "b": 718.0840969638125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            190
+          ]
+        }
+      ],
+      "orig": "The walk starts at the hall and follows the river as far as the old mill, where there is a bench and a view of the weir. It returns by Station Road and takes about two hours at an easy pace.",
+      "text": "The walk starts at the hall and follows the river as far as the old mill, where there is a bench and a view of the weir. It returns by Station Road and takes about two hours at an easy pace."
+    },
+    {
+      "self_ref": "#/texts/21",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "furniture",
+      "label": "page_footer",
+      "prov": [
+        {
+          "page_no": 5,
+          "bbox": {
+            "l": 497.84097825,
+            "t": 36.163488007812475,
+            "r": 538.58397825,
+            "b": 26.20048800781251,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            11
+          ]
+        }
+      ],
+      "orig": "Page 5 of 5",
+      "text": "Page 5 of 5"
+    }
+  ],
+  "pictures": [],
+  "tables": [],
+  "key_value_items": [],
+  "form_items": [],
+  "pages": {
+    "1": {
+      "size": {
+        "width": 595.2755737304688,
+        "height": 841.8897705078125
+      },
+      "page_no": 1
+    },
+    "2": {
+      "size": {
+        "width": 595.2755737304688,
+        "height": 841.8897705078125
+      },
+      "page_no": 2
+    },
+    "3": {
+      "size": {
+        "width": 595.2755737304688,
+        "height": 841.8897705078125
+      },
+      "page_no": 3
+    },
+    "4": {
+      "size": {
+        "width": 595.2755737304688,
+        "height": 841.8897705078125
+      },
+      "page_no": 4
+    },
+    "5": {
+      "size": {
+        "width": 595.2755737304688,
+        "height": 841.8897705078125
+      },
+      "page_no": 5
+    }
+  }
+}

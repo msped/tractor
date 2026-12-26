@@ -13,6 +13,7 @@ from training.extraction import (
 from training.loader import PDF_LAYOUT_MODELS_PATH, PdfLayoutModelManager
 from training.pipeline import ExtractionPipeline
 from training.services import extract_entities_from_text
+from training.span_rules import OCCURRENCE_REPORT, RoleDependentFieldRule
 
 from .base import NetworkBlockerMixin
 from .pdf_fixtures import (
@@ -35,6 +36,10 @@ FIXTURES = [
     "separate_tables",
     "borderless_log",
     "centred_log",
+    "label_value",
+    "label_value_report",
+    "label_value_wrapped",
+    "label_value_lookalikes",
 ]
 
 # The invented content the fixtures were built from (fixtures/pdf/build_fixtures.py).
@@ -74,6 +79,37 @@ LOG_ROWS = [
         "was away until the weekend, so a card was left asking them to call.",
     ],
     ["Closure", "03/02/2026 16:45", "Closed with no further action."],
+]
+LABEL_VALUE_DETAILS = [
+    ["Report no.:", "26000012345"],
+    ["Dispatch type:", "Scheduled"],
+    ["Occurrence type:", "Noise complaint"],
+    ["Occurrence time:", "18/01/2026 22:10 - 18/01/2026 22:30"],
+    ["Reported time:", "18/01/2026 22:35"],
+    ["Place:", "MILL LANE / STATION ROAD JUNCTION, NEWTOWN NT1"],
+    ["Source:", "Telephone"],
+    ["Priority:", "Routine"],
+    ["Status:", "Ongoing"],
+    ["Summary:", "Noise complaint recorded; caller appears as witness."],
+]
+REPORT_DETAILS = LABEL_VALUE_DETAILS + [
+    ["Concluded:", "No"],
+    ["Concluded date:", ""],
+    ["Remarks:", ""],
+]
+LABEL_VALUE_AUTHOR = [
+    [
+        "Author:",
+        "#1234567 ASHWORTH, ALICE",
+        "Report time:",
+        "19/01/2026 12:00",
+    ],
+    [
+        "Entered by:",
+        "#7654321 BRAMLEY, BEN",
+        "Entered time:",
+        "19/01/2026 12:05",
+    ],
 ]
 WORD_CELL_KEYS = {
     "row",
@@ -558,6 +594,155 @@ class TableRepairTests(NetworkBlockerMixin, SimpleTestCase):
         self.assertEqual(_rows(tables[0])[1], LOG_ROWS[1])
 
 
+def _as_one_paragraph(first, last):
+    """An edit that joins the items from the one reading *first* to the one
+    reading *last* into a single paragraph, as Docling often reads a block of
+    labels and values."""
+
+    def edit(layout):
+        from docling_core.types.doc import DocItemLabel
+
+        texts = [item for item in layout.texts if item.prov]
+        start = next(i for i, t in enumerate(texts) if t.text == first)
+        end = next(
+            i for i, t in enumerate(texts) if i >= start and t.text == last
+        )
+        joined, rest = texts[start], texts[start + 1 : end + 1]
+        for item in rest:
+            box, other = joined.prov[0].bbox, item.prov[0].bbox
+            # Bottom-left origin.
+            box.l, box.b = min(box.l, other.l), min(box.b, other.b)
+            box.r, box.t = max(box.r, other.r), max(box.t, other.t)
+        joined.text = " ".join(item.text for item in [joined, *rest])
+        joined.label = DocItemLabel.TEXT
+        layout.delete_items(node_items=rest)
+
+    return edit
+
+
+class LabelValueTests(NetworkBlockerMixin, SimpleTestCase):
+    """Labels with their values beside them, and no borders, are tables."""
+
+    def _extract(self, name, edit=lambda layout: None):
+        with replayed_layouts(_EditedLayoutConverter(edit)):
+            with self.assertNoLogs("training.pdf_structure", "WARNING"):
+                elements, tables, full_text = extract_document_structure(
+                    fixture_pdf(name)
+                )
+        self.assertIsNotNone(elements, f"{name} fell back to plain text")
+        return elements, tables, full_text
+
+    def _outline(self, elements):
+        """Each element's text, or "table"."""
+        return [e.get("text", e["type"]) for e in elements]
+
+    def test_one_and_two_pair_blocks_are_tables(self):
+        elements, tables, _ = self._extract("label_value")
+
+        self.assertEqual(
+            [e["type"] for e in elements],
+            ["heading", "table", "table", "paragraph"],
+        )
+        self.assertEqual(_rows(tables[0]), LABEL_VALUE_DETAILS)
+        self.assertEqual(_rows(tables[1]), LABEL_VALUE_AUTHOR)
+
+    def test_a_block_read_as_one_paragraph_gives_the_same_tables(self):
+        separate = self._extract("label_value")
+        joined = self._extract(
+            "label_value", _as_one_paragraph("Report no.:", "19/01/2026 12:05")
+        )
+
+        self.assertEqual(joined, separate)
+
+    def test_wrapped_labels_and_empty_values_keep_their_rows(self):
+        _, tables, _ = self._extract("label_value_report")
+
+        self.assertEqual(_rows(tables[0]), REPORT_DETAILS)
+        self.assertEqual(_rows(tables[1]), LABEL_VALUE_AUTHOR)
+
+    def test_headings_and_bullets_around_a_block_stay_out_of_it(self):
+        elements, _, _ = self._extract("label_value_report")
+
+        self.assertEqual(
+            self._outline(elements),
+            [
+                "Occurrence Report",
+                "Occurrence details:",
+                "table",
+                "Associated occurrences:",
+                "Involved persons:",
+                "• ASHWORTH, Alice / Witness / DOB: 02/01/1960 "
+                "• BRAMLEY, Ben / Person reporting / DOB: 03/04/1971",
+                "Involved addresses:",
+                "• MILL LANE, NEWTOWN NT1",
+                "Involved vehicles:",
+                "table",
+                "Reports:",
+                "No further action was recorded after the visit.",
+            ],
+        )
+
+    def test_a_paragraph_partly_in_a_block_keeps_its_other_lines(self):
+        elements, tables, _ = self._extract(
+            "label_value_report",
+            _as_one_paragraph(
+                "Occurrence details:", "Associated occurrences:"
+            ),
+        )
+
+        self.assertEqual(
+            self._outline(elements)[:5],
+            [
+                "Occurrence Report",
+                "Occurrence details:",
+                "table",
+                "Associated occurrences:",
+                "Involved persons:",
+            ],
+        )
+        self.assertEqual(_rows(tables[0]), REPORT_DETAILS)
+
+    def test_a_word_split_by_a_narrow_value_column_comes_back_whole(self):
+        _, tables, _ = self._extract("label_value_wrapped")
+
+        self.assertEqual(
+            _rows(tables[0]),
+            [
+                ["Author:", "ASHWORTH, ALICE #1234567"],
+                ["Entered by:", "BRAMLEY, BEN #7654321"],
+                ["Report time:", "19/01/2026 12:00"],
+                ["Remarks:", "Filed with the record after the visit"],
+            ],
+        )
+
+    def test_text_that_only_looks_like_a_block_is_not_a_table(self):
+        """Headings above paragraphs, bullets, a label and value on one line,
+        justified text, and two columns with lines ending in a colon."""
+        elements, tables, full_text = self._extract("label_value_lookalikes")
+
+        self.assertEqual(tables, [])
+        self.assertIn("Please do not bring: a dog or a bicycle", full_text)
+
+    def test_a_role_dependent_field_in_a_block_is_recognised(self):
+        """Its label starts a line once the block is a table, even when
+        Docling read the block as one paragraph."""
+        _, _, full_text = self._extract(
+            "label_value_report",
+            _as_one_paragraph("Report no.:", "Remarks:"),
+        )
+
+        result = RoleDependentFieldRule(OCCURRENCE_REPORT).apply(full_text, [])
+
+        self.assertEqual(
+            [span["text"] for span in result.added],
+            [
+                "Reported time:\t18/01/2026 22:35",
+                "Summary:\tNoise complaint recorded; "
+                "caller appears as witness.",
+            ],
+        )
+
+
 class RunningHeaderNeverMarkedTests(NetworkBlockerMixin, SimpleTestCase):
     def test_text_repeated_at_the_top_of_pages_is_left_out(self):
         """With no page marked as having a header, the repeat alone shows
@@ -796,7 +981,12 @@ class RealLayoutDetectionTests(NetworkBlockerMixin, SimpleTestCase):
         self.addCleanup(setattr, PdfLayoutModelManager, "_instance", None)
 
     def test_live_and_recorded_layouts_give_the_same_structure(self):
-        for name in ("bordered", "wrapped_cells", "split_row"):
+        for name in (
+            "bordered",
+            "wrapped_cells",
+            "split_row",
+            "label_value_report",
+        ):
             with self.subTest(name):
                 live = extract_document_structure(fixture_pdf(name))
                 with replayed_layouts():
