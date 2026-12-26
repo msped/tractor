@@ -4,7 +4,7 @@
   "name": "label_value_lookalikes",
   "origin": {
     "mimetype": "application/pdf",
-    "binary_hash": 5807644689830944653,
+    "binary_hash": 5133072748071813072,
     "filename": "label_value_lookalikes.pdf"
   },
   "furniture": {
@@ -82,6 +82,9 @@
       },
       {
         "$ref": "#/texts/21"
+      },
+      {
+        "$ref": "#/texts/22"
       }
     ],
     "content_layer": "body",
@@ -424,7 +427,7 @@
       },
       "children": [],
       "content_layer": "body",
-      "label": "section_header",
+      "label": "text",
       "prov": [
         {
           "page_no": 3,
@@ -442,8 +445,7 @@
         }
       ],
       "orig": "Name: Alice Ashworth Telephone: 07700 900123 Address: 12 Mill Lane",
-      "text": "Name: Alice Ashworth Telephone: 07700 900123 Address: 12 Mill Lane",
-      "level": 1
+      "text": "Name: Alice Ashworth Telephone: 07700 900123 Address: 12 Mill Lane"
     },
     {
       "self_ref": "#/texts/13",
@@ -452,7 +454,7 @@
       },
       "children": [],
       "content_layer": "body",
-      "label": "section_header",
+      "label": "text",
       "prov": [
         {
           "page_no": 3,
@@ -470,11 +472,37 @@
         }
       ],
       "orig": "Name:  Alice Ashworth Telephone:  07700 900123 Address:  12 Mill Lane",
-      "text": "Name:  Alice Ashworth Telephone:  07700 900123 Address:  12 Mill Lane",
-      "level": 1
+      "text": "Name:  Alice Ashworth Telephone:  07700 900123 Address:  12 Mill Lane"
     },
     {
       "self_ref": "#/texts/14",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 3,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 672.7934036178125,
+            "r": 143.3853332820001,
+            "b": 648.2183742138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            32
+          ]
+        }
+      ],
+      "orig": "Date:  3 March Place:  Mill Lane",
+      "text": "Date:  3 March Place:  Mill Lane"
+    },
+    {
+      "self_ref": "#/texts/15",
       "parent": {
         "$ref": "#/body"
       },
@@ -501,7 +529,7 @@
       "text": "Page 3 of 5"
     },
     {
-      "self_ref": "#/texts/15",
+      "self_ref": "#/texts/16",
       "parent": {
         "$ref": "#/body"
       },
@@ -528,7 +556,7 @@
       "text": "Example Organisation - Case Record"
     },
     {
-      "self_ref": "#/texts/16",
+      "self_ref": "#/texts/17",
       "parent": {
         "$ref": "#/body"
       },
@@ -555,7 +583,7 @@
       "text": "Note: Alice Ashworth called on   3   March   to   report   a concern about a neighbour. The   call   was   logged   and passed   to   the   duty   team, who arranged a visit for the following week. The following applies: Alice Ashworth called on 3 March to report a concern about a neighbour. The   call   was   logged   and passed   to   the   duty   team, who arranged a visit for the following week."
     },
     {
-      "self_ref": "#/texts/17",
+      "self_ref": "#/texts/18",
       "parent": {
         "$ref": "#/body"
       },
@@ -582,7 +610,7 @@
       "text": "Page 4 of 5"
     },
     {
-      "self_ref": "#/texts/18",
+      "self_ref": "#/texts/19",
       "parent": {
         "$ref": "#/body"
       },
@@ -609,7 +637,7 @@
       "text": "Example Organisation - Case Record"
     },
     {
-      "self_ref": "#/texts/19",
+      "self_ref": "#/texts/20",
       "parent": {
         "$ref": "#/body"
       },
@@ -636,7 +664,7 @@
       "text": "Please bring: a warm coat and boots Please do not bring: a dog or a bicycle Meet the others at: the gate on Church View"
     },
     {
-      "self_ref": "#/texts/20",
+      "self_ref": "#/texts/21",
       "parent": {
         "$ref": "#/body"
       },
@@ -663,7 +691,7 @@
       "text": "The walk starts at the hall and follows the river as far as the old mill, where there is a bench and a view of the weir. It returns by Station Road and takes about two hours at an easy pace."
     },
     {
-      "self_ref": "#/texts/21",
+      "self_ref": "#/texts/22",
       "parent": {
         "$ref": "#/body"
       },

@@ -358,7 +358,8 @@ def _label_value_report():
 
 
 # A label/value block in narrow columns that keep the space at a word wrap and
-# split long words (as WRAPPED_CELLS_CSS).
+# split long words (as WRAPPED_CELLS_CSS). The lines straight above and below it
+# are in its labels' own font: a title, and a heading that ends in a colon.
 LABEL_VALUE_WRAPPED = [
     ("Author:", "ASHWORTH, ALICE #1234567"),
     ("Entered by:", "BRAMLEY, BEN #7654321"),
@@ -370,11 +371,13 @@ LABEL_VALUE_WRAPPED = [
 def _label_value_wrapped():
     return _page(
         BORDERLESS
-        + " table { width: auto; }"
+        + " table { width: auto; margin: 0; }"
         + " td { white-space: pre-wrap !important; word-break: break-all;"
         + " width: 62px; } .label { width: 90px; }",
         f"""<h1>Report Author</h1>
+        <div><b>Written by</b></div>
         {_pairs_table([[pair] for pair in LABEL_VALUE_WRAPPED])}
+        <div><b>Persons involved in the report:</b></div>
         <p>{CLOSING}</p>""",
     )
 
@@ -410,11 +413,13 @@ def _label_value_lookalikes():
     two_spaces = "<br>".join(
         f"{label}&nbsp; {value}" for label, value in inline
     )
+    # Labels so alike in width that their values nearly line up.
+    nearly_level = "Date:&nbsp; 3 March<br>Place:&nbsp; Mill Lane"
     left, right = LOOKALIKE_COLUMNS
     pages = [
         headings,
         f"<ul>{bullets}</ul>",
-        f"<p>{one_space}</p><p>{two_spaces}</p>",
+        f"<p>{one_space}</p><p>{two_spaces}</p><p>{nearly_level}</p>",
         f'<p style="text-align: justify; width: 190px">Note: {OPENING} '
         f"The following applies: {OPENING}</p>",
         f'<div class="columns"><p>{left}</p><p>{right}</p></div>',

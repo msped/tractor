@@ -4,7 +4,7 @@
   "name": "label_value_wrapped",
   "origin": {
     "mimetype": "application/pdf",
-    "binary_hash": 5771064549055011421,
+    "binary_hash": 17120570496246441694,
     "filename": "label_value_wrapped.pdf"
   },
   "furniture": {
@@ -24,13 +24,19 @@
         "$ref": "#/texts/1"
       },
       {
+        "$ref": "#/texts/2"
+      },
+      {
         "$ref": "#/groups/0"
       },
       {
-        "$ref": "#/texts/10"
+        "$ref": "#/texts/11"
       },
       {
-        "$ref": "#/texts/11"
+        "$ref": "#/texts/12"
+      },
+      {
+        "$ref": "#/texts/13"
       }
     ],
     "content_layer": "body",
@@ -44,9 +50,6 @@
         "$ref": "#/body"
       },
       "children": [
-        {
-          "$ref": "#/texts/2"
-        },
         {
           "$ref": "#/texts/3"
         },
@@ -67,6 +70,9 @@
         },
         {
           "$ref": "#/texts/9"
+        },
+        {
+          "$ref": "#/texts/10"
         }
       ],
       "content_layer": "body",
@@ -133,29 +139,30 @@
     {
       "self_ref": "#/texts/2",
       "parent": {
-        "$ref": "#/groups/0"
+        "$ref": "#/body"
       },
       "children": [],
       "content_layer": "body",
-      "label": "text",
+      "label": "section_header",
       "prov": [
         {
           "page_no": 1,
           "bbox": {
             "l": 62.692913250000004,
-            "t": 723.2169678678125,
-            "r": 98.15533993800001,
-            "b": 710.9305129638125,
+            "t": 725.4669678678125,
+            "r": 116.27153620200005,
+            "b": 713.1805129638125,
             "coord_origin": "BOTTOMLEFT"
           },
           "charspan": [
             0,
-            7
+            10
           ]
         }
       ],
-      "orig": "Author:",
-      "text": "Author:"
+      "orig": "Written by",
+      "text": "Written by",
+      "level": 1
     },
     {
       "self_ref": "#/texts/3",
@@ -169,20 +176,20 @@
         {
           "page_no": 1,
           "bbox": {
-            "l": 137.69291325,
-            "t": 723.2169678678125,
-            "r": 180.50301395400007,
-            "b": 661.7762164638125,
+            "l": 62.692913250000004,
+            "t": 710.9283933678125,
+            "r": 98.15533993800001,
+            "b": 698.6419384638125,
             "coord_origin": "BOTTOMLEFT"
           },
           "charspan": [
             0,
-            26
+            7
           ]
         }
       ],
-      "orig": "ASHWO RTH, ALICE #123456 7",
-      "text": "ASHWO RTH, ALICE #123456 7"
+      "orig": "Author:",
+      "text": "Author:"
     },
     {
       "self_ref": "#/texts/4",
@@ -196,20 +203,20 @@
         {
           "page_no": 1,
           "bbox": {
-            "l": 62.692913250000004,
-            "t": 657.2740968678124,
-            "r": 118.94441761800003,
-            "b": 644.9876419638125,
+            "l": 137.69291325,
+            "t": 710.9283933678125,
+            "r": 180.50301395400007,
+            "b": 649.4876419638125,
             "coord_origin": "BOTTOMLEFT"
           },
           "charspan": [
             0,
-            11
+            26
           ]
         }
       ],
-      "orig": "Entered by:",
-      "text": "Entered by:"
+      "orig": "ASHWO RTH, ALICE #123456 7",
+      "text": "ASHWO RTH, ALICE #123456 7"
     },
     {
       "self_ref": "#/texts/5",
@@ -223,20 +230,20 @@
         {
           "page_no": 1,
           "bbox": {
-            "l": 137.69291325,
-            "t": 657.2740968678124,
-            "r": 182.74691440199996,
-            "b": 608.1219192138125,
+            "l": 62.692913250000004,
+            "t": 644.9855223678126,
+            "r": 118.94441761800003,
+            "b": 632.6990674638125,
             "coord_origin": "BOTTOMLEFT"
           },
           "charspan": [
             0,
-            23
+            11
           ]
         }
       ],
-      "orig": "BRAML EY, BEN #765432 1",
-      "text": "BRAML EY, BEN #765432 1"
+      "orig": "Entered by:",
+      "text": "Entered by:"
     },
     {
       "self_ref": "#/texts/6",
@@ -250,20 +257,20 @@
         {
           "page_no": 1,
           "bbox": {
-            "l": 62.692913250000004,
-            "t": 603.6197996178125,
-            "r": 122.59625560200001,
-            "b": 591.3333447138125,
+            "l": 137.69291325,
+            "t": 644.9855223678126,
+            "r": 182.74691440199996,
+            "b": 595.8333447138125,
             "coord_origin": "BOTTOMLEFT"
           },
           "charspan": [
             0,
-            12
+            23
           ]
         }
       ],
-      "orig": "Report time:",
-      "text": "Report time:"
+      "orig": "BRAML EY, BEN #765432 1",
+      "text": "BRAML EY, BEN #765432 1"
     },
     {
       "self_ref": "#/texts/7",
@@ -277,20 +284,20 @@
         {
           "page_no": 1,
           "bbox": {
-            "l": 137.69291325,
-            "t": 603.6197996178125,
-            "r": 180.50301395400004,
+            "l": 62.692913250000004,
+            "t": 591.3312258678125,
+            "r": 122.59625560200001,
             "b": 579.0447709638125,
             "coord_origin": "BOTTOMLEFT"
           },
           "charspan": [
             0,
-            17
+            12
           ]
         }
       ],
-      "orig": "19/01/20 26 12:00",
-      "text": "19/01/20 26 12:00"
+      "orig": "Report time:",
+      "text": "Report time:"
     },
     {
       "self_ref": "#/texts/8",
@@ -304,20 +311,20 @@
         {
           "page_no": 1,
           "bbox": {
-            "l": 62.692913250000004,
-            "t": 574.5426513678126,
-            "r": 109.748825586,
-            "b": 562.2561964638126,
+            "l": 137.69291325,
+            "t": 591.3312258678125,
+            "r": 180.50301395400004,
+            "b": 566.7561964638126,
             "coord_origin": "BOTTOMLEFT"
           },
           "charspan": [
             0,
-            8
+            17
           ]
         }
       ],
-      "orig": "Remarks:",
-      "text": "Remarks:"
+      "orig": "19/01/20 26 12:00",
+      "text": "19/01/20 26 12:00"
     },
     {
       "self_ref": "#/texts/9",
@@ -331,10 +338,37 @@
         {
           "page_no": 1,
           "bbox": {
+            "l": 62.692913250000004,
+            "t": 562.2540776178125,
+            "r": 109.748825586,
+            "b": 549.9676227138125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            8
+          ]
+        }
+      ],
+      "orig": "Remarks:",
+      "text": "Remarks:"
+    },
+    {
+      "self_ref": "#/texts/10",
+      "parent": {
+        "$ref": "#/groups/0"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "text",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
             "l": 137.69291325,
-            "t": 574.5426513678126,
+            "t": 562.2540776178125,
             "r": 187.20171676200005,
-            "b": 513.1018999638125,
+            "b": 500.8133254638125,
             "coord_origin": "BOTTOMLEFT"
           },
           "charspan": [
@@ -347,7 +381,35 @@
       "text": "Filed with the record after the visit"
     },
     {
-      "self_ref": "#/texts/10",
+      "self_ref": "#/texts/11",
+      "parent": {
+        "$ref": "#/body"
+      },
+      "children": [],
+      "content_layer": "body",
+      "label": "section_header",
+      "prov": [
+        {
+          "page_no": 1,
+          "bbox": {
+            "l": 62.692913250000004,
+            "t": 498.56120586781253,
+            "r": 224.67172696199998,
+            "b": 486.2747509638125,
+            "coord_origin": "BOTTOMLEFT"
+          },
+          "charspan": [
+            0,
+            31
+          ]
+        }
+      ],
+      "orig": "Persons involved in the report:",
+      "text": "Persons involved in the report:",
+      "level": 1
+    },
+    {
+      "self_ref": "#/texts/12",
       "parent": {
         "$ref": "#/body"
       },
@@ -359,9 +421,9 @@
           "page_no": 1,
           "bbox": {
             "l": 62.692913250000004,
-            "t": 499.8497801178125,
+            "t": 475.2726318678125,
             "r": 281.55020351400003,
-            "b": 487.5633252138125,
+            "b": 462.9861769638125,
             "coord_origin": "BOTTOMLEFT"
           },
           "charspan": [
@@ -374,7 +436,7 @@
       "text": "No further action was recorded after the visit."
     },
     {
-      "self_ref": "#/texts/11",
+      "self_ref": "#/texts/13",
       "parent": {
         "$ref": "#/body"
       },

@@ -715,6 +715,21 @@ class LabelValueTests(NetworkBlockerMixin, SimpleTestCase):
             ],
         )
 
+    def test_lines_in_the_labels_own_font_around_a_block_stay_out_of_it(self):
+        """A title straight above isn't the start of the first label, and a
+        heading straight below isn't a label with no value."""
+        elements, _, _ = self._extract("label_value_wrapped")
+
+        self.assertEqual(
+            self._outline(elements)[:4],
+            [
+                "Report Author",
+                "Written by",
+                "table",
+                "Persons involved in the report:",
+            ],
+        )
+
     def test_text_that_only_looks_like_a_block_is_not_a_table(self):
         """Headings above paragraphs, bullets, a label and value on one line,
         justified text, and two columns with lines ending in a colon."""
