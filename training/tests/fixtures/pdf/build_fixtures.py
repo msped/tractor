@@ -382,6 +382,68 @@ def _label_value_wrapped():
     )
 
 
+# Label/value blocks over page breaks, one after another. In order: the next page
+# starts with a field left empty; a two-pair block has one row on each page; a
+# value is cut by the break; a table of the same width follows a block; one row
+# is left over on the next page; a block with borders, which Docling reads as a
+# table on each page, has a field left empty after the break; and both values of a
+# two-pair row are cut.
+SPLIT_SUMMARY = (
+    "Caller reports loud music from the flat above, most nights since the "
+    "start of the month,",
+    "and has asked for a visit. A letter was sent to both flats.",
+)
+PAGE_BREAK = '<div style="break-before: page"></div>'
+
+
+def _label_value_page_breaks():
+    details = LABEL_VALUE_DETAILS
+    people = "".join(
+        f"<tr><td>{name}</td><td>{phone}</td></tr>"
+        for name, phone, _ in PEOPLE[:3]
+    )
+
+    def block(*pairs):
+        return _pairs_table([[pair] for pair in pairs])
+
+    pages = [
+        "<h1>Occurrence Reports</h1>"
+        + block(*details[:3], ("Concluded:", "No")),
+        block(("Concluded date:", ""), ("Remarks:", "None"))
+        + f"<p>{CLOSING}</p>"
+        + _pairs_table(LABEL_VALUE_AUTHOR[:1]),
+        _pairs_table(LABEL_VALUE_AUTHOR[1:])
+        + f"<p>{CLOSING}</p>"
+        + block(details[6], ("Summary:", SPLIT_SUMMARY[0])),
+        block(("", SPLIT_SUMMARY[1]), details[7])
+        + f"<p>{CLOSING}</p>"
+        + block(*details[6:9]),
+        f'<table class="bordered">{people}</table><p>{CLOSING}</p>'
+        + block(*details[6:9]),
+        block(("Remarks:", "None"))
+        + f"<p>{CLOSING}</p>"
+        + block(*details[6:9]).replace("<table", '<table class="bordered"'),
+        block(("Concluded date:", ""), ("Remarks:", "None")).replace(
+            "<table", '<table class="bordered"'
+        )
+        + f"<p>{CLOSING}</p>"
+        + _pairs_table(
+            [[("Author:", "#1234567"), ("Report time:", "19/01/2026")]]
+        ),
+        _pairs_table(
+            [[("", "ASHWORTH, ALICE"), ("", "12:00")], LABEL_VALUE_AUTHOR[1]]
+        )
+        + f"<p>{CLOSING}</p>",
+    ]
+    return _page(
+        BORDERLESS
+        + " table { table-layout: fixed; }"
+        + " .label { font-weight: bold; width: 105px; }"
+        + " .bordered td { border: 1px solid #000; padding: 4px 6px; }",
+        PAGE_BREAK.join(pages),
+    )
+
+
 # Text that looks a little like a label/value block and isn't one, a page each:
 # headings above paragraphs; bullets; a label and value on one line, with one
 # space or two between them; justified text; and two columns of text whose left
@@ -505,6 +567,7 @@ FIXTURES = {
     "label_value": _label_value(),
     "label_value_report": _label_value_report(),
     "label_value_wrapped": _label_value_wrapped(),
+    "label_value_page_breaks": _label_value_page_breaks(),
     "label_value_lookalikes": _label_value_lookalikes(),
     "hyphen": _page(
         "p { width: 225px; }",

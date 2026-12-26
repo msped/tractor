@@ -11,12 +11,14 @@ from training.extraction import (
     extract_document_structure,
 )
 from training.loader import PDF_LAYOUT_MODELS_PATH, PdfLayoutModelManager
+from training.pdf_structure import _Layout, _running_furniture
 from training.pipeline import ExtractionPipeline
 from training.services import extract_entities_from_text
 from training.span_rules import OCCURRENCE_REPORT, RoleDependentFieldRule
 
 from .base import NetworkBlockerMixin
 from .pdf_fixtures import (
+    PDF_FIXTURES,
     ReplayedLayoutConverter,
     fixture_pdf,
     replayed_layouts,
@@ -39,6 +41,7 @@ FIXTURES = [
     "label_value",
     "label_value_report",
     "label_value_wrapped",
+    "label_value_page_breaks",
     "label_value_lookalikes",
 ]
 
@@ -730,6 +733,52 @@ class LabelValueTests(NetworkBlockerMixin, SimpleTestCase):
             ],
         )
 
+    def test_a_block_over_a_page_break_is_one_table(self):
+        """In turn: a field left empty at the top of the new page, a two-pair
+        row on each page, a value cut by the break, one row left over, the
+        same in a table with borders, and a two-pair row cut in both values."""
+        _, tables, _ = self._extract("label_value_page_breaks")
+        tables = [_rows(table) for table in tables]
+        source, priority, status = LABEL_VALUE_DETAILS[6:9]
+        remarks = ["Remarks:", "None"]
+
+        self.assertEqual(
+            tables[0],
+            LABEL_VALUE_DETAILS[:3]
+            + [["Concluded:", "No"], ["Concluded date:", ""], remarks],
+        )
+        self.assertEqual(tables[1], LABEL_VALUE_AUTHOR)
+        self.assertEqual(
+            tables[2],
+            [
+                source,
+                [
+                    "Summary:",
+                    "Caller reports loud music from the flat above, most "
+                    "nights since the start of the month, and has asked for a "
+                    "visit. A letter was sent to both flats.",
+                ],
+                priority,
+            ],
+        )
+        self.assertEqual(tables[5], [source, priority, status, remarks])
+        self.assertEqual(
+            tables[6],
+            [source, priority, status, ["Concluded date:", ""], remarks],
+        )
+        self.assertEqual(tables[7], LABEL_VALUE_AUTHOR)
+        self.assertEqual(len(tables), 8)
+
+    def test_another_table_of_the_same_width_on_the_next_page_stays_separate(
+        self,
+    ):
+        _, tables, _ = self._extract("label_value_page_breaks")
+
+        self.assertEqual(_rows(tables[3]), LABEL_VALUE_DETAILS[6:9])
+        self.assertEqual(
+            _rows(tables[4]), [row[:2] for row in PEOPLE_ROWS[1:4]]
+        )
+
     def test_text_that_only_looks_like_a_block_is_not_a_table(self):
         """Headings above paragraphs, bullets, a label and value on one line,
         justified text, and two columns with lines ending in a colon."""
@@ -785,13 +834,32 @@ class RunningHeaderNeverMarkedTests(NetworkBlockerMixin, SimpleTestCase):
         self.assertNotIn("PRIVATE", full_text)
 
     def test_body_text_that_repeats_at_page_edges_is_kept(self):
-        """The same sentence starts pages 2 and 3, under the header."""
+        """The same sentence starts pages 2 and 3, under the header, and a
+        label starts two pages of the other PDF by chance."""
         with replayed_layouts():
             _, _, report = extract_document_structure(
                 fixture_pdf("running_header")
             )
+            _, _, blocks = extract_document_structure(
+                fixture_pdf("label_value_page_breaks")
+            )
 
         self.assertEqual(report.count("No further action was recorded"), 28)
+        self.assertEqual(blocks.count("Concluded date:"), 2)
+
+    def test_text_first_on_only_a_few_pages_is_not_a_running_header(self):
+        """With no header above it, a label is the first text on two of the
+        eight pages."""
+        from docling_core.types.doc import DoclingDocument
+
+        layout = DoclingDocument.load_from_json(
+            PDF_FIXTURES / "label_value_page_breaks.layout.json"
+        )
+        body = [item for item, _ in layout.iterate_items()]
+
+        self.assertEqual(
+            _running_furniture(_Layout(layout.pages, body, [])), set()
+        )
 
 
 class PageChunkTests(NetworkBlockerMixin, SimpleTestCase):
@@ -817,6 +885,7 @@ class PageChunkTests(NetworkBlockerMixin, SimpleTestCase):
             "running_header",
             "separate_tables",
             "split_row",
+            "label_value_page_breaks",
         ):
             whole, page_ranges = self._extract(name, chunk=20)
             self.assertEqual(len(page_ranges), 1)
@@ -1010,6 +1079,7 @@ class RealLayoutDetectionTests(NetworkBlockerMixin, SimpleTestCase):
             "wrapped_cells",
             "split_row",
             "label_value_report",
+            "label_value_page_breaks",
         ):
             with self.subTest(name):
                 live = extract_document_structure(fixture_pdf(name))
