@@ -106,7 +106,7 @@ Spans a [span rule](#span-rules) adds outrank every stage. Any detector span ove
 After deduplication, each span gets its redaction type, whether it's decided already, and a reason a reviewer can judge (`cases/resolution.py`). Three judgements feed it:
 
 - `cases/identity.py`: is this name the case's data subject? It matches full names, name parts and inverted layouts such as `COOPER, ALEX` for a stored "Alex Cooper", and dates of birth in common formats.
-- `cases/blocks.py`: what reads as one unit? A table row, a paragraph or a heading. Pasted text and PDFs carry no structure, so each line is a block.
+- `cases/blocks.py`: what reads as one unit? A table row, a paragraph or a heading. Pasted text, and a PDF read as plain text, carry no structure, so each line is a block.
 - `cases/attribution.py`: which person is a detail about?
 
 There are three outcomes:
