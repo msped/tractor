@@ -41,6 +41,10 @@ export const CaseDetailClientPage = ({ initialCaseData }) => {
 
     const finalStatuses = ['COMPLETED', 'CLOSED', 'WITHDRAWN'];
     const isCaseFinalised = finalStatuses.includes(caseData.status);
+    // A case that was never disclosed can be deleted once its documents have
+    // been, so they can still be deleted after it is finalised.
+    const canDeleteDocuments = !isCaseFinalised
+        || (!caseData.is_disclosed && caseData.export_status !== 'PROCESSING');
 
     return (
         <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -64,6 +68,7 @@ export const CaseDetailClientPage = ({ initialCaseData }) => {
                     documents={caseData.documents}
                     onUpdate={handleMutate}
                     isCaseFinalised={isCaseFinalised}
+                    canDeleteDocuments={canDeleteDocuments}
                     isUnderReview={caseData.status === 'UNDER_REVIEW'}
                 />
                 <CaseExportHistory caseData={caseData} />

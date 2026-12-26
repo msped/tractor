@@ -18,6 +18,7 @@ const mockCaseCompleted = {
     id: 2,
     status: 'COMPLETED',
     status_display: 'Completed',
+    is_disclosed: true,
 };
 
 const mockSession = {
@@ -65,6 +66,25 @@ describe('<CaseInformation />', () => {
         );
 
         cy.get('button[aria-label="settings"]').should('be.disabled');
+    });
+
+    it('lets a finalised case that was never disclosed be deleted but not edited', () => {
+        cy.fullMount(
+            <CaseInformation
+                caseObject={{ ...mockCaseOpen, status: 'WITHDRAWN', status_display: 'Withdrawn', is_disclosed: false }}
+                onUpdate={onUpdateSpy}
+            />,
+            { mockSession: mockSession }
+        );
+
+        cy.get('button[aria-label="settings"]').click();
+        cy.get('input[name="case_reference"]').should('be.disabled');
+        cy.get('input[name="retention_review_date"]').should('be.disabled');
+        cy.contains('button', 'Save').should('not.exist');
+        cy.contains('button', 'Delete Case').click();
+        cy.contains('button', /^Delete$/).click();
+
+        cy.get('@deleteCase').should('have.been.calledWith', `/cases/${mockCaseOpen.id}`);
     });
 
     context('Editing Case', () => {

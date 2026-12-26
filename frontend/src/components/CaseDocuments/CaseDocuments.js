@@ -34,7 +34,7 @@ import toast from 'react-hot-toast';
 import { toastError } from '@/api/toastError';
 
 
-export const CaseDocuments = ({ caseId, documents, onUpdate, isCaseFinalised, isUnderReview = false }) => {
+export const CaseDocuments = ({ caseId, documents, onUpdate, isCaseFinalised, canDeleteDocuments = !isCaseFinalised, isUnderReview = false }) => {
     const [dialogOpen, setDialogOpen] = useState(false);
     const [activeTab, setActiveTab] = useState(0);
     const [selectedFiles, setSelectedFiles] = useState([]);
@@ -228,6 +228,7 @@ export const CaseDocuments = ({ caseId, documents, onUpdate, isCaseFinalised, is
                                     onCancelProcessing={handleCancelProcessing}
                                     handleDocumentUpdate={onUpdate}
                                     isCaseFinalised={isCaseFinalised}
+                                    canDelete={canDeleteDocuments}
                                     isUnderReview={isUnderReview}
                                 />
                             ))}
