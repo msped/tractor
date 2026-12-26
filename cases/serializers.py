@@ -3,6 +3,7 @@ import zipfile
 
 import filetype
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 from .deletion import delete_refusal
 from .models import (
@@ -68,6 +69,27 @@ class CaseSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "The case status cannot be changed while an Internal Review "
                 "is open. Complete or abandon the review first."
+            )
+        return value
+
+    def validate_retention_review_date(self, value):
+        """
+        Only an administrator can move a disclosed case's retention date, as
+        the case can't be deleted before it (see ``cases.deletion``).
+        Resending the current date (as the case edit form does) is allowed.
+        """
+        case = self.instance
+        if (
+            case is None
+            or value == case.retention_review_date
+            or not case.exports.exists()
+        ):
+            return value
+        request = self.context.get("request")
+        if request is None or not request.user.is_staff:
+            raise PermissionDenied(
+                "This case has been disclosed, so only an administrator can "
+                "change its retention date."
             )
         return value
 
