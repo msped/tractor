@@ -20,6 +20,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .audit import log_access
+from .deletion import bulk_delete_refusal, delete_refusal
 from .diff import diff_disclosure, diff_export
 from .ds_info_propagation import (
     propagate_term_across_case,
@@ -336,6 +337,9 @@ class CaseListCreateView(ListCreateAPIView):
 class CaseDetailView(RetrieveUpdateDestroyAPIView):
     """
     API view to retrieve, update, or delete a case.
+
+    A delete is refused with a 409 and the reason while the case has to be
+    kept (see ``cases.deletion``).
     """
 
     permission_classes = [IsAuthenticated]
@@ -364,6 +368,20 @@ class CaseDetailView(RetrieveUpdateDestroyAPIView):
         Override to set the updated_by field to the current user.
         """
         serializer.save(updated_by=self.request.user)
+
+    def destroy(self, request, *args, **kwargs):
+        # Locked so a document or export can't be added after the check.
+        with transaction.atomic():
+            case = get_object_or_404(
+                Case.objects.select_for_update(), pk=self.kwargs["case_id"]
+            )
+            refusal = delete_refusal(case)
+            if refusal:
+                return Response(
+                    {"detail": refusal}, status=status.HTTP_409_CONFLICT
+                )
+            case.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class DocumentListCreateView(ListCreateAPIView):
@@ -759,7 +777,8 @@ class RetentionSettingsView(APIView):
 class BulkCaseDeleteView(APIView):
     """
     POST /api/cases/retention/bulk-delete
-    Deletes a list of cases by ID. Admin only.
+    Deletes a list of cases by ID. Admin only. Refused with a 409, deleting
+    none of them, if any is disclosed and before its retention date.
     """
 
     permission_classes = [IsAdminUser]
@@ -769,9 +788,14 @@ class BulkCaseDeleteView(APIView):
         serializer.is_valid(raise_exception=True)
         ids = serializer.validated_data["ids"]
 
-        cases = Case.objects.filter(id__in=ids)
-        count = cases.count()
-        for case in cases.iterator():
-            case.delete()
+        with transaction.atomic():
+            cases = list(Case.objects.select_for_update().filter(id__in=ids))
+            refusal = bulk_delete_refusal(cases)
+            if refusal:
+                return Response(
+                    {"detail": refusal}, status=status.HTTP_409_CONFLICT
+                )
+            for case in cases:
+                case.delete()
 
-        return Response({"deleted": count}, status=status.HTTP_200_OK)
+        return Response({"deleted": len(cases)}, status=status.HTTP_200_OK)
