@@ -1,10 +1,7 @@
-import shutil
-import tempfile
-
 from auditlog.registry import auditlog
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase
 
 from cases.models import Case
 from cases.models import Document as CaseDocument
@@ -25,10 +22,8 @@ from ..models import (
 from .base import NetworkBlockerMixin
 
 User = get_user_model()
-MEDIA_ROOT = tempfile.mkdtemp()
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class ModelModelTests(NetworkBlockerMixin, TestCase):
     def test_model_str(self):
         model_active = Model.objects.create(
@@ -67,15 +62,11 @@ class ModelModelTests(NetworkBlockerMixin, TestCase):
         self.assertTrue(model2.is_active)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class TrainingDocumentModelTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
             username="testuser", password="password"
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_training_document_str(self):
         doc = TrainingDocument.objects.create(
@@ -97,7 +88,6 @@ class TrainingDocumentModelTests(NetworkBlockerMixin, TestCase):
         self.assertFalse(doc.processed)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class TrainingEntityModelTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         user = User.objects.create_user(
@@ -108,9 +98,6 @@ class TrainingEntityModelTests(NetworkBlockerMixin, TestCase):
             original_file=SimpleUploadedFile("entities.docx", b"content"),
             created_by=user,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_training_entity_str(self):
         entity = TrainingEntity.objects.create(
@@ -123,7 +110,6 @@ class TrainingEntityModelTests(NetworkBlockerMixin, TestCase):
         self.assertIn("(DocForEntities)", str(entity))
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class TrainingRunModelTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.model = Model.objects.create(
@@ -142,9 +128,6 @@ class TrainingRunModelTests(NetworkBlockerMixin, TestCase):
             original_file=SimpleUploadedFile("training.docx", b"content"),
             created_by=user,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_training_run_str(self):
         run = TrainingRun.objects.create(model=self.model, source="redactions")

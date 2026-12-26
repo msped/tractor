@@ -82,7 +82,6 @@ def create_test_docx(path, highlights, multi_paragraph=False):
     doc.save(path)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_media_collect"))
 class CollectTrainingDataDetailedTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.user = User.objects.create_user("testuser", password="password")
@@ -299,7 +298,6 @@ class CollectTrainingDataDetailedTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(len(c_docs), 1)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_media_merge"))
 class CollectTrainingDataMergeTests(NetworkBlockerMixin, TestCase):
     """Tests for merging adjacent highlighted runs."""
 
@@ -447,7 +445,6 @@ class CollectTrainingDataMergeTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(text[start:end], "Valid")
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_media_tables"))
 class CollectTrainingDataTableTests(NetworkBlockerMixin, TestCase):
     """Tests for table cell highlight extraction in training documents."""
 
@@ -579,7 +576,6 @@ class CollectTrainingDataTableTests(NetworkBlockerMixin, TestCase):
         self.assertLess(para_pos, cell_pos)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_model_train"))
 class TrainModelTests(WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase):
     """Tests for the full SpanCat training pipeline."""
 
@@ -852,7 +848,6 @@ class PrepareExamplesTests(NetworkBlockerMixin, TestCase):
         mock_ref.spans.__setitem__.assert_called_with("sc", [])
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_media_train_loop"))
 class RunTrainingLoopTests(NetworkBlockerMixin, TestCase):
     def test_early_stopping_triggered(self):
         mock_nlp = MagicMock()
@@ -886,7 +881,6 @@ class RunTrainingLoopTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(result.get("spans_sc_f"), 0.0)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_media_edge"))
 class CollectTrainingDataDetailedEdgeCasesTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.user = User.objects.create_user("edgeuser", password="password")
@@ -954,7 +948,6 @@ class CollectTrainingDataDetailedEdgeCasesTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(len(t_docs), 0)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_media_stop"))
 class TrainingStopTests(
     WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase
 ):
@@ -1612,7 +1605,6 @@ class TrainingHeartbeatTests(
         self.assertFalse(TrainingControl.get().cancel_requested)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_media_wait"))
 class TrainingWaitsForProcessingTests(
     WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase
 ):

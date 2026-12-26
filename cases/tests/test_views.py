@@ -1,7 +1,5 @@
 import io
 import os
-import shutil
-import tempfile
 import uuid
 import zipfile
 from datetime import date, timedelta
@@ -28,7 +26,6 @@ from ..models import (
 )
 
 User = get_user_model()
-MEDIA_ROOT = tempfile.mkdtemp()
 
 
 def _make_docx_bytes() -> bytes:
@@ -38,7 +35,6 @@ def _make_docx_bytes() -> bytes:
     return buf.getvalue()
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class ViewTests(NetworkBlockerMixin, APITestCase):
     def setUp(self):
         """Set up test data and authenticate a user for all view tests."""
@@ -69,10 +65,6 @@ class ViewTests(NetworkBlockerMixin, APITestCase):
             text="PII",
             redaction_type=Redaction.RedactionType.THIRD_PARTY_PII,
         )
-
-    def tearDown(self):
-        """Clean up the temporary media directory."""
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     @patch("cases.models.async_task")
     def test_case_export_triggers_task(self, mock_async_task):
@@ -323,7 +315,8 @@ class ViewTests(NetworkBlockerMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["id"], str(self.document.id))
         self.assertEqual(
-            os.path.basename(response.data["original_file"]), "document.pdf"
+            os.path.basename(response.data["original_file"]),
+            os.path.basename(self.document.original_file.name),
         )
 
     def test_update_document_status(self):
@@ -770,7 +763,6 @@ class ViewTests(NetworkBlockerMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class BulkRedactionUpdateViewTests(NetworkBlockerMixin, APITestCase):
     def setUp(self):
         self.client = APIClient()
@@ -804,9 +796,6 @@ class BulkRedactionUpdateViewTests(NetworkBlockerMixin, APITestCase):
             text="data",
             redaction_type=Redaction.RedactionType.THIRD_PARTY_PII,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_bulk_accept_redactions(self):
         """Test accepting multiple redactions in a single request."""
@@ -964,7 +953,6 @@ class BulkRedactionUpdateViewTests(NetworkBlockerMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class RedactionExemptionViewTests(NetworkBlockerMixin, APITestCase):
     """Accepting Operational Data under an exemption, single and bulk."""
 
@@ -993,9 +981,6 @@ class RedactionExemptionViewTests(NetworkBlockerMixin, APITestCase):
         self.bulk_url = reverse(
             "bulk-redaction-update", kwargs={"document_id": self.document.id}
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _make_redaction(self, **kwargs):
         defaults = {
@@ -1235,7 +1220,6 @@ class RedactionExemptionViewTests(NetworkBlockerMixin, APITestCase):
         self.assertEqual(self.r1.exemption, self.template)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class RedactionDisclosureLockViewTests(NetworkBlockerMixin, APITestCase):
     """
     The post-disclosure lock holds for every decision write through the API,
@@ -1275,9 +1259,6 @@ class RedactionDisclosureLockViewTests(NetworkBlockerMixin, APITestCase):
             sequence=1,
             label="Original disclosure",
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_single_decision_writes_are_refused_while_locked(self):
         for body in (
@@ -1624,7 +1605,6 @@ class ExportSettingsViewTests(NetworkBlockerMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class BulkByTextRedactionViewTests(NetworkBlockerMixin, APITestCase):
     def setUp(self):
         self.client = APIClient()
@@ -1681,11 +1661,6 @@ class BulkByTextRedactionViewTests(NetworkBlockerMixin, APITestCase):
             redaction_type=Redaction.RedactionType.THIRD_PARTY_PII,
             decided_by=Redaction.DecidedBy.HUMAN,
         )
-
-    def tearDown(self):
-        import shutil
-
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _url(self):
         return reverse(
@@ -1810,11 +1785,7 @@ class BulkByTextRedactionViewTests(NetworkBlockerMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
-@override_settings(
-    MEDIA_ROOT=MEDIA_ROOT,
-    AUTO_CASE_DELETION_ENABLED=False,
-    RETENTION_WARNING_DAYS=30,
-)
+@override_settings(AUTO_CASE_DELETION_ENABLED=False, RETENTION_WARNING_DAYS=30)
 class RetentionViewTests(NetworkBlockerMixin, APITestCase):
     def setUp(self):
         self.client = APIClient()
@@ -1847,9 +1818,6 @@ class RetentionViewTests(NetworkBlockerMixin, APITestCase):
             created_by=self.admin,
             retention_review_date=today + timedelta(days=365),
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_get_returns_expected_structure(self):
         url = reverse("retention-settings")
@@ -1954,7 +1922,6 @@ class RetentionViewTests(NetworkBlockerMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class CaseExportHistoryViewTests(NetworkBlockerMixin, APITestCase):
     def setUp(self):
         self.client = APIClient()
@@ -1965,9 +1932,6 @@ class CaseExportHistoryViewTests(NetworkBlockerMixin, APITestCase):
         self.case = Case.objects.create(
             case_reference="250099", data_subject_name="Jane Roe"
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _make_export(self, sequence, label):
         export = Export(case=self.case, sequence=sequence, label=label)
@@ -2041,7 +2005,6 @@ class CaseExportHistoryViewTests(NetworkBlockerMixin, APITestCase):
         )
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class CaseExportDiffViewTests(NetworkBlockerMixin, APITestCase):
     def setUp(self):
         self.client = APIClient()
@@ -2059,9 +2022,6 @@ class CaseExportDiffViewTests(NetworkBlockerMixin, APITestCase):
             file_type=".txt",
             status=Document.Status.COMPLETED,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _make_redaction(self, **overrides):
         defaults = {
@@ -2166,7 +2126,6 @@ class CaseExportDiffViewTests(NetworkBlockerMixin, APITestCase):
         )
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class CaseDisclosureDiffViewTests(NetworkBlockerMixin, APITestCase):
     def setUp(self):
         self.client = APIClient()
@@ -2184,9 +2143,6 @@ class CaseDisclosureDiffViewTests(NetworkBlockerMixin, APITestCase):
             file_type=".txt",
             status=Document.Status.COMPLETED,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _make_redaction(self):
         return Redaction.objects.create(
@@ -2252,7 +2208,6 @@ class CaseDisclosureDiffViewTests(NetworkBlockerMixin, APITestCase):
         )
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class CaseReviewViewTests(NetworkBlockerMixin, APITestCase):
     def setUp(self):
         self.client = APIClient()
@@ -2268,9 +2223,6 @@ class CaseReviewViewTests(NetworkBlockerMixin, APITestCase):
             original_file=SimpleUploadedFile("r.txt", b"content"),
             status=Document.Status.COMPLETED,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _disclose(self):
         export = Export(
@@ -2409,7 +2361,6 @@ class CaseReviewViewTests(NetworkBlockerMixin, APITestCase):
         self.assertEqual(self.case.status, Case.Status.UNDER_REVIEW)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class CaseReviewCloseViewTests(NetworkBlockerMixin, APITestCase):
     def setUp(self):
         self.client = APIClient()
@@ -2425,9 +2376,6 @@ class CaseReviewCloseViewTests(NetworkBlockerMixin, APITestCase):
             original_file=SimpleUploadedFile("c.txt", b"content"),
             status=Document.Status.COMPLETED,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _disclose_and_open(self):
         export = Export(
@@ -2500,7 +2448,6 @@ class CaseReviewCloseViewTests(NetworkBlockerMixin, APITestCase):
         )
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class RedactionPropagationViewTests(NetworkBlockerMixin, APITestCase):
     def setUp(self):
         self.client = APIClient()
@@ -2541,9 +2488,6 @@ class RedactionPropagationViewTests(NetworkBlockerMixin, APITestCase):
             is_accepted=True,
             decided_by=Redaction.DecidedBy.HUMAN,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _url(self, redaction_id=None):
         return reverse(

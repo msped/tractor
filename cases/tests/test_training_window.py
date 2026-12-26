@@ -3,14 +3,12 @@ While a training run is live, document processing waits for it (the training
 window, #228): documents are held as WAITING and start when the run ends.
 """
 
-import shutil
-import tempfile
 from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from django_q.models import OrmQ, Schedule
@@ -27,7 +25,6 @@ from ..services import (
 )
 
 User = get_user_model()
-MEDIA_ROOT = tempfile.mkdtemp()
 
 
 def _start_training():
@@ -46,16 +43,12 @@ def _queued_document_ids():
     return [q.task["args"][0] for q in OrmQ.objects.all()]
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class TrainingWindowTestCase(NetworkBlockerMixin, TestCase):
     def setUp(self):
         OrmQ.objects.all().delete()
         self.case = Case.objects.create(
             case_reference="202612", data_subject_name="Window Test"
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _upload(self, name="doc.txt"):
         return Document.objects.create(

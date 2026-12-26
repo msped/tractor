@@ -1,15 +1,13 @@
-import tempfile
 from io import StringIO
 from unittest.mock import MagicMock, patch
 
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import TestCase
 
 from training.models import Model
 from training.tests.base import NetworkBlockerMixin
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="test_media_collect"))
 class DownloadModelCommandTests(NetworkBlockerMixin, TestCase):
     @patch("training.management.commands.download_model.os.makedirs")
     @patch("gliner.GLiNER")

@@ -1,9 +1,8 @@
-import tempfile
 from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase
 
 from training.tests.base import NetworkBlockerMixin
 
@@ -20,10 +19,8 @@ from ..models import (
 from ..snapshots import snapshot_redactions
 
 User = get_user_model()
-MEDIA_ROOT = tempfile.mkdtemp()
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class DiffDisclosureTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
@@ -289,7 +286,6 @@ class DiffDisclosureTests(NetworkBlockerMixin, TestCase):
         )
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class DiffExportTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.user = User.objects.create_user(

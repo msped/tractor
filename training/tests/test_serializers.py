@@ -1,8 +1,6 @@
-import tempfile
-
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase
 
 from cases.models import Case
 from cases.models import Document as CaseDocument
@@ -27,10 +25,7 @@ from .base import NetworkBlockerMixin
 
 User = get_user_model()
 
-MEDIA_ROOT = tempfile.mkdtemp(prefix="test_serializers_media")
 
-
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class ModelSerializerTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         Model.objects.all().delete()
@@ -69,7 +64,6 @@ class ModelSerializerTests(NetworkBlockerMixin, TestCase):
         self.assertNotIn("path", serializer.validated_data)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class TrainingDocumentSerializerTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.user = User.objects.create_user("docuser", password="password")
@@ -88,7 +82,6 @@ class TrainingDocumentSerializerTests(NetworkBlockerMixin, TestCase):
         self.assertIn("processed", data)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class TrainingRunSerializerTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         Model.objects.all().delete()

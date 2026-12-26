@@ -1,6 +1,3 @@
-import shutil
-import tempfile
-
 from auditlog.models import LogEntry
 from django.contrib.admin.models import CHANGE
 from django.contrib.admin.models import LogEntry as AdminLogEntry
@@ -8,7 +5,7 @@ from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import RequestFactory, TestCase
 
 from training.models import Model, TrainingRun, TrainingRunCaseDoc
 from training.tests.base import NetworkBlockerMixin
@@ -25,10 +22,8 @@ from ..models import (
 )
 
 User = get_user_model()
-MEDIA_ROOT = tempfile.mkdtemp()
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class CaseDeletionPurgesAuditLogTests(NetworkBlockerMixin, TestCase):
     """
     A deleted case takes its audit history with it: the entries hold the
@@ -45,9 +40,6 @@ class CaseDeletionPurgesAuditLogTests(NetworkBlockerMixin, TestCase):
 
         self.document = self._document(self.case)
         self.redaction = self._redaction(self.document)
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _case(self, reference):
         return Case.objects.create(

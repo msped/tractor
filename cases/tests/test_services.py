@@ -1,6 +1,4 @@
 import os
-import shutil
-import tempfile
 import uuid
 import zipfile
 from datetime import date
@@ -51,10 +49,8 @@ from ..services import (
 )
 
 User = get_user_model()
-MEDIA_ROOT = tempfile.mkdtemp()
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class ServiceTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         """Set up test data for all service tests."""
@@ -78,10 +74,6 @@ class ServiceTests(NetworkBlockerMixin, TestCase):
         self.spacy_model = SpacyModel.objects.create(
             name="en_test_model", is_active=True
         )
-
-    def tearDown(self):
-        """Clean up the temporary media directory."""
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     @patch("cases.services.extract_entities_from_text")
     @patch("cases.services.SpanCatModelManager")
@@ -1746,7 +1738,6 @@ class ServiceTests(NetworkBlockerMixin, TestCase):
         self.assertTrue(_matches_data_subject("Smith", case))
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class DeleteOldCasesServiceTest(NetworkBlockerMixin, TestCase):
     """
     Test suite for the `delete_cases_past_retention_date` service function.
@@ -1921,7 +1912,6 @@ class BuildExportCssTests(NetworkBlockerMixin, TestCase):
         self.assertIn("rotate(-45deg)", css)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class GeneratePdfWithSettingsTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.case = Case.objects.create(
@@ -1950,7 +1940,6 @@ class GeneratePdfWithSettingsTests(NetworkBlockerMixin, TestCase):
         self.assertTrue(result[:4] == b"%PDF")
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class ExportCaseDocumentsPassesSettingsTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.case = Case.objects.create(
@@ -1992,7 +1981,6 @@ class ExportCaseDocumentsPassesSettingsTests(NetworkBlockerMixin, TestCase):
             self.assertEqual(c.kwargs["case_reference"], "EXP01")
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class ExportPreservationTests(NetworkBlockerMixin, TestCase):
     """Every disclosure is preserved as its own Export + linked snapshot."""
 
@@ -2018,9 +2006,6 @@ class ExportPreservationTests(NetworkBlockerMixin, TestCase):
         RedactionContext.objects.create(
             redaction=self.redaction, text="Some operational text"
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     @patch(
         "cases.services._generate_pdf_from_document",
@@ -2383,7 +2368,6 @@ class RenderTableWithRedactionsTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(result.count("<td"), 2)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class DeleteOriginalFilesTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.case = Case.objects.create(
@@ -2439,7 +2423,6 @@ class DeleteOriginalFilesTests(NetworkBlockerMixin, TestCase):
         self.assertTrue(bool(self.document.original_file))
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class ApplyExistingCaseDecisionsTests(NetworkBlockerMixin, TestCase):
     """Tests for _apply_existing_case_decisions — prior decision propagation."""
 
@@ -2460,9 +2443,6 @@ class ApplyExistingCaseDecisionsTests(NetworkBlockerMixin, TestCase):
         self.new_doc = Document.objects.create(
             case=self.case, original_file=file2
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _pending(self, doc, text, rtype):
         return Redaction.objects.create(
@@ -2651,7 +2631,6 @@ class ApplyExistingCaseDecisionsTests(NetworkBlockerMixin, TestCase):
         self.assertFalse(r_new.is_accepted)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class ApplyCaseDsInfoToDocumentTests(NetworkBlockerMixin, TestCase):
     """Tests for _apply_case_ds_info_to_document — DS_INFO propagation on upload."""
 
@@ -2673,9 +2652,6 @@ class ApplyCaseDsInfoToDocumentTests(NetworkBlockerMixin, TestCase):
             status=Document.Status.READY_FOR_REVIEW,
             extracted_text="Alice spoke to the officer about the party.",
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _ds_info(self, doc, text, accepted=True):
         return Redaction.objects.create(
@@ -2764,7 +2740,6 @@ class CssStringEscapeTests(TestCase):
         self.assertTrue(escaped.endswith("\\\\"))
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class DataSubjectResolutionProcessingTests(NetworkBlockerMixin, TestCase):
     """
     Span resolution through the real processing entry point.
@@ -2787,9 +2762,6 @@ class DataSubjectResolutionProcessingTests(NetworkBlockerMixin, TestCase):
         self.spacy_model = SpacyModel.objects.create(
             name="en_res_model", is_active=True
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _process(self, text, suggestions):
         with (
@@ -3046,7 +3018,6 @@ class DataSubjectResolutionProcessingTests(NetworkBlockerMixin, TestCase):
         )
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class RoleDependentFieldProcessingTests(NetworkBlockerMixin, TestCase):
     """
     A withheld role-dependent field through the real processing entry point:
@@ -3082,9 +3053,6 @@ class RoleDependentFieldProcessingTests(NetworkBlockerMixin, TestCase):
         self.spacy_model = SpacyModel.objects.create(
             name="en_role_model", is_active=True
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _process(self):
         name_start = self.TEXT.index("SMITH, Jane")
@@ -3159,7 +3127,6 @@ class RoleDependentFieldProcessingTests(NetworkBlockerMixin, TestCase):
                 )
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class GemmaGapFillProcessingTests(NetworkBlockerMixin, TestCase):
     """
     A Gemma operational span partly covered by a SpanCat span, through the
@@ -3184,9 +3151,6 @@ class GemmaGapFillProcessingTests(NetworkBlockerMixin, TestCase):
         self.spacy_model = SpacyModel.objects.create(
             name="en_gap_fill_model", is_active=True
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _span(self, sub, **extra):
         start = self.TEXT.index(sub)
@@ -3263,9 +3227,6 @@ class ReclaimDataSubjectSpansTests(NetworkBlockerMixin, TestCase):
             status=Document.Status.READY_FOR_REVIEW,
             extracted_text=self.text,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _span(self, start, end, redaction_type, accepted=True):
         return Redaction.objects.create(

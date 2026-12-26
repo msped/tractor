@@ -1,11 +1,9 @@
-import shutil
-import tempfile
 from datetime import date
 
 from auditlog.models import LogEntry
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import RequestFactory, TestCase
 
 from training.tests.base import NetworkBlockerMixin
 
@@ -19,10 +17,8 @@ from ..admin import (
 from ..models import Case, Document, ExemptionTemplate, Redaction
 
 User = get_user_model()
-MEDIA_ROOT = tempfile.mkdtemp()
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class SuperuserDeleteMixinTests(NetworkBlockerMixin, TestCase):
     """
     Tests that deletion is restricted to superusers across all admin classes.
@@ -45,9 +41,6 @@ class SuperuserDeleteMixinTests(NetworkBlockerMixin, TestCase):
             data_subject_dob=date(1990, 1, 1),
             created_by=self.staff_user,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _make_request(self, user):
         request = self.factory.get("/")

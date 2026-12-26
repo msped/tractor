@@ -1,6 +1,3 @@
-import os
-import shutil
-import tempfile
 import tracemalloc
 import uuid
 from datetime import date
@@ -13,7 +10,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.utils import timezone
 from freezegun import freeze_time
 
@@ -35,23 +32,13 @@ from training.tests.base import NetworkBlockerMixin
 
 User = get_user_model()
 
-MEDIA_ROOT = tempfile.mkdtemp()
 
-
-def return_test_file_name(filename):
-    return os.path.basename(filename)
-
-
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class CaseModelTests(NetworkBlockerMixin, TestCase):
     def test_case_str(self):
         case = Case.objects.create(
             case_reference="202501", data_subject_name="Alice Example"
         )
         self.assertIn("Case 202501 - Alice Example", str(case))
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_case_creation_with_user(self):
         user = User.objects.create_user(
@@ -172,7 +159,6 @@ class CaseModelTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(case.export_task_id, "model-test-task-id")
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class DocumentModelTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.case = Case.objects.create(
@@ -180,33 +166,24 @@ class DocumentModelTests(NetworkBlockerMixin, TestCase):
         )
         self.model = Model.objects.create(name="Test Model")
 
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
-
     def test_document_str(self):
         file = SimpleUploadedFile("test.pdf", b"file_content")
         doc = Document.objects.create(
             case=self.case, original_file=file, spacy_model=self.model
         )
-        self.assertEqual(
-            "test.pdf", return_test_file_name(doc.original_file.name)
-        )
+        self.assertEqual(doc.filename, "test.pdf")
 
     def test_document_filename_and_filetype(self):
         file = SimpleUploadedFile("sample.docx", b"file_content")
         doc = Document.objects.create(case=self.case, original_file=file)
-        self.assertEqual(
-            return_test_file_name(doc.original_file.name), "sample.docx"
-        )
+        self.assertEqual(doc.filename, "sample.docx")
         self.assertIn(".docx", doc.original_file.name)
 
     def test_document_filename_and_filetype_on_save(self):
         file = SimpleUploadedFile("report.pdf", b"file_content")
         doc = Document.objects.create(case=self.case, original_file=file)
-        self.assertEqual(
-            return_test_file_name(doc.original_file.name), "report.pdf"
-        )
-        self.assertIn(".pdf", return_test_file_name(doc.original_file.name))
+        self.assertEqual(doc.filename, "report.pdf")
+        self.assertIn(".pdf", doc.original_file.name)
 
     def test_document_model_save_sets_serializer_format_file_type(self):
         """Model-level creation must match DocumentSerializer's file_type
@@ -249,7 +226,6 @@ class DocumentModelTests(NetworkBlockerMixin, TestCase):
         self.assertIsNone(doc.processing_finished_at)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class StartProcessingCommitTests(NetworkBlockerMixin, TestCase):
     """
     The enqueue and the task id commit together, so a worker can't pick the
@@ -257,9 +233,6 @@ class StartProcessingCommitTests(NetworkBlockerMixin, TestCase):
     test in a transaction, so the check is that start_processing opens one of
     its own (a savepoint here) around the enqueue.
     """
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_enqueue_happens_inside_the_transaction_that_records_the_id(self):
         case = Case.objects.create(
@@ -285,7 +258,6 @@ class StartProcessingCommitTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(doc.processing_task_id, "second")
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class RedactionModelTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.case = Case.objects.create(
@@ -295,9 +267,6 @@ class RedactionModelTests(NetworkBlockerMixin, TestCase):
         self.document = Document.objects.create(
             case=self.case, original_file=file
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_redaction_str(self):
         redaction = Redaction.objects.create(
@@ -342,7 +311,6 @@ class RedactionModelTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(redaction.source, Redaction.Source.LLM)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class RedactionQuerySetDecisionTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.case = Case.objects.create(
@@ -352,9 +320,6 @@ class RedactionQuerySetDecisionTests(NetworkBlockerMixin, TestCase):
         self.document = Document.objects.create(
             case=self.case, original_file=file
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _make_redaction(self, **kwargs):
         defaults = {
@@ -525,7 +490,6 @@ class RedactionQuerySetDecisionTests(NetworkBlockerMixin, TestCase):
         self.assertNotIn(pending, trainable)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class RedactionExemptionTests(NetworkBlockerMixin, TestCase):
     """An exemption is part of the decision to withhold Operational Data."""
 
@@ -540,9 +504,6 @@ class RedactionExemptionTests(NetworkBlockerMixin, TestCase):
         self.template = ExemptionTemplate.objects.create(
             name="S.42 - Legal Privilege"
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _make_redaction(self, **kwargs):
         defaults = {
@@ -636,7 +597,6 @@ class RedactionExemptionTests(NetworkBlockerMixin, TestCase):
             self.template.delete()
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class DisclosureLockTests(NetworkBlockerMixin, TestCase):
     """
     Post-disclosure lock at the RedactionQuerySet decision choke point: once a
@@ -659,9 +619,6 @@ class DisclosureLockTests(NetworkBlockerMixin, TestCase):
             text="test",
             redaction_type=Redaction.RedactionType.THIRD_PARTY_PII,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _disclose(self, sequence=1):
         """Preserve a disclosure export so the case counts as disclosed."""
@@ -769,7 +726,6 @@ class DisclosureLockTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(count, 0)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class RedactionContextModelTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.case = Case.objects.create(
@@ -782,9 +738,6 @@ class RedactionContextModelTests(NetworkBlockerMixin, TestCase):
         self.redaction = Redaction.objects.create(
             document=self.document, start_char=0, end_char=4, text="test"
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_redaction_context_creation_and_str(self):
         """Test creating a RedactionContext and its string representation."""
@@ -845,15 +798,11 @@ class DocumentExportSettingsModelTests(NetworkBlockerMixin, TestCase):
         )
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class ExportModelTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.case = Case.objects.create(
             case_reference="250099", data_subject_name="Jane Roe"
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_sequence_unique_per_case(self):
         Export.objects.create(case=self.case, sequence=1, label="Original")
@@ -884,7 +833,6 @@ class ExportModelTests(NetworkBlockerMixin, TestCase):
         self.assertIn(export, review.exports.all())
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class InternalReviewModelTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.case = Case.objects.create(
@@ -915,7 +863,6 @@ class AuditRegistrationTests(TestCase):
                 self.assertTrue(auditlog.contains(model))
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class RedactionDecisionAuditTests(NetworkBlockerMixin, TestCase):
     """
     The decision methods write with a single queryset UPDATE, which sends no
@@ -930,9 +877,6 @@ class RedactionDecisionAuditTests(NetworkBlockerMixin, TestCase):
             case=self.case,
             original_file=SimpleUploadedFile("audit.txt", b"content"),
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _make_redaction(self, **kwargs):
         defaults = {
