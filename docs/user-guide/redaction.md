@@ -132,7 +132,7 @@ Once **all documents** in a case have been marked as complete:
 
 1. Navigate to the case page
 2. The **"Generate Disclosure Package"** button will become active
-3. Click the button to start generating the export (this runs in the background)
+3. Click the button to start generating the export (this runs in the background). The first export needs the case's [retention date](retention.md#how-retention-dates-work) to be in the future
 4. Once complete, the button will change to **"Download Package"**
 5. Click to download a ZIP file containing:
     - `unedited/` - Original documents in their original format

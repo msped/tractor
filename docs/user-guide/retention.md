@@ -9,7 +9,9 @@ Every case has a retention date calculated automatically when the case is create
 - **Adult data subjects** — retention date is `CASE_RETENTION_YEARS` years after the case creation date (default: 6 years).
 - **Minor data subjects** — retention date is the data subject's 18th birthday plus `CASE_RETENTION_YEARS` years.
 
-The date can be changed in the case's settings. Any signed-in user can change it until the case is disclosed. After that only an administrator can, either while the case is under review or through the API, because a Completed, Closed or Withdrawn case can't be edited on its page.
+The date can be changed in the case's settings. Any signed-in user can change it until the case's first disclosure package starts generating, even if the case is Completed, Closed or Withdrawn. After that only an administrator can, either while the case is under review or through the API, because a disclosed case that is Completed, Closed or Withdrawn can't be edited on its page.
+
+A case can't be disclosed for the first time if its retention date is today or earlier, because it could then be deleted straight away. **Generate Disclosure Package** is refused with a message giving the date. Correct it in the case's settings, then generate the package again. This doesn't apply to a case that has already been disclosed, so an internal review can still be completed after the retention date has passed.
 
 Once a case passes its retention date it is either deleted automatically (if `AUTO_CASE_DELETION_ENABLED=true`) or, if it was disclosed, listed on the Retention Review page for manual action.
 
@@ -78,7 +80,7 @@ Automatic deletion only takes cases whose retention date has passed, and deletes
 
 Any signed-in user can do this. Open the case, click the **settings** icon on **Case Details**, then **Delete Case**, and confirm the prompt. If the case can't be deleted, the button is disabled and the reason is shown above it.
 
-A case that is Completed, Closed or Withdrawn can't be edited. If it was never disclosed, you can still delete its documents and then the case. If it was disclosed, the settings icon is disabled, and an administrator deletes it from the Retention Review page once it reaches its retention date.
+A case that is Completed, Closed or Withdrawn can't be edited, except for the retention date of one that was never disclosed. You can also still delete that case's documents and then the case. If it was disclosed, the settings icon is disabled, and an administrator deletes it from the Retention Review page once it reaches its retention date.
 
 ### Delete a single case
 
