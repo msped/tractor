@@ -40,13 +40,29 @@ def delete_refusal(case):
 
 
 def bulk_delete_refusal(cases):
-    """Why *cases* can't be deleted together, or None if they can be."""
-    held = [
-        case.case_reference for case in cases if is_held_for_retention(case)
-    ]
-    if not held:
-        return None
-    return (
-        "No cases were deleted. These have been disclosed and haven't "
-        f"reached their retention date: {', '.join(sorted(held))}."
-    )
+    """
+    Why *cases* can't be deleted from the Retention Review page, or None if
+    they can be. One that has to stay keeps them all.
+
+    That page is for disclosed cases that have reached their retention date.
+    One that was never disclosed is deleted from its own page.
+    """
+    held, undisclosed = [], []
+    for case in cases:
+        if is_held_for_retention(case):
+            held.append(case.case_reference)
+        elif not case.exports.exists():
+            undisclosed.append(case.case_reference)
+
+    reasons = []
+    if held:
+        reasons.append(
+            "These have been disclosed and haven't reached their retention "
+            f"date: {', '.join(sorted(held))}."
+        )
+    if undisclosed:
+        reasons.append(
+            "These were never disclosed, so they can only be deleted from "
+            f"their own page: {', '.join(sorted(undisclosed))}."
+        )
+    return " ".join(["No cases were deleted.", *reasons]) if reasons else None

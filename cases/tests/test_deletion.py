@@ -140,15 +140,35 @@ class CaseDeletionTests(NetworkBlockerMixin, APITestCase):
         self.assertNotIn("DUE", response.data["detail"])
         self.assertEqual(Case.objects.count(), 2)
 
-    def test_bulk_delete_takes_due_and_undisclosed_cases(self):
+    def test_bulk_delete_refuses_cases_never_disclosed(self):
+        """Due or not, with documents or without."""
+        due = self._case("DUE", disclosed=True, days_left=-1)
+        for index, (documents, days_left) in enumerate(
+            ((0, -1), (1, -1), (0, 1), (1, 1))
+        ):
+            with self.subTest(documents=documents, days_left=days_left):
+                undisclosed = self._case(
+                    f"UND{index}", documents=documents, days_left=days_left
+                )
+
+                response = self._bulk_delete(due, undisclosed)
+
+                self.assertEqual(
+                    response.status_code, status.HTTP_409_CONFLICT
+                )
+                self.assertIn("never disclosed", response.data["detail"])
+                self.assertIn(f"UND{index}", response.data["detail"])
+                self.assertNotIn("DUE", response.data["detail"])
+                self.assertTrue(Case.objects.filter(id=due.id).exists())
+
+    def test_bulk_delete_takes_disclosed_cases_that_are_due(self):
         response = self._bulk_delete(
             self._case("1", disclosed=True, documents=1, days_left=-1),
             self._case("2", disclosed=True, days_left=0),
-            self._case("3", documents=1, days_left=10),
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["deleted"], 3)
+        self.assertEqual(response.data["deleted"], 2)
         self.assertFalse(Case.objects.exists())
 
     @override_settings(AUTO_CASE_DELETION_ENABLED=True)

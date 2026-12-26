@@ -744,7 +744,7 @@ class BulkByTextRedactionView(APIView):
 class RetentionSettingsView(APIView):
     """
     GET /api/cases/settings/retention
-    Returns retention configuration and two lists of cases:
+    Returns retention configuration and two lists of disclosed cases:
     - past: retention_review_date < today
     - upcoming: retention_review_date within RETENTION_WARNING_DAYS days
     """
@@ -756,8 +756,9 @@ class RetentionSettingsView(APIView):
         warning_days = getattr(settings, "RETENTION_WARNING_DAYS", 30)
         cutoff = today + timedelta(days=warning_days)
 
-        past_qs = Case.objects.filter(retention_review_date__lt=today)
-        upcoming_qs = Case.objects.filter(
+        disclosed = Case.objects.filter(exports__isnull=False).distinct()
+        past_qs = disclosed.filter(retention_review_date__lt=today)
+        upcoming_qs = disclosed.filter(
             retention_review_date__gte=today,
             retention_review_date__lte=cutoff,
         )
@@ -778,7 +779,7 @@ class BulkCaseDeleteView(APIView):
     """
     POST /api/cases/retention/bulk-delete
     Deletes a list of cases by ID. Admin only. Refused with a 409, deleting
-    none of them, if any is disclosed and before its retention date.
+    none of them, if any was never disclosed or is before its retention date.
     """
 
     permission_classes = [IsAdminUser]
