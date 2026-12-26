@@ -1,17 +1,12 @@
-import shutil
-import tempfile
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase
 
 from cases.models import Case, Document, Export, InternalReview, Redaction
 from training.tests.base import NetworkBlockerMixin
 
-MEDIA_ROOT = tempfile.mkdtemp()
 
-
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class RedactionSignalTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.case = Case.objects.create(
@@ -24,9 +19,6 @@ class RedactionSignalTests(NetworkBlockerMixin, TestCase):
             status=Document.Status.READY_FOR_REVIEW,
             extracted_text="Jane Signal was here.",
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _create_ds_info(self, **kwargs):
         """A DS_INFO redaction, human-accepted unless told otherwise."""

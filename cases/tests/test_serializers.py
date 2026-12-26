@@ -1,7 +1,5 @@
 import io
 import os
-import shutil
-import tempfile
 import zipfile
 from datetime import date
 from unittest.mock import patch
@@ -32,7 +30,6 @@ from ..serializers import (
 )
 
 User = get_user_model()
-MEDIA_ROOT = tempfile.mkdtemp()
 
 
 def _make_docx_bytes() -> bytes:
@@ -55,7 +52,6 @@ def _make_docx_zip_bomb_bytes() -> bytes:
     return buf.getvalue()
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class SerializerTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         """Set up test data for all serializer tests."""
@@ -83,10 +79,6 @@ class SerializerTests(NetworkBlockerMixin, TestCase):
             text="PII",
             redaction_type=Redaction.RedactionType.THIRD_PARTY_PII,
         )
-
-    def tearDown(self):
-        """Clean up the temporary media directory."""
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_case_serializer_read(self):
         """Test serialization of a Case instance."""
@@ -597,7 +589,6 @@ class SerializerTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(context_data["text"], "This is important context.")
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class RedactionExemptionSerializerTests(NetworkBlockerMixin, TestCase):
     """An exemption is a template link, allowed on Operational Data only."""
 
@@ -615,9 +606,6 @@ class RedactionExemptionSerializerTests(NetworkBlockerMixin, TestCase):
         self.template = ExemptionTemplate.objects.create(
             name="S.42 - Legal Privilege"
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _make_redaction(self, **kwargs):
         defaults = {
@@ -801,9 +789,7 @@ class BulkByTextSerializerTests(TestCase):
                 self.assertTrue(serializer.is_valid(), serializer.errors)
 
 
-@override_settings(
-    MEDIA_ROOT=MEDIA_ROOT, MEDIA_URL="/media/", ALLOWED_HOSTS=["*"]
-)
+@override_settings(MEDIA_URL="/media/", ALLOWED_HOSTS=["*"])
 class MediaFileUrlTests(NetworkBlockerMixin, TestCase):
     """
     File fields come back as the storage's own URL. DRF would otherwise put
@@ -829,9 +815,6 @@ class MediaFileUrlTests(NetworkBlockerMixin, TestCase):
             created_by=self.user,
             export_file="exports/case/pkg.zip",
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _context(self, host=INTERNAL_HOST):
         from rest_framework.request import Request

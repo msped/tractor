@@ -1,11 +1,9 @@
-import shutil
-import tempfile
 from unittest.mock import patch
 
 from auditlog.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase
 
 from training.tests.base import NetworkBlockerMixin
 
@@ -19,10 +17,8 @@ from ..reviews import (
 from ..snapshots import snapshot_redactions
 
 User = get_user_model()
-MEDIA_ROOT = tempfile.mkdtemp()
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class OpenReviewTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
@@ -36,9 +32,6 @@ class OpenReviewTests(NetworkBlockerMixin, TestCase):
             original_file=SimpleUploadedFile("r.txt", b"content"),
             status=Document.Status.COMPLETED,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _disclose(self, sequence=1):
         return Export.objects.create(
@@ -109,7 +102,6 @@ class OpenReviewTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(self.case.reviews.count(), 2)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class CloseReviewTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
@@ -123,9 +115,6 @@ class CloseReviewTests(NetworkBlockerMixin, TestCase):
             original_file=SimpleUploadedFile("c.txt", b"content"),
             status=Document.Status.COMPLETED,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _disclose(self, snapshot=True):
         """Preserve an as-disclosed Export, optionally with a linked snapshot."""

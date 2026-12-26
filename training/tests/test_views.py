@@ -21,10 +21,9 @@ from .base import NetworkBlockerMixin
 from .test_tasks import _picked_up_at, _queue_training_run
 
 User = get_user_model()
-MEDIA_ROOT = tempfile.mkdtemp()
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT, Q_CLUSTER={"sync": True})
+@override_settings(Q_CLUSTER={"sync": True})
 class BaseTrainingAPITestCase(NetworkBlockerMixin, APITestCase):
     """Base class for training API tests with shared setup."""
 
@@ -53,9 +52,6 @@ class BaseTrainingAPITestCase(NetworkBlockerMixin, APITestCase):
             zip_buffer.read(),
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
 
 class ModelViewTests(BaseTrainingAPITestCase):
@@ -187,7 +183,6 @@ class ModelViewTests(BaseTrainingAPITestCase):
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class TrainingDocumentViewTests(BaseTrainingAPITestCase):
     def test_unauthenticated_access_fails(self):
         """Unauthenticated users get 401."""
@@ -214,7 +209,7 @@ class TrainingDocumentViewTests(BaseTrainingAPITestCase):
         self.assertEqual(TrainingDocument.objects.count(), 1)
         doc = TrainingDocument.objects.first()
         self.assertEqual(doc.created_by, self.admin_user)
-        self.assertTrue(doc.original_file.name.endswith("test.docx"))
+        self.assertRegex(doc.original_file.name, r"/test(_\w+)?\.docx$")
 
     def test_create_training_doc_without_file_returns_400(self):
         """Omitting the file must return 400, not crash with a 500."""
@@ -350,7 +345,6 @@ class TrainingScheduleViewTests(BaseTrainingAPITestCase):
         self.assertEqual(mock_async.call_args.kwargs["source"], "redactions")
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class RunManualTrainingViewTests(BaseTrainingAPITestCase):
     def test_unauthenticated_access_fails(self):
         """Unauthenticated users get 401."""
@@ -406,7 +400,6 @@ class RunManualTrainingViewTests(BaseTrainingAPITestCase):
         )
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class TrainingRunViewTests(BaseTrainingAPITestCase):
     def test_unauthenticated_access_fails(self):
         """Unauthenticated users get 401."""

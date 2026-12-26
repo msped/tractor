@@ -1,11 +1,11 @@
-import shutil
 import tempfile
+from pathlib import Path
 
 from auditlog.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 
@@ -16,10 +16,16 @@ from .views import MediaServeView
 
 User = get_user_model()
 
-MEDIA_ROOT = tempfile.mkdtemp()
+
+class TestMediaFolderTests(SimpleTestCase):
+    def test_uploads_go_to_a_temporary_folder(self):
+        media = Path(default_storage.location).resolve()
+
+        self.assertTrue(
+            media.is_relative_to(Path(tempfile.gettempdir()).resolve())
+        )
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class MediaServeViewTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -29,13 +35,9 @@ class MediaServeViewTests(TestCase):
 
     def setUp(self):
         self.factory = APIRequestFactory()
-        with override_settings(MEDIA_ROOT=MEDIA_ROOT):
-            self.file_path = default_storage.save(
-                "exports/test-case/package.zip", ContentFile(b"zip-bytes")
-            )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
+        self.file_path = default_storage.save(
+            "exports/test-case/package.zip", ContentFile(b"zip-bytes")
+        )
 
     def _get(self, path, user=None):
         request = self.factory.get(f"/media/{path}")
@@ -90,7 +92,6 @@ class MediaServeViewTests(TestCase):
             self.assertEqual(response.status_code, 404)
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class MediaDownloadAuditTests(TestCase):
     """Downloading an original document or a disclosure package is audited."""
 
@@ -101,9 +102,6 @@ class MediaDownloadAuditTests(TestCase):
         self.case = Case.objects.create(
             case_reference="300001", data_subject_name="Jane Doe"
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _download(self, path):
         request = APIRequestFactory().get(f"/media/{path}")

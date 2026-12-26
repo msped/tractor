@@ -1,10 +1,8 @@
-import shutil
-import tempfile
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 
 from training.tests.base import NetworkBlockerMixin
@@ -19,8 +17,6 @@ from ..ds_info_propagation import (
     summarize_propagation,
 )
 from ..models import Case, Document, ExemptionTemplate, Redaction
-
-MEDIA_ROOT = tempfile.mkdtemp()
 
 
 class BuildTermPatternsTests(SimpleTestCase):
@@ -81,7 +77,6 @@ class BuildTermPatternsTests(SimpleTestCase):
         self.assertEqual(match.group(0), "ALICE")
 
 
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class PlanApplyTestCase(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.case = Case.objects.create(
@@ -94,9 +89,6 @@ class PlanApplyTestCase(NetworkBlockerMixin, TestCase):
             status=Document.Status.READY_FOR_REVIEW,
             extracted_text="Alice spoke to Bob about the party.",
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def _redaction(self, start, end, text, redaction_type, accepted=False):
         return Redaction.objects.create(

@@ -3,8 +3,6 @@ A processing run that dies — timed out, its worker killed, or nothing to
 read — must leave its document in Error, never stuck in Processing.
 """
 
-import shutil
-import tempfile
 import uuid
 from datetime import timedelta
 from multiprocessing import Value
@@ -12,7 +10,7 @@ from queue import Queue
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.utils import timezone
 from django_q.brokers import get_broker
 from django_q.exceptions import TimeoutException
@@ -37,10 +35,7 @@ from ..serializers import DocumentSerializer
 from ..services import mark_stalled_processing
 from ..tasks import process_document_and_create_redactions as task
 
-MEDIA_ROOT = tempfile.mkdtemp()
 
-
-@override_settings(MEDIA_ROOT=MEDIA_ROOT)
 class ProcessingFailureTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         self.case = Case.objects.create(
@@ -53,9 +48,6 @@ class ProcessingFailureTests(NetworkBlockerMixin, TestCase):
             ),
             status=Document.Status.PROCESSING,
         )
-
-    def tearDown(self):
-        shutil.rmtree(MEDIA_ROOT, ignore_errors=True)
 
     def test_a_run_that_times_out_leaves_the_document_in_error(self):
         timeout = TimeoutException(
