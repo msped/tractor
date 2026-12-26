@@ -493,6 +493,24 @@ def _at_page_edge(layout, prov):
     return top >= height - band or bottom <= band
 
 
+def _is_outermost(layout, prov):
+    """True when no text on the page is above *prov*, or none is below it.
+    Pictures don't count: a header can sit under a logo."""
+    _, bottom, _, top = _bottom_left_box(layout, prov.page_no, prov.bbox)
+    boxes = [
+        _bottom_left_box(layout, other.page_no, other.bbox)
+        for item in [*layout.body, *layout.other]
+        if item.label.value not in ("picture", "chart")
+        for other in getattr(item, "prov", None) or []
+        if other is not prov and other.page_no == prov.page_no
+    ]
+    return not any(
+        box_bottom >= top - _BOX_TOLERANCE for _, box_bottom, _, _ in boxes
+    ) or not any(
+        box_top <= bottom + _BOX_TOLERANCE for _, _, _, box_top in boxes
+    )
+
+
 def _running_furniture(layout):
     """
     Texts in the body that are really running headers or footers.
@@ -501,7 +519,9 @@ def _running_furniture(layout):
     heading or paragraph on others, which put a page's protective marking in
     the middle of the text. A body item at a page's top or bottom edge is
     furniture when it repeats something Docling did mark as furniture, or
-    when the same text sits at a page edge on another page too.
+    when it's the outermost text on more than half of the PDF's pages. Less
+    isn't enough: a label or a stock sentence can fall at the edge of two
+    pages by chance, and text left out here is never reviewed.
     """
     from docling_core.types.doc import ContentLayer
 
@@ -516,13 +536,14 @@ def _running_furniture(layout):
         if getattr(item, "text", None) and item.prov:
             prov = item.prov[0]
             if _at_page_edge(layout, prov):
-                pages_at_edge.setdefault(_normalise(item.text), set()).add(
-                    prov.page_no
-                )
+                pages = pages_at_edge.setdefault(_normalise(item.text), set())
+                if _is_outermost(layout, prov):
+                    pages.add(prov.page_no)
     return {
         text
         for text, pages in pages_at_edge.items()
-        if text in marked or len(pages) > 1
+        if text in marked
+        or (len(pages) > 1 and len(pages) * 2 > len(layout.pages))
     }
 
 

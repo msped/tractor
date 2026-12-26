@@ -784,6 +784,15 @@ class RunningHeaderNeverMarkedTests(NetworkBlockerMixin, SimpleTestCase):
 
         self.assertNotIn("PRIVATE", full_text)
 
+    def test_body_text_that_repeats_at_page_edges_is_kept(self):
+        """The same sentence starts pages 2 and 3, under the header."""
+        with replayed_layouts():
+            _, _, report = extract_document_structure(
+                fixture_pdf("running_header")
+            )
+
+        self.assertEqual(report.count("No further action was recorded"), 28)
+
 
 class PageChunkTests(NetworkBlockerMixin, SimpleTestCase):
     """A long PDF's layout is read some pages at a time."""
