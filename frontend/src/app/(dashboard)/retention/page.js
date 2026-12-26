@@ -75,7 +75,7 @@ export default function RetentionPage() {
                 Retention Review
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-                Cases past their retention date or approaching it within{' '}
+                Disclosed cases past their retention date or approaching it within{' '}
                 {data?.retention_warning_days ?? 30} days.
                 {data && !data.auto_case_deletion_enabled && (
                     <> Auto deletion is <strong>disabled</strong> — cases must be deleted manually.</>

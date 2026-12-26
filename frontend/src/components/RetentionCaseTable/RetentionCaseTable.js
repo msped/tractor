@@ -28,6 +28,9 @@ const formatDate = (value) => {
     return isNaN(d) ? value : d.toLocaleDateString(undefined, { dateStyle: 'medium' });
 };
 
+// The server compares retention dates with today's date in UTC.
+const isDue = (c) => c.retention_review_date <= new Date().toISOString().slice(0, 10);
+
 const COLUMNS = [
     { key: 'case_reference', label: 'Case reference' },
     { key: 'data_subject_name', label: 'Name' },
@@ -50,15 +53,16 @@ export const RetentionCaseTable = ({
     const [visibleColumns, setVisibleColumns] = useState(DEFAULT_VISIBLE);
     const [columnAnchor, setColumnAnchor] = useState(null);
 
-    const allSelected = cases.length > 0 && cases.every(c => selectedIds.has(c.id));
+    const dueCases = cases.filter(isDue);
+    const allSelected = dueCases.length > 0 && dueCases.every(c => selectedIds.has(c.id));
     const someSelected = cases.some(c => selectedIds.has(c.id));
 
     const handleSelectAll = () => {
         const next = new Set(selectedIds);
         if (allSelected) {
-            cases.forEach(c => next.delete(c.id));
+            dueCases.forEach(c => next.delete(c.id));
         } else {
-            cases.forEach(c => next.add(c.id));
+            dueCases.forEach(c => next.add(c.id));
         }
         onSelectionChange(next);
     };
@@ -150,6 +154,7 @@ export const RetentionCaseTable = ({
                                 indeterminate={someSelected && !allSelected}
                                 checked={allSelected}
                                 onChange={handleSelectAll}
+                                disabled={dueCases.length === 0}
                                 inputProps={{ 'aria-label': 'select all' }}
                             />
                         </TableCell>
@@ -166,6 +171,7 @@ export const RetentionCaseTable = ({
                                 <Checkbox
                                     checked={selectedIds.has(c.id)}
                                     onChange={() => handleSelectOne(c.id)}
+                                    disabled={!isDue(c)}
                                     inputProps={{ 'aria-label': `select ${c.case_reference}` }}
                                 />
                             </TableCell>
@@ -186,15 +192,17 @@ export const RetentionCaseTable = ({
                                         <OpenInNewIcon />
                                     </IconButton>
                                 </Tooltip>
-                                <Tooltip title="Delete case">
-                                    <IconButton
-                                        color="error"
-                                        onClick={() => onDeleteOne(c.id)}
-                                        disabled={isDeleting}
-                                        aria-label={`delete ${c.case_reference}`}
-                                    >
-                                        <DeleteIcon />
-                                    </IconButton>
+                                <Tooltip title={isDue(c) ? "Delete case" : "This case can't be deleted before its retention date."}>
+                                    <span>
+                                        <IconButton
+                                            color="error"
+                                            onClick={() => onDeleteOne(c.id)}
+                                            disabled={isDeleting || !isDue(c)}
+                                            aria-label={`delete ${c.case_reference}`}
+                                        >
+                                            <DeleteIcon />
+                                        </IconButton>
+                                    </span>
                                 </Tooltip>
                             </TableCell>
                         </TableRow>

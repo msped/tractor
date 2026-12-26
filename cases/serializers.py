@@ -4,6 +4,7 @@ import zipfile
 import filetype
 from rest_framework import serializers
 
+from .deletion import delete_refusal
 from .models import (
     Case,
     Document,
@@ -232,6 +233,11 @@ class CaseDetailSerializer(MediaFileFieldsMixin, CaseSerializer):
     documents = DocumentSerializer(many=True, read_only=True)
     is_disclosed = serializers.SerializerMethodField()
     active_review = serializers.SerializerMethodField()
+    # Why the case can't be deleted (see cases.deletion), else null.
+    delete_refusal = serializers.SerializerMethodField()
+
+    def get_delete_refusal(self, obj):
+        return delete_refusal(obj)
 
     def get_is_disclosed(self, obj):
         """True once the case has at least one preserved disclosure export."""
@@ -250,6 +256,7 @@ class CaseDetailSerializer(MediaFileFieldsMixin, CaseSerializer):
             "export_task_id",
             "is_disclosed",
             "active_review",
+            "delete_refusal",
         ]
         read_only_fields = ["export_status", "export_file", "export_task_id"]
 

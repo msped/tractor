@@ -1818,6 +1818,17 @@ class RetentionViewTests(NetworkBlockerMixin, APITestCase):
             created_by=self.admin,
             retention_review_date=today + timedelta(days=365),
         )
+        for case in (self.past_case, self.upcoming_case, self.future_case):
+            self._disclose(case)
+
+    def _disclose(self, case):
+        for sequence in (1, 2):
+            Export.objects.create(
+                case=case,
+                export_file=SimpleUploadedFile("a.zip", b"zip"),
+                sequence=sequence,
+                label=f"Disclosure {sequence}",
+            )
 
     def test_get_returns_expected_structure(self):
         url = reverse("retention-settings")
@@ -1858,6 +1869,21 @@ class RetentionViewTests(NetworkBlockerMixin, APITestCase):
         ]
         self.assertNotIn("RET003", all_refs)
 
+    def test_each_case_is_listed_once(self):
+        """However many times it has been disclosed."""
+        response = self.admin_client.get(reverse("retention-settings"))
+
+        self.assertEqual(len(response.data["past"]), 1)
+        self.assertEqual(len(response.data["upcoming"]), 1)
+
+    def test_cases_never_disclosed_are_not_listed(self):
+        Export.objects.all().delete()
+
+        response = self.admin_client.get(reverse("retention-settings"))
+
+        self.assertEqual(response.data["past"], [])
+        self.assertEqual(response.data["upcoming"], [])
+
     def test_non_admin_gets_403(self):
         url = reverse("retention-settings")
         response = self.client.get(url)
@@ -1882,6 +1908,8 @@ class RetentionViewTests(NetworkBlockerMixin, APITestCase):
         self.assertFalse(Case.objects.filter(id=self.past_case.id).exists())
 
     def test_bulk_delete_multiple_cases(self):
+        self.upcoming_case.retention_review_date = date.today()
+        self.upcoming_case.save()
         url = reverse("bulk-case-delete")
         response = self.admin_client.post(
             url,

@@ -48,6 +48,18 @@ describe('<RetentionCaseTable />', () => {
         cy.get('@deleteMany').should('have.been.called');
     });
 
+    it('only lets cases that have reached their retention date be deleted', () => {
+        const onSelectionChange = cy.stub().as('selectionChange');
+        const upcoming = { id: 'uuid-3', case_reference: 'RET003', data_subject_name: 'Cara Lee', retention_review_date: '2999-01-01' };
+        cy.mount(<RetentionCaseTable cases={[...mockCases, upcoming]} selectedIds={new Set()} onSelectionChange={onSelectionChange} onDeleteOne={cy.stub()} onDeleteMany={cy.stub()} isDeleting={false} />);
+
+        cy.get('[aria-label="delete RET001"]').should('not.be.disabled');
+        cy.get('[aria-label="delete RET003"]').should('be.disabled');
+        cy.get('[aria-label="select RET003"]').should('be.disabled');
+        cy.get('[aria-label="select all"]').click();
+        cy.get('@selectionChange').should('have.been.calledWith', new Set(['uuid-1', 'uuid-2']));
+    });
+
     it('calls onSelectionChange when a row checkbox is clicked', () => {
         const onSelectionChange = cy.stub().as('selectionChange');
         cy.mount(<RetentionCaseTable cases={mockCases} selectedIds={new Set()} onSelectionChange={onSelectionChange} onDeleteOne={cy.stub()} onDeleteMany={cy.stub()} isDeleting={false} />);

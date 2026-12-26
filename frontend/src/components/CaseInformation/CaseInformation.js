@@ -119,6 +119,15 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
     }
 
     const isFinalStatus = ['COMPLETED', 'CLOSED', 'WITHDRAWN'].includes(caseObject.status);
+    // A finalised case can't be edited. One that was never disclosed can still
+    // be deleted, and this is the only place to do it.
+    const isSettingsDisabled = isFinalStatus && caseObject.is_disclosed;
+    let settingsTooltip = "Edit Details";
+    if (isSettingsDisabled) {
+        settingsTooltip = "This case is finalised and cannot be edited.";
+    } else if (isFinalStatus) {
+        settingsTooltip = "This case is finalised, so it can only be deleted.";
+    }
 
     return (
         <>
@@ -126,12 +135,12 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
                 <CardHeader
                     title="Case Details"
                     action={
-                        <Tooltip title={isFinalStatus ? "This case is finalised and cannot be edited." : "Edit Details"}>
+                        <Tooltip title={settingsTooltip}>
                             <span>
                                 <IconButton
                                     aria-label="settings"
                                     onClick={handleOpenEditDialog}
-                                    disabled={isFinalStatus}
+                                    disabled={isSettingsDisabled}
                                 >
                                     <SettingsIcon />
                                 </IconButton>
@@ -156,7 +165,7 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
 
             {/* Edit Case Dialog */}
             <Dialog open={editDialogOpen} onClose={handleCloseEditDialog} fullWidth maxWidth="sm">
-                <DialogTitle>Edit Case Details</DialogTitle>
+                <DialogTitle>{isFinalStatus ? 'Case Details' : 'Edit Case Details'}</DialogTitle>
                 <DialogContent>
                     {editableCase && (
                         <Box component="form" noValidate autoComplete="off" sx={{ mt: 1 }}>
@@ -169,6 +178,7 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
                                 variant="outlined"
                                 value={editableCase.case_reference}
                                 onChange={handleInputChange}
+                                disabled={isFinalStatus}
                                 slotProps={{ htmlInput: { maxLength: 6 } }}
                                 helperText="Max 6 characters, e.g. 202501"
                             />
@@ -181,6 +191,7 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
                                 variant="outlined"
                                 value={editableCase.data_subject_name}
                                 onChange={handleInputChange}
+                                disabled={isFinalStatus}
                             />
                             <TextField
                                 margin="dense"
@@ -191,6 +202,7 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
                                 variant="outlined"
                                 value={editableCase.data_subject_dob}
                                 onChange={handleInputChange}
+                                disabled={isFinalStatus}
                                 shrink="true"
                             />
                             <TextField
@@ -202,18 +214,37 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
                                 variant="outlined"
                                 value={editableCase.retention_review_date}
                                 onChange={handleInputChange}
+                                disabled={isFinalStatus}
                                 shrink="true"
                             />
                         </Box>
                     )}
+                    {caseObject.delete_refusal && (
+                        <Typography
+                            id="delete-refusal"
+                            variant="body2"
+                            color="text.secondary"
+                            sx={{ mt: 2 }}
+                        >
+                            {caseObject.delete_refusal}
+                        </Typography>
+                    )}
                 </DialogContent>
                 <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2 }}>
-                    <Button variant='contained' onClick={() => { setConfirmDeleteDialogOpen(true); handleCloseEditDialog(); }} color="error">
+                    <Button
+                        variant='contained'
+                        onClick={() => { setConfirmDeleteDialogOpen(true); handleCloseEditDialog(); }}
+                        color="error"
+                        disabled={Boolean(caseObject.delete_refusal)}
+                        aria-describedby={caseObject.delete_refusal ? 'delete-refusal' : undefined}
+                    >
                         Delete Case
                     </Button>
                     <Box>
                         <Button onClick={handleCloseEditDialog}>Cancel</Button>
-                        <Button onClick={handleUpdateCase} variant="contained">Save</Button>
+                        {!isFinalStatus && (
+                            <Button onClick={handleUpdateCase} variant="contained">Save</Button>
+                        )}
                     </Box>
                 </DialogActions>
             </Dialog>

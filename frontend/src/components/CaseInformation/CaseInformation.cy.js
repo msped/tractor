@@ -18,6 +18,7 @@ const mockCaseCompleted = {
     id: 2,
     status: 'COMPLETED',
     status_display: 'Completed',
+    is_disclosed: true,
 };
 
 const mockSession = {
@@ -65,6 +66,25 @@ describe('<CaseInformation />', () => {
         );
 
         cy.get('button[aria-label="settings"]').should('be.disabled');
+    });
+
+    it('lets a finalised case that was never disclosed be deleted but not edited', () => {
+        cy.fullMount(
+            <CaseInformation
+                caseObject={{ ...mockCaseOpen, status: 'WITHDRAWN', status_display: 'Withdrawn', is_disclosed: false }}
+                onUpdate={onUpdateSpy}
+            />,
+            { mockSession: mockSession }
+        );
+
+        cy.get('button[aria-label="settings"]').click();
+        cy.get('input[name="case_reference"]').should('be.disabled');
+        cy.get('input[name="retention_review_date"]').should('be.disabled');
+        cy.contains('button', 'Save').should('not.exist');
+        cy.contains('button', 'Delete Case').click();
+        cy.contains('button', /^Delete$/).click();
+
+        cy.get('@deleteCase').should('have.been.calledWith', `/cases/${mockCaseOpen.id}`);
     });
 
     context('Editing Case', () => {
@@ -137,6 +157,41 @@ describe('<CaseInformation />', () => {
 
             cy.contains('Confirm Deletion').should('not.exist');
             cy.contains('Edit Case Details').should('be.visible');
+        });
+    });
+
+    context('When the case cannot be deleted', () => {
+        const refusal = "This case has been disclosed, so it can't be deleted before its retention date, 27 October 2099.";
+
+        beforeEach(() => {
+            cy.fullMount(
+                <CaseInformation
+                    caseObject={{
+                        ...mockCaseOpen,
+                        status: 'UNDER_REVIEW',
+                        status_display: 'Under Review',
+                        delete_refusal: refusal,
+                    }}
+                    onUpdate={onUpdateSpy}
+                />,
+                { mockSession: mockSession }
+            );
+            cy.get('button[aria-label="settings"]').click();
+        });
+
+        it('disables Delete Case and says why', () => {
+            cy.contains('button', 'Delete Case').should('be.disabled');
+            cy.contains(refusal).should('be.visible');
+        });
+
+        it('still allows the other details to be edited', () => {
+            cy.get('input[name="case_reference"]').clear().type('202599');
+            cy.contains('button', 'Save').click();
+
+            cy.get('@updateCase').should('have.been.calledWith',
+                `/cases/${mockCaseOpen.id}`,
+                Cypress.sinon.match.has('case_reference', '202599'),
+            );
         });
     });
 

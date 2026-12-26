@@ -84,6 +84,15 @@ describe('<DocumentListItem />', () => {
             cy.get('button[aria-label="delete"]').should('be.disabled');
         });
 
+        it('allows deletion from a finalised case when told it can be', () => {
+            cy.fullMount(
+                <DocumentListItem doc={baseDoc} caseId={caseId} onDelete={() => {}} handleDocumentUpdate={() => {}} isCaseFinalised={true} canDelete={true} />,
+                mountOpts
+            );
+
+            cy.get('button[aria-label="delete"]').should('not.be.disabled');
+        });
+
         it('shows a tooltip on the disabled delete button when case is finalised', () => {
             cy.fullMount(
                 <DocumentListItem doc={baseDoc} caseId={caseId} onDelete={() => {}} handleDocumentUpdate={() => {}} isCaseFinalised={true} />,

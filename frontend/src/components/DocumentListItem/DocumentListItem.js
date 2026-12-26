@@ -67,6 +67,7 @@ export const DocumentListItem = ({
     onCancelProcessing,
     handleDocumentUpdate,
     isCaseFinalised,
+    canDelete = !isCaseFinalised,
     isUnderReview = false
 }) => {
 
@@ -140,9 +141,9 @@ export const DocumentListItem = ({
                             </span>
                         </Tooltip>
                     )}
-                    <Tooltip title={isCaseFinalised ? "Cannot delete documents from a finalised case." : "Delete document"}>
+                    <Tooltip title={canDelete ? "Delete document" : "Cannot delete documents from a finalised case."}>
                         <span>
-                            <IconButton aria-label="delete" onClick={() => onDelete(doc.id)} disabled={isCaseFinalised}>
+                            <IconButton aria-label="delete" onClick={() => onDelete(doc.id)} disabled={!canDelete}>
                                 <DeleteIcon />
                             </IconButton>
                         </span>
