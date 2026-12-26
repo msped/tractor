@@ -75,21 +75,25 @@ class CaseSerializer(serializers.ModelSerializer):
     def validate_retention_review_date(self, value):
         """
         Only an administrator can move a disclosed case's retention date, as
-        the case can't be deleted before it (see ``cases.deletion``).
+        the case can't be deleted before it (see ``cases.deletion``). That
+        starts with the first export, which checked the date, not when it
+        finishes.
         Resending the current date (as the case edit form does) is allowed.
         """
         case = self.instance
-        if (
-            case is None
-            or value == case.retention_review_date
-            or not case.exports.exists()
-        ):
+        if case is None or value == case.retention_review_date:
+            return value
+        is_exporting = case.export_status == Case.ExportStatus.PROCESSING
+        if not is_exporting and not case.exports.exists():
             return value
         request = self.context.get("request")
         if request is None or not request.user.is_staff:
+            state = (
+                "is being exported" if is_exporting else "has been disclosed"
+            )
             raise PermissionDenied(
-                "This case has been disclosed, so only an administrator can "
-                "change its retention date."
+                f"This case {state}, so only an administrator can change its "
+                "retention date."
             )
         return value
 

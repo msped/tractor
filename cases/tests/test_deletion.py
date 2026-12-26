@@ -1,4 +1,5 @@
-from datetime import timedelta
+from datetime import date, timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
@@ -11,6 +12,7 @@ from rest_framework.test import APITestCase
 from training.tests.base import NetworkBlockerMixin
 
 from ..models import Case, Document, Export
+from ..reviews import complete_review, open_review
 from ..services import delete_cases_past_retention_date
 
 User = get_user_model()
@@ -215,6 +217,104 @@ class CaseDeletionTests(NetworkBlockerMixin, APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(moved)
+
+    def test_date_is_held_while_the_first_export_is_generated(self):
+        case = self._case()
+        case.export_status = Case.ExportStatus.PROCESSING
+        case.save()
+
+        response, moved = self._move_date(case)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertIn("being exported", response.data["detail"])
+        self.assertFalse(moved)
+
+        self.client.force_authenticate(user=self.admin)
+        _, moved = self._move_date(case)
+        self.assertTrue(moved)
+
+    def _export(self, case):
+        """Ask for *case*'s export, and return the response and whether one
+        was started."""
+        case.documents.update(status=Document.Status.COMPLETED)
+        with patch("cases.models.async_task", return_value="id") as task:
+            response = self.client.post(
+                reverse("case-export", kwargs={"case_id": case.id})
+            )
+        case.refresh_from_db()
+        started = case.export_status == Case.ExportStatus.PROCESSING
+        self.assertEqual(task.called, started)
+        return response, started
+
+    def test_first_export_needs_a_retention_date_still_to_come(self):
+        for days_left, allowed in ((-1, False), (0, False), (1, True)):
+            with self.subTest(days_left=days_left):
+                case = self._case(
+                    f"{days_left}",
+                    Case.Status.COMPLETED,
+                    documents=1,
+                    days_left=days_left,
+                )
+
+                response, started = self._export(case)
+
+                self.assertEqual(started, allowed)
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_202_ACCEPTED
+                    if allowed
+                    else status.HTTP_400_BAD_REQUEST,
+                )
+
+    def test_export_refusal_gives_the_retention_date(self):
+        case = self._case(documents=1)
+        case.retention_review_date = date(2020, 3, 4)
+        case.save()
+
+        response, _ = self._export(case)
+
+        self.assertIn("4 March 2020", response.data["detail"])
+
+    def test_first_export_can_be_retried_once_the_date_is_corrected(self):
+        """On a finalised case, as that is when exports are generated."""
+        case = self._case(
+            case_status=Case.Status.COMPLETED, documents=1, days_left=0
+        )
+        self.assertFalse(self._export(case)[1])
+
+        _, moved = self._move_date(case, days=1)
+
+        self.assertTrue(moved)
+        self.assertTrue(self._export(case)[1])
+
+    def test_disclosed_case_can_be_exported_again_after_its_date(self):
+        for days_left in (-1, 0, 1):
+            with self.subTest(days_left=days_left):
+                case = self._case(
+                    f"{days_left}",
+                    Case.Status.COMPLETED,
+                    disclosed=True,
+                    documents=1,
+                    days_left=days_left,
+                )
+                self.assertTrue(self._export(case)[1])
+
+    def test_internal_review_re_exports_after_the_retention_date(self):
+        for days_left in (-1, 0, 1):
+            with self.subTest(days_left=days_left):
+                case = self._case(
+                    f"{days_left}",
+                    Case.Status.COMPLETED,
+                    disclosed=True,
+                    documents=1,
+                    days_left=days_left,
+                )
+                case.documents.update(status=Document.Status.COMPLETED)
+                review = open_review(case, by=self.user)
+
+                with patch("cases.models.async_task", return_value="id") as t:
+                    complete_review(review, outcome="Amended", by=self.user)
+
+                t.assert_called_once()
 
     def test_disclosed_case_can_be_edited_with_its_date_unchanged(self):
         """The case edit form sends every field."""

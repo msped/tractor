@@ -20,7 +20,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .audit import log_access
-from .deletion import bulk_delete_refusal, delete_refusal
+from .deletion import bulk_delete_refusal, delete_refusal, disclosure_refusal
 from .diff import diff_disclosure, diff_export
 from .ds_info_propagation import (
     propagate_term_across_case,
@@ -181,6 +181,12 @@ class CaseExportView(APIView):
                     "detail": "All documents must be marked as completed before generating a disclosure package."
                 },
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        refusal = disclosure_refusal(case)
+        if refusal:
+            return Response(
+                {"detail": refusal}, status=status.HTTP_400_BAD_REQUEST
             )
 
         task_id = case.start_export()
