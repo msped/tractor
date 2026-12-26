@@ -475,6 +475,41 @@ def _label_value_missing():
     )
 
 
+# The same table with its lines drawn in different ways, or not at all, and a
+# paragraph after each. A grid of thin filled boxes, as some report software
+# draws one; a grid in white, which doesn't show; shaded rows; a line under each
+# row; and a line under the header's words.
+TABLE_LINES = {
+    "filled": "td, th { position: relative; } .rule { position: absolute;"
+    " left: 0; top: 0; background: #000; }"
+    " .across { width: 100%; height: 0.7px; }"
+    " .down { width: 0.7px; height: 100%; }",
+    "white": "td, th { border: 1px solid #fff; }",
+    "shaded": "tr:nth-child(odd) { background: #ddd; }",
+    "ruled": "tr { border-bottom: 1px solid #000; }",
+    "underlined": "th { text-decoration: underline; }",
+}
+
+
+def _table_lines():
+    css, tables = "", ""
+    for name, style in TABLE_LINES.items():
+        css += f" .{name} {{ {style} }}"
+        rows = PEOPLE_HEAD + PEOPLE_ROWS
+        if name == "filled":
+            for cell in ("<td>", "<th>"):
+                rows = rows.replace(
+                    cell,
+                    cell + '<div class="rule across"></div>'
+                    '<div class="rule down"></div>',
+                )
+        tables += f'<table class="{name}">{rows}</table><p>{CLOSING}</p>'
+    return _page(
+        "th, td { padding: 4px 10px 4px 6px; }" + css,
+        f"<h1>Contacts</h1>{tables}",
+    )
+
+
 # Text that looks a little like a label/value block and isn't one, a page each:
 # headings above paragraphs; bullets; a label and value on one line, with one
 # space or two between them; justified text; and two columns of text whose left
@@ -600,6 +635,7 @@ FIXTURES = {
     "label_value_wrapped": _label_value_wrapped(),
     "label_value_page_breaks": _label_value_page_breaks(),
     "label_value_missing": _label_value_missing(),
+    "table_lines": _table_lines(),
     "label_value_lookalikes": _label_value_lookalikes(),
     "hyphen": _page(
         "p { width: 225px; }",
