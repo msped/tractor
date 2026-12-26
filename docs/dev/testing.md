@@ -10,6 +10,10 @@ Tests live in `{app}/tests/`, one module per layer: `test_models.py`, `test_view
 
 Test classes mix in `NetworkBlockerMixin` so no test can reach the network. A test that hangs or fails with a blocked-socket error is reaching for a model download or an external service — mock the loader rather than lifting the block.
 
+### Uploaded files
+
+The test runner (`backend/runner.py`) points `MEDIA_ROOT` at a temporary folder for the whole run and removes it at the end, so a test can save uploads without setting or clearing a folder of its own. All tests share the folder, so a name another test has used gets a suffix: read a saved file's name from its field instead of assuming it. `--parallel` isn't supported: on a Mac its worker processes don't get the temporary folder.
+
 ### Heavy NLP imports stay lazy
 
 GLiNER, Presidio, pandas and Docling are imported inside the functions that use them, never at module level. Importing pandas' C extensions while freezegun is active crashes the test run. Ruff enforces this (`TID253` in `ruff.toml`).
