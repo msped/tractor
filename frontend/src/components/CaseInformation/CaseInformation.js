@@ -17,6 +17,7 @@ import {
     Grid, IconButton, TextField, Typography,
     Tooltip
 } from '@mui/material';
+import { useSession } from '@/contexts/SessionContext';
 import SettingsIcon from '@mui/icons-material/Settings';
 import { deleteCase, updateCase } from '@/services/caseService';
 import toast from 'react-hot-toast';
@@ -64,6 +65,7 @@ const InfoItem = ({ label, children, value }) => (
 
 export const CaseInformation = ({ caseObject, onUpdate }) => {
     const router = useRouter();
+    const { session } = useSession();
     const [editDialogOpen, setEditDialogOpen] = useState(false);
     const [confirmDeleteDialogOpen, setConfirmDeleteDialogOpen] = useState(false);
     const [editableCase, setEditableCase] = useState(null);
@@ -122,6 +124,7 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
     // A finalised case can't be edited. One that was never disclosed can still
     // be deleted, and this is the only place to do it.
     const isSettingsDisabled = isFinalStatus && caseObject.is_disclosed;
+    const isDateLocked = Boolean(caseObject.is_disclosed) && session?.user?.isAdmin !== true;
     let settingsTooltip = "Edit Details";
     if (isSettingsDisabled) {
         settingsTooltip = "This case is finalised and cannot be edited.";
@@ -214,7 +217,8 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
                                 variant="outlined"
                                 value={editableCase.retention_review_date}
                                 onChange={handleInputChange}
-                                disabled={isFinalStatus}
+                                disabled={isFinalStatus || isDateLocked}
+                                helperText={isDateLocked ? 'This case has been disclosed, so only an administrator can change this date.' : undefined}
                                 shrink="true"
                             />
                         </Box>
