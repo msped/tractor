@@ -444,6 +444,37 @@ def _label_value_page_breaks():
     )
 
 
+# Two-pair blocks with values missing, a paragraph after each: below a complete
+# row, with each value missing in turn and then both; above one, straight after a
+# one-pair block that ends in an empty field; a complete row straight after such a
+# block; and with no complete row at all.
+MISSING_AUTHOR = [("Author:", ""), ("Report time:", "19/01/2026 12:00")]
+MISSING_TIME = [("Checked by:", "#7654321"), ("Checked time:", "")]
+MISSING_BOTH = [("Closed by:", ""), ("Closed time:", "")]
+
+
+def _label_value_missing():
+    complete = LABEL_VALUE_AUTHOR[1]
+    blocks = [
+        [complete, MISSING_AUTHOR, MISSING_TIME, MISSING_BOTH],
+        [MISSING_BOTH, MISSING_AUTHOR, complete],
+        [MISSING_AUTHOR, MISSING_TIME],
+    ]
+    details = _pairs_table(
+        [[pair] for pair in [*LABEL_VALUE_DETAILS[6:8], ("Remarks:", "")]]
+    )
+    first, second, third = (
+        _pairs_table(rows) + f"<p>{CLOSING}</p>" for rows in blocks
+    )
+    return _page(
+        BORDERLESS
+        + " table { table-layout: fixed; margin: 0; }"
+        + " .label { font-weight: bold; width: 105px; }",
+        f"<h1>Report Authors</h1>{first}{details}{second}"
+        f"{details}{_pairs_table([complete])}<p>{CLOSING}</p>{third}",
+    )
+
+
 # Text that looks a little like a label/value block and isn't one, a page each:
 # headings above paragraphs; bullets; a label and value on one line, with one
 # space or two between them; justified text; and two columns of text whose left
@@ -568,6 +599,7 @@ FIXTURES = {
     "label_value_report": _label_value_report(),
     "label_value_wrapped": _label_value_wrapped(),
     "label_value_page_breaks": _label_value_page_breaks(),
+    "label_value_missing": _label_value_missing(),
     "label_value_lookalikes": _label_value_lookalikes(),
     "hyphen": _page(
         "p { width: 225px; }",

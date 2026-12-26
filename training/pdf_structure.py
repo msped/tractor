@@ -836,6 +836,8 @@ class _LabelRow:
 
     cells: list
     gap_above: float | None  # the space above it, or None at a page's top
+    page_no: int
+    last_page_no: int  # differs from page_no when a page break cuts a value
     # The rest of each value a page break cut, by column.
     overleaf: dict = field(default_factory=dict)
 
@@ -858,9 +860,15 @@ class _LabelRow:
     @property
     def value_left(self):
         """Where its first value starts, or None when it has none."""
-        if len(self.cells) < 2:
-            return None
-        return min(phrase.left for phrase in self.cells[1])
+        return self.starts().get(1)
+
+    def starts(self):
+        """Where each of its columns starts, leaving out missing values."""
+        return {
+            col: min(phrase.left for phrase in cell)
+            for col, cell in enumerate(self.cells)
+            if cell
+        }
 
 
 def _row_lines(lines, index):
@@ -899,7 +907,7 @@ def _row_lines(lines, index):
     return end - index if label_ended else 0
 
 
-def _read_label_row(lines, index):
+def _read_label_row(lines, index, page_no):
     """The label/value row starting at *lines*[*index*], and how many lines it
     takes, or None when no row starts there."""
     count = _row_lines(lines, index)
@@ -928,7 +936,44 @@ def _read_label_row(lines, index):
             min(phrase.bottom for phrase in lines[index - 1])
             - lines[index][0].top
         )
-    return _LabelRow([_top_down(cell) for cell in cells], gap_above), count
+    cells = [_top_down(cell) for cell in cells]
+    return _LabelRow(cells, gap_above, page_no, page_no), count
+
+
+def _with_missing_values(row, block):
+    """
+    *row* with an empty cell for each value it's missing, or None when it
+    doesn't fit the columns of *block*, whose rows are next to it.
+
+    On its own, a two-pair row with no first value looks like one pair: its
+    second label sits where a value would. Where the columns start comes from
+    the block's complete rows. The row must have both its labels, so a
+    one-pair row next to a two-pair block isn't taken for one.
+    """
+    complete = [other.starts() for other in block if len(other.starts()) == 4]
+    if not complete or row.overleaf:
+        return None
+    starts = {
+        col: min(row_starts[col] for row_starts in complete)
+        for col in range(4)
+    }
+    cells = [[], [], [], []]
+    for _, phrase in row.phrases():
+        cells[_col_at(starts, phrase.left)].append(phrase)
+    if not all(cell and _is_label(_top_down(cell)) for cell in cells[::2]):
+        return None
+    filled = _LabelRow(
+        [_top_down(cell) for cell in cells],
+        row.gap_above,
+        row.page_no,
+        row.last_page_no,
+    )
+    if any(
+        abs(left - starts[col]) > _COLUMN_TOLERANCE
+        for col, left in filled.starts().items()
+    ):
+        return None
+    return filled
 
 
 def _belongs(row, block):
@@ -961,16 +1006,15 @@ def _belongs(row, block):
 def _is_label_block(rows, item_of):
     """True when *rows* are a label/value block, not text that looks like one.
 
-    A block has at least two labels, and values beside half of its rows or
-    more. *item_of* gives the item each character came from. Two columns of
+    A block has at least two labels, and values beside half of them or more. *item_of* gives the item each character came from. Two columns of
     ordinary text can look like a block too, but there an item runs down one
     side of it: over every row, or over several rows on each side. Docling
     does sometimes read the values of two neighbouring rows as one item, so
     less than that is still a block.
     """
     labels = sum(row.width // 2 for row in rows)
-    valued = sum(row.value_left is not None for row in rows)
-    if labels < 2 or valued * 2 < len(rows):
+    values = sum(col % 2 for row in rows for col in row.starts())
+    if labels < 2 or values * 2 < labels:
         return False
     rows_of, sides_of = {}, {}
     for index, row in enumerate(rows):
@@ -990,17 +1034,14 @@ def _is_label_block(rows, item_of):
     )
 
 
-def _take_overleaf(row, lines):
+def _take_overleaf(row, lines, page_no):
     """Give *row*, the last on its page, the rest of its values from the top
-    of the next page's *lines*. Returns how many lines that took.
+    of *lines*, the next page's. Returns how many lines that took.
 
     Such a line has no label: it starts where one of the row's values does,
     in the same size of font.
     """
-    starts = {
-        col: min(phrase.left for phrase in cell)
-        for col, cell in enumerate(row.cells)
-    }
+    starts = row.starts()
     taken = 0
     for line in lines:
         cols = [_col_at(starts, phrase.left) for phrase in line]
@@ -1017,13 +1058,27 @@ def _take_overleaf(row, lines):
         for col, phrase in zip(cols, line, strict=True):
             row.overleaf.setdefault(col, []).append(phrase)
         taken += 1
+        row.last_page_no = page_no
     return taken
+
+
+def _rows_missing_values_above(row, above):
+    """The start of a new block: *row*, after any rows at the end of *above*
+    that turn out to be its own with values missing, which move over."""
+    block = [row]
+    while above:
+        filled = _with_missing_values(above[-1], block)
+        if filled is None or not _belongs(row, [filled]):
+            break
+        block.insert(0, filled)
+        above.pop()
+    return block
 
 
 def _label_blocks(lines_by_page, item_of):
     """
     The label/value blocks among *lines_by_page*, each page's lines by its
-    number, as (page number, last page number, rows).
+    number, each a list of rows.
 
     A block at the foot of a page carries on at the top of the next, so a
     block with one row over the page is still whole.
@@ -1031,34 +1086,33 @@ def _label_blocks(lines_by_page, item_of):
     candidates, open_block = [], False
     for page_no, lines in sorted(lines_by_page.items()):
         index = 0
-        if open_block and candidates[-1][1] == page_no - 1:
-            index = _take_overleaf(candidates[-1][2][-1], lines)
-            if index:
-                candidates[-1][1] = page_no
+        if open_block and candidates[-1][-1].last_page_no == page_no - 1:
+            index = _take_overleaf(candidates[-1][-1], lines, page_no)
         else:
             open_block = False
         while index < len(lines):
-            read = _read_label_row(lines, index)
+            read = _read_label_row(lines, index, page_no)
             if read is None:
                 open_block = False
                 index += 1
                 continue
             row, count = read
-            if open_block and _belongs(row, candidates[-1][2]):
-                candidates[-1][1] = page_no
-                candidates[-1][2].append(row)
+            above = candidates[-1] if open_block else []
+            filled = _with_missing_values(row, above)
+            if filled is not None and _belongs(filled, above):
+                above.append(filled)
+            elif above and _belongs(row, above):
+                above.append(row)
             else:
-                candidates.append([page_no, page_no, [row]])
+                candidates.append(_rows_missing_values_above(row, above))
             open_block = True
             index += count
     return [
-        candidate
-        for candidate in candidates
-        if _is_label_block(candidate[2], item_of)
+        rows for rows in candidates if rows and _is_label_block(rows, item_of)
     ]
 
 
-def _label_table(rows, page_no, last_page_no, box):
+def _label_table(rows):
     """A label/value block's *rows* as a table, each phrase a line of its cell."""
 
     def make_cell(row_index, col, row):
@@ -1085,14 +1139,26 @@ def _label_table(rows, page_no, last_page_no, box):
             left=min((line.left for line in lines), default=None),
         )
 
+    first_page = [
+        phrase
+        for row in rows
+        if row.page_no == rows[0].page_no
+        for cell in row.cells
+        for phrase in cell
+    ]
     return _Table(
         rows=[
             [make_cell(index, col, row) for col in range(row.width)]
             for index, row in enumerate(rows)
         ],
-        page_no=page_no,
-        last_page_no=last_page_no,
-        box=box,
+        page_no=rows[0].page_no,
+        last_page_no=rows[-1].last_page_no,
+        box=(
+            min(phrase.left for phrase in first_page),
+            min(phrase.bottom for phrase in first_page),
+            max(phrase.right for phrase in first_page),
+            max(phrase.top for phrase in first_page),
+        ),
     )
 
 
@@ -1106,29 +1172,17 @@ def _find_label_tables(texts, layer):
             for line in segment.lines:
                 for char in line.chars:
                     item_of.setdefault(id(char), item)
-    page_of, lines_by_page = {}, {}
+    lines_by_page = {}
     for page_no in pages:
         chars = [char for char in layer.chars(page_no) if id(char) in item_of]
-        page_of.update((id(char), page_no) for char in chars)
         lines_by_page[page_no] = _phrases_by_line(chars)
     table_of = {}
-    for page_no, last_page_no, rows in _label_blocks(lines_by_page, item_of):
-        phrases = [phrase for row in rows for _, phrase in row.phrases()]
-        first_page = [
-            phrase
-            for phrase in phrases
-            if page_of[id(phrase.chars[0])] == page_no
-        ]
-        box = (
-            min(phrase.left for phrase in first_page),
-            min(phrase.bottom for phrase in first_page),
-            max(phrase.right for phrase in first_page),
-            max(phrase.top for phrase in first_page),
-        )
-        table = _label_table(rows, page_no, last_page_no, box)
-        for phrase in phrases:
-            for char in phrase.chars:
-                table_of[id(char)] = table
+    for rows in _label_blocks(lines_by_page, item_of):
+        table = _label_table(rows)
+        for row in rows:
+            for _, phrase in row.phrases():
+                for char in phrase.chars:
+                    table_of[id(char)] = table
     return table_of
 
 

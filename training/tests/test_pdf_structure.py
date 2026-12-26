@@ -42,6 +42,7 @@ FIXTURES = [
     "label_value_report",
     "label_value_wrapped",
     "label_value_page_breaks",
+    "label_value_missing",
     "label_value_lookalikes",
 ]
 
@@ -777,6 +778,57 @@ class LabelValueTests(NetworkBlockerMixin, SimpleTestCase):
         self.assertEqual(_rows(tables[3]), LABEL_VALUE_DETAILS[6:9])
         self.assertEqual(
             _rows(tables[4]), [row[:2] for row in PEOPLE_ROWS[1:4]]
+        )
+
+    def test_a_two_pair_row_with_a_value_missing_keeps_its_columns(self):
+        """Each value missing in turn, then both, below a complete row."""
+        _, tables, _ = self._extract("label_value_missing")
+
+        self.assertEqual(
+            _rows(tables[0]),
+            [
+                LABEL_VALUE_AUTHOR[1],
+                ["Author:", "", "Report time:", "19/01/2026 12:00"],
+                ["Checked by:", "#7654321", "Checked time:", ""],
+                ["Closed by:", "", "Closed time:", ""],
+            ],
+        )
+
+    def test_rows_with_values_missing_above_the_first_complete_row(self):
+        """They join the block below them, and the one-pair block above keeps
+        its own last row, which has no value either."""
+        _, tables, _ = self._extract("label_value_missing")
+
+        self.assertEqual(
+            _rows(tables[1]),
+            [*LABEL_VALUE_DETAILS[6:8], ["Remarks:", ""]],
+        )
+        self.assertEqual(
+            _rows(tables[2]),
+            [
+                ["Closed by:", "", "Closed time:", ""],
+                ["Author:", "", "Report time:", "19/01/2026 12:00"],
+                LABEL_VALUE_AUTHOR[1],
+            ],
+        )
+
+    def test_a_one_pair_block_straight_above_a_two_pair_row_keeps_its_rows(
+        self,
+    ):
+        _, tables, _ = self._extract("label_value_missing")
+
+        self.assertEqual(
+            _rows(tables[3]),
+            [*LABEL_VALUE_DETAILS[6:8], ["Remarks:", ""]],
+        )
+        self.assertEqual(_rows(tables[4]), [LABEL_VALUE_AUTHOR[1]])
+
+    def test_with_no_complete_row_a_missing_value_isnt_guessed_at(self):
+        elements, _, _ = self._extract("label_value_missing")
+
+        self.assertEqual(
+            self._outline(elements)[-5:-2],
+            ["Author:", "Report time:", "19/01/2026 12:00"],
         )
 
     def test_text_that_only_looks_like_a_block_is_not_a_table(self):
