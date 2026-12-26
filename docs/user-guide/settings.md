@@ -194,7 +194,7 @@ This setting is read-only in the UI: it shows the server's `AUTO_CASE_DELETION_E
 
 ### Retention Review page
 
-When automatic deletion is disabled, administrators review and delete overdue and upcoming cases manually from the **Retention Review** page. See the dedicated [Retention Review](retention.md) guide for a full walkthrough.
+When automatic deletion is disabled, administrators review and delete cases manually from the **Retention Review** page. A disclosed case can't be deleted before its retention date. See the dedicated [Retention Review](retention.md) guide for a full walkthrough.
 
 ---
 

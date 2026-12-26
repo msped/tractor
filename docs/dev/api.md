@@ -22,7 +22,7 @@ The backend's REST API is served under `/api/`, except `/api/auth/`, which belon
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET, POST | `/cases` | List or create cases |
-| GET, PUT, PATCH, DELETE | `/cases/<case_id>` | A case |
+| GET, PUT, PATCH, DELETE | `/cases/<case_id>` | A case. A delete returns 409 with the reason while the case has to be kept (see `cases/deletion.py`) |
 | POST | `/cases/<case_id>/export` | Generate the disclosure package |
 | GET | `/cases/<case_id>/exports` | Past disclosure packages |
 | GET | `/cases/<case_id>/exports/<export_id>/diff` | Redactions changed between a package and the one before |
@@ -59,7 +59,7 @@ The backend's REST API is served under `/api/`, except `/api/auth/`, which belon
 | GET, PATCH | `/cases/settings/export` | Export settings. Admin |
 | GET, PATCH | `/cases/settings/review-workflow` | Automatic acceptance. Admin |
 | GET | `/cases/settings/retention` | Retention settings, and cases past or near their retention date. Admin |
-| POST | `/cases/settings/retention/bulk-delete` | Delete several cases. Admin |
+| POST | `/cases/settings/retention/bulk-delete` | Delete several cases. Returns 409 and deletes none if any is disclosed and before its retention date. Admin |
 | GET, POST | `/cases/exemptions` | List exemption templates, or create one (Admin) |
 | GET, PUT, PATCH, DELETE | `/cases/exemptions/<id>` | An exemption template. Admin |
 | GET, PATCH | `/llm-prompt-settings` | The contextual AI prompt. Admin |

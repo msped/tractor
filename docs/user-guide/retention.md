@@ -59,6 +59,25 @@ Click the **open in new tab** icon on any row to open the case in a new browser 
 
     The case's audit history is deleted too: every audit log entry about the case and its records, including who viewed or downloaded them. Nothing records that the case was deleted or who deleted it. See [ADR-0006](../adr/0006-audit-history-goes-with-its-case.md).
 
+### What can be deleted
+
+| Case | From its own page | From the Retention Review page |
+|------|-------------------|--------------------------------|
+| Disclosed, before its retention date | No | No |
+| Disclosed, on or after its retention date | Yes | Yes |
+| Never disclosed, with documents | No: delete its documents first | Yes |
+| Never disclosed, without documents | Yes | Yes |
+
+A case counts as disclosed once it has been exported. Its status makes no difference, so a disclosed case that is under review is still kept until its retention date.
+
+Automatic deletion only takes cases whose retention date has passed, and deletes them whether or not they were disclosed or have documents.
+
+### Delete a case from its own page
+
+Any signed-in user can do this. Open the case, click the **settings** icon on **Case Details**, then **Delete Case**, and confirm the prompt. If the case can't be deleted, the button is disabled and the reason is shown above it.
+
+The settings icon is disabled for a case that is Completed, Closed or Withdrawn. An administrator can delete one from the Retention Review page once it's listed there.
+
 ### Delete a single case
 
 Click the **delete** icon on the case's row, then confirm the prompt.
@@ -68,5 +87,7 @@ Click the **delete** icon on the case's row, then confirm the prompt.
 1. Check the checkbox on each row you want to delete. Use the header checkbox to select all visible cases at once.
 2. Click **Delete selected (N)** in the toolbar above the table.
 3. Confirm the prompt.
+
+If any case you selected has been disclosed and hasn't reached its retention date, none of them are deleted. The message gives the references of the cases to leave out.
 
 A success notification confirms how many cases were deleted. The table refreshes automatically to reflect the changes.
