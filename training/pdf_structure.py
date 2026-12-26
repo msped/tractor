@@ -13,13 +13,14 @@ What comes out is the shape the Word walker produces, through the same
 way they read a Word file.
 """
 
+import ctypes
 import logging
 import os
 import re
 from collections import Counter
 from dataclasses import dataclass, field
 from html import escape as html_escape
-from itertools import groupby
+from itertools import groupby, pairwise
 from statistics import median
 
 from django.conf import settings
@@ -87,9 +88,25 @@ _ROW_LINE_GAP = 1.5
 # is body-sized text (see _set_heading_levels).
 _HEADING_SIZE_LEVELS = ((1.6, 1), (1.3, 2), (1.15, 3), (1.05, 4))
 
-# Every PDF table cell gets the style a bordered Word cell does: Docling doesn't
-# report borders, and the export reads a cell's style as it is.
-_CELL_STYLE = "border: 1px solid #000; padding: 6px 8px;"
+# The styles a Word table's cells get with and without borders. The export uses
+# a cell's style as it is.
+_BORDERED_CELL_STYLE = "border: 1px solid #000; padding: 6px 8px;"
+_BORDERLESS_CELL_STYLE = "padding: 6px 8px;"
+
+# The thickest a drawn line can be, in points. Anything thicker is a shape.
+_LINE_THICKNESS = 3.0
+
+# How far outside a table's box, in points, its borders may be. Docling's box
+# can end at the text.
+_BORDER_MARGIN = 6.0
+
+# How much of a table's width or height lines must run along, as a share, to be
+# its borders.
+_BORDER_SHARE = 0.5
+
+# A colour with every part at least this bright, out of 255, doesn't show on
+# the page.
+_WHITE = 250
 
 
 @dataclass(frozen=True)
@@ -131,6 +148,125 @@ class _Line:
         return (self.right - self.left) / length if length else 0.0
 
 
+def _shows(get_colour, shape):
+    """True when *shape*'s colour, read with pdfium's *get_colour*, can be
+    seen on white paper."""
+    parts = [ctypes.c_uint() for _ in range(4)]
+    if not get_colour(shape.raw, *parts):
+        return True
+    *rgb, alpha = (part.value for part in parts)
+    return alpha > 0 and min(rgb) < _WHITE
+
+
+def _outlines(shape):
+    """The points of each outline that makes up *shape*, as the page has them."""
+    import pypdfium2.raw as pdfium_c
+
+    matrices = [shape.get_matrix()]
+    container = shape.container
+    while container is not None:
+        matrices.append(container.get_matrix())
+        container = container.container
+
+    outlines = []
+    for index in range(pdfium_c.FPDFPath_CountSegments(shape.raw)):
+        segment = pdfium_c.FPDFPath_GetPathSegment(shape.raw, index)
+        x, y = ctypes.c_float(), ctypes.c_float()
+        pdfium_c.FPDFPathSegment_GetPoint(segment, x, y)
+        point = (x.value, y.value)
+        for matrix in matrices:
+            point = matrix.on_point(*point)
+        starts = pdfium_c.FPDFPathSegment_GetType(segment)
+        if starts == pdfium_c.FPDF_SEGMENT_MOVETO or not outlines:
+            outlines.append([])
+        outlines[-1].append(point)
+        if pdfium_c.FPDFPathSegment_GetClose(segment):
+            outlines[-1].append(outlines[-1][0])
+    return outlines
+
+
+def _drawn_lines(page):
+    """The straight lines drawn on *page*, as (left, bottom, right, top).
+
+    Programs draw a table's borders as lines, as the outlines of boxes, or as
+    very thin filled boxes. A box filled in, such as a cell's shading, isn't
+    a line, and nor is anything in white.
+    """
+    import pypdfium2.raw as pdfium_c
+
+    lines = []
+    for shape in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_PATH]):
+        fill, stroke = ctypes.c_int(), ctypes.c_int()
+        pdfium_c.FPDFPath_GetDrawMode(shape.raw, fill, stroke)
+        stroked = stroke.value and _shows(
+            pdfium_c.FPDFPageObj_GetStrokeColor, shape
+        )
+        filled = fill.value and _shows(
+            pdfium_c.FPDFPageObj_GetFillColor, shape
+        )
+        if not stroked and not filled:
+            continue
+        for outline in _outlines(shape):
+            parts = [outline] if filled else []
+            if stroked:
+                parts.extend(pairwise(outline))
+            for points in parts:
+                xs, ys = zip(*points, strict=True)
+                left, right = min(xs), max(xs)
+                bottom, top = min(ys), max(ys)
+                if min(right - left, top - bottom) <= _LINE_THICKNESS:
+                    lines.append((left, bottom, right, top))
+    return lines
+
+
+def _longest_run(lines, start, end):
+    """How much of the way from *start* to *end* the best-covered row of
+    *lines* runs, as a share. Each line is (position, from, to), and lines at
+    one position, such as the borders of cells side by side, count together."""
+    best = 0.0
+    rows = []
+    for line in sorted(lines):
+        if rows and line[0] - rows[-1][0][0] <= _LINE_THICKNESS:
+            rows[-1].append(line)
+        else:
+            rows.append([line])
+    for row in rows:
+        covered, reached = 0.0, start
+        for _, line_start, line_end in sorted(row, key=lambda line: line[1]):
+            line_start, line_end = max(line_start, reached), min(line_end, end)
+            if line_end > line_start:
+                covered += line_end - line_start
+                reached = line_end
+        best = max(best, covered)
+    return best / (end - start) if end > start else 0.0
+
+
+def _has_borders(box, lines):
+    """True when *lines* rule the table in *box* both across and down.
+
+    Lines one way only are something else: rules between rows, or words
+    underlined.
+    """
+    left, bottom, right, top = box
+    across, down = [], []
+    for line_left, line_bottom, line_right, line_top in lines:
+        if (
+            line_right < left - _BORDER_MARGIN
+            or line_left > right + _BORDER_MARGIN
+            or line_top < bottom - _BORDER_MARGIN
+            or line_bottom > top + _BORDER_MARGIN
+        ):
+            continue
+        if line_right - line_left > line_top - line_bottom:
+            across.append((line_bottom, line_left, line_right))
+        else:
+            down.append((line_left, line_bottom, line_top))
+    return (
+        _longest_run(across, left, right) >= _BORDER_SHARE
+        and _longest_run(down, bottom, top) >= _BORDER_SHARE
+    )
+
+
 class _TextLayer:
     """The characters pdfium reads from each page, with their positions.
 
@@ -142,6 +278,7 @@ class _TextLayer:
         self._pdf = pdf
         self._pages = {}
         self._claimed = {}
+        self._lines = {}
 
     def chars(self, page_no):
         """Characters on 1-based page *page_no*, in the order the PDF has them."""
@@ -181,6 +318,21 @@ class _TextLayer:
             max(c.right for c in inked),
             width - min(c.left for c in inked),
         )
+
+    def drawn_lines(self, page_no):
+        """The straight lines drawn on 1-based page *page_no*, or none when
+        they can't be read: they only decide how a table looks."""
+        if page_no not in self._lines:
+            try:
+                self._lines[page_no] = _drawn_lines(self._pdf[page_no - 1])
+            except Exception as e:
+                logger.warning(
+                    "Couldn't read the lines drawn on page %d of a PDF (%s).",
+                    page_no,
+                    type(e).__name__,
+                )
+                self._lines[page_no] = []
+        return self._lines[page_no]
 
     def ink(self):
         """Every character the PDF's text layer holds, spaces aside, counted."""
@@ -1507,8 +1659,11 @@ def _col_widths(table):
     ]
 
 
-def _write_table(table, table_index, cursor, wrap_spaces):
+def _write_table(table, table_index, cursor, wrap_spaces, has_borders):
     """Lay *table* out in the Word walker's shape at the cursor."""
+    cell_style = (
+        _BORDERED_CELL_STYLE if has_borders else _BORDERLESS_CELL_STYLE
+    )
     texts = _cell_texts(table, wrap_spaces)
     position = cursor.position
     cells, text_rows = [], []
@@ -1545,7 +1700,7 @@ def _write_table(table, table_index, cursor, wrap_spaces):
                     "text": text,
                     "start": start,
                     "end": end,
-                    "style": _CELL_STYLE,
+                    "style": cell_style,
                     "bgColor": None,
                     "runs": [{"text": text, "style": None}] if text else [],
                     "colspan": cell.colspan,
@@ -1559,7 +1714,7 @@ def _write_table(table, table_index, cursor, wrap_spaces):
             if cell.rowspan > 1:
                 span_attrs += f' rowspan="{cell.rowspan}"'
             html.append(
-                f'<td{span_attrs} style="{_CELL_STYLE}">{html_escape(text)}</td>'
+                f'<td{span_attrs} style="{cell_style}">{html_escape(text)}</td>'
             )
         html.append("</tr>")
         if row_texts:
@@ -1573,7 +1728,7 @@ def _write_table(table, table_index, cursor, wrap_spaces):
         "html": "".join(html),
         "text": table_text,
         "cells": cells,
-        "hasBorders": True,
+        "hasBorders": has_borders,
         "colWidths": _col_widths(table),
         "ner_start": start,
         "ner_end": end,
@@ -1602,8 +1757,12 @@ def _build_structure(layout, layer):
     elements, tables = [], []
     for block in blocks:
         if isinstance(block, _Table):
+            # A table over a page break is judged by its first page.
+            has_borders = _has_borders(
+                block.box, layer.drawn_lines(block.page_no)
+            )
             table_data, element = _write_table(
-                block, len(tables), cursor, wrap_spaces
+                block, len(tables), cursor, wrap_spaces, has_borders
             )
             tables.append(table_data)
             elements.append(element)

@@ -2,6 +2,7 @@ import os
 import tempfile
 from types import SimpleNamespace
 from unittest import skipUnless
+from unittest.mock import patch
 
 from django.test import SimpleTestCase, override_settings
 
@@ -11,7 +12,12 @@ from training.extraction import (
     extract_document_structure,
 )
 from training.loader import PDF_LAYOUT_MODELS_PATH, PdfLayoutModelManager
-from training.pdf_structure import _Layout, _running_furniture
+from training.pdf_structure import (
+    _drawn_lines,
+    _has_borders,
+    _Layout,
+    _running_furniture,
+)
 from training.pipeline import ExtractionPipeline
 from training.services import extract_entities_from_text
 from training.span_rules import OCCURRENCE_REPORT, RoleDependentFieldRule
@@ -44,6 +50,7 @@ FIXTURES = [
     "label_value_page_breaks",
     "label_value_missing",
     "label_value_lookalikes",
+    "table_lines",
 ]
 
 # The invented content the fixtures were built from (fixtures/pdf/build_fixtures.py).
@@ -857,6 +864,94 @@ class LabelValueTests(NetworkBlockerMixin, SimpleTestCase):
                 "caller appears as witness.",
             ],
         )
+
+
+class TableBorderTests(NetworkBlockerMixin, SimpleTestCase):
+    """A table has borders only when the PDF draws them."""
+
+    def _borders(self, name):
+        with replayed_layouts():
+            _, tables, _ = extract_document_structure(fixture_pdf(name))
+        return [table["hasBorders"] for table in tables]
+
+    def test_a_table_has_borders_only_when_the_pdf_draws_them(self):
+        for name, borders in (
+            ("bordered", [True]),
+            ("merged_cells", [True]),
+            ("page_split_table", [True]),
+            ("borderless", [False]),
+            ("borderless_log", [False]),
+            ("label_value_report", [False, False]),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self._borders(name), borders)
+
+    def test_other_lines_and_shading_are_not_borders(self):
+        """In turn: a grid of thin filled boxes, which is one, then a white
+        grid, shaded rows, a line under each row, and underlined headers."""
+        self.assertEqual(
+            self._borders("table_lines"), [True, False, False, False, False]
+        )
+
+    def test_each_table_is_judged_by_its_own_lines(self):
+        self.assertEqual(
+            self._borders("label_value_page_breaks"),
+            [False, False, False, False, True, False, True, False],
+        )
+
+    def test_cells_are_styled_as_a_word_tables_are(self):
+        with replayed_layouts():
+            _, tables, _ = extract_document_structure(
+                fixture_pdf("table_lines")
+            )
+
+        with_borders, without = tables[:2]
+        self.assertEqual(
+            {cell["style"] for cell in with_borders["cells"]},
+            {"border: 1px solid #000; padding: 6px 8px;"},
+        )
+        self.assertEqual(
+            {cell["style"] for cell in without["cells"]},
+            {"padding: 6px 8px;"},
+        )
+        self.assertNotIn("border: 1px", without["html"])
+
+    def test_a_shaded_box_is_not_a_line_whichever_way_it_runs(self):
+        import pypdfium2
+        from weasyprint import HTML
+
+        boxes = "".join(
+            f'<div style="background: #ddd; width: {width}px; '
+            f'height: {height}px"></div>'
+            for width, height in ((200, 20), (20, 200))
+        )
+        pdf = pypdfium2.PdfDocument(HTML(string=boxes).write_pdf())
+        self.addCleanup(pdf.close)
+
+        self.assertEqual(_drawn_lines(pdf[0]), [])
+
+    def test_lines_elsewhere_on_the_page_are_not_a_tables_borders(self):
+        """A line down the margin beside the table, and a rule above it."""
+        table = (100, 400, 300, 500)
+        across, down = (100, 450, 300, 450), (200, 400, 200, 500)
+        margin, above = (50, 400, 50, 500), (100, 600, 300, 600)
+
+        self.assertTrue(_has_borders(table, [across, down]))
+        self.assertFalse(_has_borders(table, [across, margin]))
+        self.assertFalse(_has_borders(table, [above, down]))
+
+    def test_lines_that_cant_be_read_cost_only_the_borders(self):
+        with (
+            patch(
+                "training.pdf_structure._drawn_lines",
+                side_effect=ValueError("quotes the document"),
+            ),
+            self.assertLogs("training.pdf_structure", "WARNING") as logs,
+        ):
+            borders = self._borders("bordered")
+
+        self.assertEqual(borders, [False])
+        self.assertNotIn("quotes", "\n".join(logs.output))
 
 
 class RunningHeaderNeverMarkedTests(NetworkBlockerMixin, SimpleTestCase):
