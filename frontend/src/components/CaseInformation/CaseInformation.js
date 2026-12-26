@@ -121,15 +121,18 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
     }
 
     const isFinalStatus = ['COMPLETED', 'CLOSED', 'WITHDRAWN'].includes(caseObject.status);
-    // A finalised case can't be edited. One that was never disclosed can still
-    // be deleted, and this is the only place to do it.
+    // A finalised case can't be edited, apart from the retention date of one
+    // that was never disclosed: its export is refused until the date is in the
+    // future. It can also still be deleted, and this is the only place to do it.
     const isSettingsDisabled = isFinalStatus && caseObject.is_disclosed;
-    const isDateLocked = Boolean(caseObject.is_disclosed) && session?.user?.isAdmin !== true;
+    // The date is held from the start of the first export, not its end.
+    const isExporting = caseObject.export_status === 'PROCESSING';
+    const isDateLocked = (Boolean(caseObject.is_disclosed) || isExporting) && session?.user?.isAdmin !== true;
     let settingsTooltip = "Edit Details";
     if (isSettingsDisabled) {
         settingsTooltip = "This case is finalised and cannot be edited.";
     } else if (isFinalStatus) {
-        settingsTooltip = "This case is finalised, so it can only be deleted.";
+        settingsTooltip = "This case is finalised, but you can change its retention date or delete it.";
     }
 
     return (
@@ -168,7 +171,7 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
 
             {/* Edit Case Dialog */}
             <Dialog open={editDialogOpen} onClose={handleCloseEditDialog} fullWidth maxWidth="sm">
-                <DialogTitle>{isFinalStatus ? 'Case Details' : 'Edit Case Details'}</DialogTitle>
+                <DialogTitle>Edit Case Details</DialogTitle>
                 <DialogContent>
                     {editableCase && (
                         <Box component="form" noValidate autoComplete="off" sx={{ mt: 1 }}>
@@ -217,8 +220,8 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
                                 variant="outlined"
                                 value={editableCase.retention_review_date}
                                 onChange={handleInputChange}
-                                disabled={isFinalStatus || isDateLocked}
-                                helperText={isDateLocked ? 'This case has been disclosed, so only an administrator can change this date.' : undefined}
+                                disabled={isDateLocked}
+                                helperText={isDateLocked ? `This case ${isExporting ? 'is being exported' : 'has been disclosed'}, so only an administrator can change this date.` : undefined}
                                 shrink="true"
                             />
                         </Box>
@@ -246,7 +249,7 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
                     </Button>
                     <Box>
                         <Button onClick={handleCloseEditDialog}>Cancel</Button>
-                        {!isFinalStatus && (
+                        {!(isFinalStatus && isDateLocked) && (
                             <Button onClick={handleUpdateCase} variant="contained">Save</Button>
                         )}
                     </Box>

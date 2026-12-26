@@ -153,6 +153,23 @@ describe('<CaseExportManager />', () => {
         });
     });
 
+    context('when the export is refused', () => {
+        it('shows the reason and lets the user try again', () => {
+            const reason = "This case's retention date, 4 March 2020, isn't in the future, so the case can't be disclosed. Correct the date in the case's settings first.";
+            cy.intercept('POST', `**/cases/${baseCaseData.id}/export`, {
+                statusCode: 400,
+                body: { detail: reason },
+            }).as('postExport');
+            const testCaseData = { ...baseCaseData, documents: [{ id: 'doc-1', status: 'Completed' }] };
+            cy.fullMount(<CaseExportManager caseData={testCaseData} onUpdate={() => {}} />, mountOptions);
+
+            cy.contains('button', 'Generate Disclosure Package').click();
+            cy.wait('@postExport');
+            cy.contains(reason).should('be.visible');
+            cy.contains('button', 'Generate Disclosure Package').should('be.enabled');
+        });
+    });
+
     context('when case is locked and export status is PROCESSING', () => {
         it('renders the disabled processing button', () => {
             const processingCase = { ...baseCaseData, export_status: 'PROCESSING' };
