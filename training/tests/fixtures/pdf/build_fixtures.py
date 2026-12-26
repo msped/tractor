@@ -296,6 +296,142 @@ def _label_value():
     )
 
 
+# A whole report as report software prints one: rows set tight, labels that wrap,
+# fields left empty, section headings and bullets straight below the details at
+# the same spacing, then the author block.
+REPORT_DETAILS = LABEL_VALUE_DETAILS + [
+    ("Concluded:", "No"),
+    ("Concluded date:", ""),
+    ("Remarks:", ""),
+]
+REPORT_SECTIONS = [
+    ("Associated occurrences:", []),
+    (
+        "Involved persons:",
+        [
+            "ASHWORTH, Alice / Witness / DOB: 02/01/1960",
+            "BRAMLEY, Ben / Person reporting / DOB: 03/04/1971",
+        ],
+    ),
+    ("Involved addresses:", ["MILL LANE, NEWTOWN NT1"]),
+    ("Involved vehicles:", []),
+]
+
+
+def _pairs_table(rows):
+    """A table of label/value *rows*, each a list of (label, value) pairs."""
+    return (
+        "<table>"
+        + "".join(
+            "<tr>"
+            + "".join(
+                f'<td class="label">{label}</td>'
+                f'<td style="white-space: pre-line">{value}</td>'
+                for label, value in pairs
+            )
+            + "</tr>"
+            for pairs in rows
+        )
+        + "</table>"
+    )
+
+
+def _label_value_report():
+    sections = "".join(
+        f'<div class="section">{heading}</div>'
+        + "".join(f"<div>&bull; {line}</div>" for line in lines)
+        for heading, lines in REPORT_SECTIONS
+    )
+    return _page(
+        "table { margin: 0; table-layout: fixed; }"
+        " td { padding: 0 10px 0 0; }"
+        " .label { font-weight: bold; width: 85px; }"
+        " .section { font-weight: bold; font-size: 11.6pt; }",
+        f"""<h1>Occurrence Report</h1>
+        <div class="section">Occurrence details:</div>
+        {_pairs_table([[pair] for pair in REPORT_DETAILS])}
+        {sections}
+        {_pairs_table(LABEL_VALUE_AUTHOR)}
+        <div class="section">Reports:</div>
+        <p>{CLOSING}</p>""",
+    )
+
+
+# A label/value block in narrow columns that keep the space at a word wrap and
+# split long words (as WRAPPED_CELLS_CSS). The lines straight above and below it
+# are in its labels' own font: a title, and a heading that ends in a colon.
+LABEL_VALUE_WRAPPED = [
+    ("Author:", "ASHWORTH, ALICE #1234567"),
+    ("Entered by:", "BRAMLEY, BEN #7654321"),
+    ("Report time:", "19/01/2026 12:00"),
+    ("Remarks:", "Filed with the record after the visit"),
+]
+
+
+def _label_value_wrapped():
+    return _page(
+        BORDERLESS
+        + " table { width: auto; margin: 0; }"
+        + " td { white-space: pre-wrap !important; word-break: break-all;"
+        + " width: 62px; } .label { width: 90px; }",
+        f"""<h1>Report Author</h1>
+        <div><b>Written by</b></div>
+        {_pairs_table([[pair] for pair in LABEL_VALUE_WRAPPED])}
+        <div><b>Persons involved in the report:</b></div>
+        <p>{CLOSING}</p>""",
+    )
+
+
+# Text that looks a little like a label/value block and isn't one, a page each:
+# headings above paragraphs; bullets; a label and value on one line, with one
+# space or two between them; justified text; and two columns of text whose left
+# column has lines ending in a colon.
+LOOKALIKE_COLUMNS = (
+    "Please bring:<br>a warm coat and boots<br>Please do not bring:<br>"
+    "a dog or a bicycle<br>Meet the others at:<br>the gate on Church View<br>",
+    "The walk starts at the hall and follows the river as far as the old "
+    "mill, where there is a bench and a view of the weir. It returns by "
+    "Station Road and takes about two hours at an easy pace.",
+)
+
+
+def _label_value_lookalikes():
+    headings = "".join(
+        f"<p><b>{heading}</b></p><p>{OPENING}</p>"
+        for heading in ("Summary:", "Persons:", "Property:")
+    )
+    bullets = "".join(
+        f"<li>{item}</li>"
+        for item in ("Bring:", "a coat", "Do not bring:", "a dog")
+    )
+    inline = [
+        ("Name:", "Alice Ashworth"),
+        ("Telephone:", "07700 900123"),
+        ("Address:", "12 Mill Lane"),
+    ]
+    one_space = "<br>".join(f"{label} {value}" for label, value in inline)
+    two_spaces = "<br>".join(
+        f"{label}&nbsp; {value}" for label, value in inline
+    )
+    # Labels so alike in width that their values nearly line up.
+    nearly_level = "Date:&nbsp; 3 March<br>Place:&nbsp; Mill Lane"
+    left, right = LOOKALIKE_COLUMNS
+    pages = [
+        headings,
+        f"<ul>{bullets}</ul>",
+        f"<p>{one_space}</p><p>{two_spaces}</p><p>{nearly_level}</p>",
+        f'<p style="text-align: justify; width: 190px">Note: {OPENING} '
+        f"The following applies: {OPENING}</p>",
+        f'<div class="columns"><p>{left}</p><p>{right}</p></div>',
+    ]
+    return _page(
+        ".page + .page { break-before: page; }"
+        " .columns { display: flex; }"
+        " .columns p { width: 45%; margin: 0 5% 0 0; }",
+        "".join(f'<div class="page">{page}</div>' for page in pages),
+    )
+
+
 # Paragraphs that run over page breaks. With no page header or footer between
 # its halves, Docling joins one back together.
 def _page_split_paragraphs():
@@ -367,6 +503,9 @@ FIXTURES = {
     # table by default: a tall entry starts above its row's Type and Time.
     "centred_log": _borderless_log("th, td { vertical-align: middle; }"),
     "label_value": _label_value(),
+    "label_value_report": _label_value_report(),
+    "label_value_wrapped": _label_value_wrapped(),
+    "label_value_lookalikes": _label_value_lookalikes(),
     "hyphen": _page(
         "p { width: 225px; }",
         f"<h1>Visit Note</h1><p>{HYPHEN_TEXT}</p>",

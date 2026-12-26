@@ -17,8 +17,9 @@ import logging
 import os
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from html import escape as html_escape
+from itertools import groupby
 from statistics import median
 
 from django.conf import settings
@@ -62,6 +63,25 @@ _MAX_MISSING_CHARS = 5
 # height, and still be in that row (see _row_at).
 _ROW_TOP_TOLERANCE = 0.5
 
+# A space wider than this share of the line's height separates two phrases on
+# one line, such as a label and its value. In a real report the space between
+# them is well over this, and a space between words well under it.
+_PHRASE_GAP = 0.45
+
+# How far apart, in points, two phrases may start and still be in one column.
+_COLUMN_TOLERANCE = 3.0
+
+# How far a label's height may differ from its block's other labels', as a
+# share: a section heading is often only slightly larger.
+_LABEL_HEIGHT_TOLERANCE = 0.03
+
+# How much more space than usual, as a share of a label's height, there may be
+# above a row before it starts a block of its own.
+_ROW_GAP_JUMP = 0.4
+
+# The most space, as a share of a line's height, between two lines of one row.
+_ROW_LINE_GAP = 1.5
+
 # Heading levels by how much larger a heading's text is than the body text's.
 # Docling gives almost every heading level 1. Below the last step, a "heading"
 # is body-sized text (see _set_heading_levels).
@@ -102,6 +122,8 @@ class _Line:
     height: float  # of the font, from its characters' boxes
     top: float
     bottom: float
+    # The characters it was made from, in the PDF's order.
+    chars: tuple = field(default=(), repr=False, compare=False)
 
     @property
     def char_width(self):
@@ -121,7 +143,7 @@ class _TextLayer:
         self._pages = {}
         self._claimed = {}
 
-    def _chars(self, page_no):
+    def chars(self, page_no):
         """Characters on 1-based page *page_no*, in the order the PDF has them."""
         if page_no not in self._pages:
             import pypdfium2.raw as pdfium_c
@@ -151,7 +173,7 @@ class _TextLayer:
         the page reaches, or the page's width less its left margin, whichever
         is further. The second holds when nothing on the page runs full width,
         since margins are usually even."""
-        inked = [c for c in self._chars(page_no) if not c.text.isspace()]
+        inked = [c for c in self.chars(page_no) if not c.text.isspace()]
         if not inked:
             return 0.0
         width = self._pdf[page_no - 1].get_width()
@@ -165,7 +187,7 @@ class _TextLayer:
         return _ink(
             char.text
             for page_no in range(1, len(self._pdf) + 1)
-            for char in self._chars(page_no)
+            for char in self.chars(page_no)
             if not char.generated
         )
 
@@ -173,7 +195,7 @@ class _TextLayer:
         return any(
             not char.text.isspace()
             for page_no in range(1, len(self._pdf) + 1)
-            for char in self._chars(page_no)
+            for char in self.chars(page_no)
         )
 
     def lines_in(self, page_no, left, bottom, right, top):
@@ -199,7 +221,7 @@ class _TextLayer:
                 <= top + _BOX_TOLERANCE
             )
 
-        chars = self._chars(page_no)
+        chars = self.chars(page_no)
         selected = [
             not char.text.isspace() and centre_inside(char) for char in chars
         ]
@@ -230,7 +252,7 @@ class _TextLayer:
         claimed = self._claimed.get(page_no, set())
         return [
             char
-            for index, char in enumerate(self._chars(page_no))
+            for index, char in enumerate(self.chars(page_no))
             if index not in claimed
         ]
 
@@ -280,6 +302,7 @@ def _make_line(chars):
     # A space pdfium added after a line's last word, before the next cell's
     # text on the same baseline, would read as the space a word wrap keeps.
     # It ends a table cell's line where a page break cut the cell.
+    made_from = tuple(chars)
     while len(chars) > 1 and chars[-1].generated and chars[-1].text.isspace():
         chars = chars[:-1]
     text = "".join(char.text for char in chars)
@@ -291,6 +314,7 @@ def _make_line(chars):
         height=median(char.top - char.bottom for char in inked),
         top=max(char.top for char in inked),
         bottom=min(char.bottom for char in inked),
+        chars=made_from,
     )
 
 
@@ -726,6 +750,362 @@ def _repair_tables(blocks, layer):
         _move_slipped_lines(block, owners, row_tops)
 
 
+def _phrases_by_line(chars):
+    """
+    *chars*, in the PDF's order, as the page's lines from top to bottom, each
+    a list of its phrases from left to right.
+
+    A phrase is text with no wide space in it (_PHRASE_GAP), as a _Line. A
+    label and the value beside it are on one line and are two phrases.
+    """
+    # Each character with the spaces that follow it, so a phrase keeps the
+    # space that ended a wrapped line.
+    letters = []
+    for char in chars:
+        if not char.text.isspace():
+            letters.append([char])
+        elif letters:
+            letters[-1].append(char)
+
+    lines = []
+    for order, letter in sorted(
+        enumerate(letters), key=lambda entry: -entry[1][0].centre_y
+    ):
+        if not lines or not _same_line(lines[-1][0][1][0], letter[0]):
+            lines.append([])
+        lines[-1].append((order, letter))
+
+    phrases_by_line = []
+    for line in lines:
+        height = median(letter[0].top - letter[0].bottom for _, letter in line)
+        phrases, right = [], None
+        for order, letter in sorted(line, key=lambda entry: entry[1][0].left):
+            if right is None or letter[0].left - right > _PHRASE_GAP * height:
+                phrases.append([])
+                right = letter[0].right
+            phrases[-1].append((order, letter))
+            right = max(right, letter[0].right)
+        phrases_by_line.append(
+            [
+                _make_line(
+                    [char for _, letter in sorted(phrase) for char in letter]
+                )
+                for phrase in phrases
+            ]
+        )
+    return phrases_by_line
+
+
+def _same_height(phrase, other):
+    """True when two labels, or two lines of one, are in one size of font."""
+    return (
+        abs(phrase.height - other.height)
+        <= _LABEL_HEIGHT_TOLERANCE * other.height
+    )
+
+
+def _is_label(phrases):
+    return phrases[-1].text.rstrip().endswith(":")
+
+
+@dataclass
+class _LabelRow:
+    """A row of a label/value block: a label, its value, and perhaps another
+    label and value. Each cell is a list of phrases, top to bottom."""
+
+    cells: list
+    gap_above: float  # the space between it and the line above
+
+    @property
+    def width(self):
+        """How many columns it fills, with one for a missing last value."""
+        return len(self.cells) + len(self.cells) % 2
+
+    @property
+    def label_right(self):
+        return max(phrase.right for phrase in self.cells[0])
+
+    @property
+    def value_left(self):
+        """Where its first value starts, or None when it has none."""
+        if len(self.cells) < 2:
+            return None
+        return min(phrase.left for phrase in self.cells[1])
+
+
+def _row_lines(lines, index):
+    """How many of *lines* from *index* make one label/value row, or 0.
+
+    The row's label is the leftmost phrases down to the first ending in a
+    colon, all in one size of font. The row runs on to the next label, over
+    the rest of its value. The value starts beside the label's first line, so
+    a title above a label isn't taken for the start of it.
+    """
+    label_left = lines[index][0].left
+    value_left, label_ended = None, False
+    end = index
+    while end < len(lines):
+        first = lines[end][0]
+        if end > index:
+            above = lines[end - 1][0]
+            if above.bottom - first.top > _ROW_LINE_GAP * first.height:
+                break
+        if abs(first.left - label_left) <= _COLUMN_TOLERANCE:
+            if label_ended:
+                break
+            if not _same_height(first, lines[index][0]):
+                return 0
+            label_ended = _is_label([first])
+            if len(lines[end]) > 1 and value_left is None:
+                if end > index:
+                    return 0
+                value_left = lines[end][1].left
+        elif not label_ended:
+            return 0
+        elif value_left is None or first.left < value_left - _COLUMN_TOLERANCE:
+            # Not under the value: a value starts beside its label.
+            break
+        end += 1
+    return end - index if label_ended else 0
+
+
+def _read_label_row(lines, index):
+    """The label/value row starting at *lines*[*index*], and how many lines it
+    takes, or None when no row starts there."""
+    count = _row_lines(lines, index)
+    if not count:
+        return None
+    columns = []
+    for phrase in sorted(
+        (phrase for line in lines[index : index + count] for phrase in line),
+        key=lambda phrase: phrase.left,
+    ):
+        if columns and phrase.left - columns[-1][0].left <= _COLUMN_TOLERANCE:
+            columns[-1].append(phrase)
+        else:
+            columns.append([phrase])
+    cells = []
+    for column in map(_top_down, columns):
+        # Columns alternate label, value. One where a label should be that
+        # doesn't end in a colon is the rest of the value, past a wide space.
+        if cells and len(cells) % 2 == 0 and not _is_label(column):
+            cells[-1].extend(column)
+        else:
+            cells.append(column)
+    gap_above = 0.0
+    if index:
+        gap_above = (
+            min(phrase.bottom for phrase in lines[index - 1])
+            - lines[index][0].top
+        )
+    return _LabelRow([_top_down(cell) for cell in cells], gap_above), count
+
+
+def _belongs(row, block):
+    """True when *row* carries on *block*, the rows directly above it.
+
+    A heading, a bullet or a title line can end in a colon too. It differs
+    from a label by running past where the values start, by its font, or by
+    the space above it.
+    """
+    if row.width != block[0].width:
+        return False
+    label = block[0].cells[0][0]
+    if not _same_height(row.cells[0][0], label):
+        return False
+    rows = [*block, row]
+    value_lefts = [r.value_left for r in rows if r.value_left is not None]
+    if value_lefts:
+        if max(value_lefts) - min(value_lefts) > _COLUMN_TOLERANCE:
+            return False
+        if max(r.label_right for r in rows) > min(value_lefts):
+            return False
+    gaps = [other.gap_above for other in block[1:]]
+    return (
+        not gaps
+        or row.gap_above <= median(gaps) + _ROW_GAP_JUMP * label.height
+    )
+
+
+def _is_label_block(rows, item_of):
+    """True when *rows* are a label/value block, not text that looks like one.
+
+    A block has at least two labels, and values beside half of its rows or
+    more. *item_of* gives the item each character came from. An item that
+    runs over several rows holds both their labels and their values: one with
+    only one of the two is a column of ordinary text beside another.
+    """
+    labels = sum(row.width // 2 for row in rows)
+    valued = sum(row.value_left is not None for row in rows)
+    if labels < 2 or valued * 2 < len(rows):
+        return False
+    rows_of, sides_of = {}, {}
+    for index, row in enumerate(rows):
+        for col, cell in enumerate(row.cells):
+            for phrase in cell:
+                for char in phrase.chars:
+                    item = item_of[id(char)]
+                    rows_of.setdefault(item, set()).add(index)
+                    sides_of.setdefault(item, set()).add(col % 2)
+    return all(
+        len(rows_of[item]) == 1 or len(sides_of[item]) == 2 for item in rows_of
+    )
+
+
+def _label_blocks(lines, item_of):
+    """The label/value blocks among a page's *lines*, each a list of rows."""
+    candidates, open_block = [], False
+    index = 0
+    while index < len(lines):
+        read = _read_label_row(lines, index)
+        if read is None:
+            open_block = False
+            index += 1
+            continue
+        row, count = read
+        if open_block and _belongs(row, candidates[-1]):
+            candidates[-1].append(row)
+        else:
+            candidates.append([row])
+        open_block = True
+        index += count
+    return [rows for rows in candidates if _is_label_block(rows, item_of)]
+
+
+def _label_table(rows, page_no):
+    """A label/value block's *rows* as a table, each phrase a line of its cell."""
+
+    def make_cell(row_index, col, phrases):
+        lines = []
+        for _, together in groupby(phrases, key=lambda phrase: phrase.top):
+            # Phrases on one line of a value, with a wide space between.
+            together = sorted(together, key=lambda phrase: phrase.left)
+            lines.append(
+                _make_line([char for p in together for char in p.chars])
+            )
+        return _Cell(
+            row=row_index,
+            col=col,
+            colspan=1,
+            rowspan=1,
+            end_col=col + 1,
+            continuation=False,
+            lines=lines,
+            fallback="",
+            left=min((line.left for line in lines), default=None),
+        )
+
+    phrases = [phrase for row in rows for cell in row.cells for phrase in cell]
+    return _Table(
+        rows=[
+            [
+                make_cell(
+                    index, col, row.cells[col] if col < len(row.cells) else []
+                )
+                for col in range(row.width)
+            ]
+            for index, row in enumerate(rows)
+        ],
+        page_no=page_no,
+        last_page_no=page_no,
+        box=(
+            min(phrase.left for phrase in phrases),
+            min(phrase.bottom for phrase in phrases),
+            max(phrase.right for phrase in phrases),
+            max(phrase.top for phrase in phrases),
+        ),
+    )
+
+
+def _find_label_tables(texts, layer):
+    """The table each character of *texts* belongs in, by the character's id,
+    for the characters of a label/value block."""
+    item_of, pages = {}, set()
+    for item, text in enumerate(texts):
+        for segment in text.segments:
+            pages.add(segment.page_no)
+            for line in segment.lines:
+                for char in line.chars:
+                    item_of.setdefault(id(char), item)
+    table_of = {}
+    for page_no in sorted(pages):
+        chars = [char for char in layer.chars(page_no) if id(char) in item_of]
+        for rows in _label_blocks(_phrases_by_line(chars), item_of):
+            table = _label_table(rows, page_no)
+            for row in rows:
+                for cell in row.cells:
+                    for phrase in cell:
+                        for char in phrase.chars:
+                            table_of[id(char)] = table
+    return table_of
+
+
+def _split_at_tables(text, table_of):
+    """*text* as the pieces a label/value block leaves of it, in order: its
+    tables, and the lines before, between and after them as paragraphs."""
+    pieces = []
+    for segment in text.segments:
+        for line in segment.lines:
+            for table, chars in groupby(
+                line.chars, key=lambda char: table_of.get(id(char))
+            ):
+                chars = list(chars)
+                if table is not None:
+                    if not pieces or pieces[-1] is not table:
+                        pieces.append(table)
+                    continue
+                if all(char.text.isspace() for char in chars):
+                    continue
+                if not pieces or isinstance(pieces[-1], _Table):
+                    pieces.append(_Text("paragraph", None, [], ""))
+                segments = pieces[-1].segments
+                if not segments or segments[-1].page_no != segment.page_no:
+                    segments.append(_Segment(segment.page_no, []))
+                segments[-1].lines.append(_make_line(chars))
+    return pieces
+
+
+def _rebuild_label_tables(blocks, layer):
+    """
+    Put a table in place of each block of labels and values without borders.
+
+    Docling reads such a block (*Author:* beside a name, *Report time:* beside
+    a time) as text: one paragraph for the lot, or one for each label and each
+    value. The table is found from where the text sits on the page, and goes
+    where the first item it takes text from was. An item only partly in the
+    block keeps its other lines.
+
+    Only text items are looked at, and only those with no table between them,
+    so a table Docling did find is never part of a block.
+    """
+    rebuilt = []
+    for is_text, run in groupby(
+        blocks, key=lambda block: isinstance(block, _Text)
+    ):
+        run = list(run)
+        table_of = _find_label_tables(run, layer) if is_text else {}
+        if not table_of:
+            rebuilt.extend(run)
+            continue
+        placed = set()
+        for text in run:
+            if not any(
+                id(char) in table_of
+                for segment in text.segments
+                for line in segment.lines
+                for char in line.chars
+            ):
+                rebuilt.append(text)
+                continue
+            for piece in _split_at_tables(text, table_of):
+                if isinstance(piece, _Table):
+                    if id(piece) in placed:
+                        continue
+                    placed.add(id(piece))
+                rebuilt.append(piece)
+    return rebuilt
+
+
 def _set_heading_levels(blocks):
     """Level each heading by its text's size against the body text's.
 
@@ -1038,9 +1418,12 @@ def _write_table(table, table_index, cursor, wrap_spaces):
 def _build_structure(layout, layer):
     blocks, set_aside = _read_layout(layout, layer)
     _repair_tables(blocks, layer)
+    # Before label/value blocks become tables: their text is body text, which
+    # headings are measured against.
+    _set_heading_levels(blocks)
+    blocks = _rebuild_label_tables(blocks, layer)
     blocks, repeated_headers = _merge_page_split_tables(blocks)
     set_aside.extend(repeated_headers)
-    _set_heading_levels(blocks)
     wrap_spaces = _keeps_wrap_spaces(_line_groups(blocks))
 
     cursor = _PositionCursor()

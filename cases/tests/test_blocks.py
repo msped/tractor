@@ -246,19 +246,34 @@ class BlockForSpanTests(SimpleTestCase):
 class PdfTableBlockTests(SimpleTestCase):
     """A PDF's table rows group a person with their details, as Word's do."""
 
-    def test_a_detail_shares_a_block_with_the_name_in_its_row(self):
+    def _block_finder(self, name):
+        """A function giving the block that holds some of a PDF's text."""
         from training.extraction import extract_document_structure
         from training.tests.pdf_fixtures import fixture_pdf, replayed_layouts
 
         with replayed_layouts():
             elements, tables, text = extract_document_structure(
-                fixture_pdf("bordered")
+                fixture_pdf(name)
             )
         blocks = build_blocks(text, elements, tables)
 
         def block_of(fragment):
             start = text.index(fragment)
             return block_for_span(blocks, start, start + len(fragment))
+
+        return block_of
+
+    def test_a_label_shares_a_block_with_the_value_beside_it(self):
+        block_of = self._block_finder("label_value_report")
+
+        author = block_of("Author:")
+        self.assertEqual(author.kind, BlockKind.TABLE_ROW)
+        self.assertIs(block_of("#1234567"), author)
+        self.assertIs(block_of("ASHWORTH, ALICE"), author)
+        self.assertIsNot(block_of("BRAMLEY, BEN"), author)
+
+    def test_a_detail_shares_a_block_with_the_name_in_its_row(self):
+        block_of = self._block_finder("bordered")
 
         name = block_of("Ben Bramley")
         self.assertEqual(name.kind, BlockKind.TABLE_ROW)
