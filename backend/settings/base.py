@@ -131,6 +131,9 @@ STATIC_URL = "/static/"
 
 MEDIA_URL = "/media/"
 
+# Keeps the tests' uploads out of MEDIA_ROOT.
+TEST_RUNNER = "backend.runner.TemporaryMediaRunner"
+
 # Media file storage backend — set MEDIA_STORAGE=s3 or MEDIA_STORAGE=azure
 # to use cloud storage. django-storages and both backends' packages are
 # always installed.

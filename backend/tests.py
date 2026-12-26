@@ -1,11 +1,12 @@
 import shutil
 import tempfile
+from pathlib import Path
 
 from auditlog.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 
@@ -17,6 +18,15 @@ from .views import MediaServeView
 User = get_user_model()
 
 MEDIA_ROOT = tempfile.mkdtemp()
+
+
+class TestMediaFolderTests(SimpleTestCase):
+    def test_uploads_go_to_a_temporary_folder(self):
+        media = Path(default_storage.location).resolve()
+
+        self.assertTrue(
+            media.is_relative_to(Path(tempfile.gettempdir()).resolve())
+        )
 
 
 @override_settings(MEDIA_ROOT=MEDIA_ROOT)
