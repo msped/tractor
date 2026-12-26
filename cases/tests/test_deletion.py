@@ -171,6 +171,62 @@ class CaseDeletionTests(NetworkBlockerMixin, APITestCase):
         self.assertEqual(response.data["deleted"], 2)
         self.assertFalse(Case.objects.exists())
 
+    def _move_date(self, case, days=-1, **others):
+        """Try to move *case*'s retention date as the signed-in user, and
+        return the response and whether it moved."""
+        before = case.retention_review_date
+        response = self.client.patch(
+            self._url(case),
+            {
+                "retention_review_date": before + timedelta(days=days),
+                **others,
+            },
+            format="json",
+        )
+        case.refresh_from_db()
+        return response, case.retention_review_date != before
+
+    def test_only_an_administrator_can_move_a_disclosed_cases_date(self):
+        for index, case_status in enumerate(Case.Status.values):
+            for days in (-1, 1):
+                with self.subTest(case_status, days=days):
+                    case = self._case(
+                        f"{index}{days}", case_status, disclosed=True
+                    )
+
+                    self.client.force_authenticate(user=self.user)
+                    response, moved = self._move_date(
+                        case, days, data_subject_name="Changed"
+                    )
+                    self.assertEqual(
+                        response.status_code, status.HTTP_403_FORBIDDEN
+                    )
+                    self.assertIn("administrator", response.data["detail"])
+                    self.assertFalse(moved)
+                    self.assertEqual(case.data_subject_name, "Test Subject")
+
+                    self.client.force_authenticate(user=self.admin)
+                    response, moved = self._move_date(case, days)
+                    self.assertEqual(response.status_code, status.HTTP_200_OK)
+                    self.assertTrue(moved)
+
+    def test_anyone_can_move_the_date_of_a_case_never_disclosed(self):
+        response, moved = self._move_date(self._case())
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(moved)
+
+    def test_disclosed_case_can_be_edited_with_its_date_unchanged(self):
+        """The case edit form sends every field."""
+        case = self._case(disclosed=True)
+
+        response, _ = self._move_date(
+            case, days=0, data_subject_name="Changed"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(case.data_subject_name, "Changed")
+
     @override_settings(AUTO_CASE_DELETION_ENABLED=True)
     def test_automatic_deletion_ignores_the_rules_for_people(self):
         self._case("1", disclosed=True, documents=1, days_left=-1)

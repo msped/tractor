@@ -22,7 +22,7 @@ The backend's REST API is served under `/api/`, except `/api/auth/`, which belon
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET, POST | `/cases` | List or create cases |
-| GET, PUT, PATCH, DELETE | `/cases/<case_id>` | A case. A delete returns 409 with the reason while the case has to be kept (see `cases/deletion.py`) |
+| GET, PUT, PATCH, DELETE | `/cases/<case_id>` | A case. A delete returns 409 with the reason while the case has to be kept (see `cases/deletion.py`). Changing a disclosed case's retention date returns 403 unless you're an administrator |
 | POST | `/cases/<case_id>/export` | Generate the disclosure package |
 | GET | `/cases/<case_id>/exports` | Past disclosure packages |
 | GET | `/cases/<case_id>/exports/<export_id>/diff` | Redactions changed between a package and the one before |

@@ -160,6 +160,48 @@ describe('<CaseInformation />', () => {
         });
     });
 
+    context('Retention date of a disclosed case', () => {
+        const reason = 'only an administrator can change this date';
+        const openSettings = (caseDetails, isAdmin) => {
+            cy.fullMount(
+                <CaseInformation
+                    caseObject={{ ...mockCaseOpen, status: 'UNDER_REVIEW', status_display: 'Under Review', ...caseDetails }}
+                    onUpdate={onUpdateSpy}
+                />,
+                { mockSession: { ...mockSession, user: { id: '1', isAdmin } } }
+            );
+            cy.get('button[aria-label="settings"]').click();
+        };
+
+        it('cannot be changed by other users, who can still edit the rest', () => {
+            openSettings({ is_disclosed: true }, false);
+
+            cy.get('input[name="retention_review_date"]').should('be.disabled');
+            cy.contains(reason).should('be.visible');
+            cy.get('input[name="case_reference"]').clear().type('202599');
+            cy.contains('button', 'Save').click();
+
+            cy.get('@updateCase').should('have.been.calledWith',
+                `/cases/${mockCaseOpen.id}`,
+                Cypress.sinon.match({ case_reference: '202599', retention_review_date: '2025-10-27' }),
+            );
+        });
+
+        it('can be changed by an administrator', () => {
+            openSettings({ is_disclosed: true }, true);
+
+            cy.get('input[name="retention_review_date"]').should('not.be.disabled');
+            cy.contains(reason).should('not.exist');
+        });
+
+        it('can be changed by anyone if the case was never disclosed', () => {
+            openSettings({ status: 'OPEN', is_disclosed: false }, false);
+
+            cy.get('input[name="retention_review_date"]').should('not.be.disabled');
+            cy.contains(reason).should('not.exist');
+        });
+    });
+
     context('When the case cannot be deleted', () => {
         const refusal = "This case has been disclosed, so it can't be deleted before its retention date, 27 October 2099.";
 
