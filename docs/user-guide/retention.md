@@ -9,6 +9,8 @@ Every case has a retention date calculated automatically when the case is create
 - **Adult data subjects** — retention date is `CASE_RETENTION_YEARS` years after the case creation date (default: 6 years).
 - **Minor data subjects** — retention date is the data subject's 18th birthday plus `CASE_RETENTION_YEARS` years.
 
+The date can be changed in the case's settings. Any signed-in user can change it until the case is disclosed. After that only an administrator can, either while the case is under review or through the API, because a Completed, Closed or Withdrawn case can't be edited on its page.
+
 Once a case passes its retention date it is either deleted automatically (if `AUTO_CASE_DELETION_ENABLED=true`) or, if it was disclosed, listed on the Retention Review page for manual action.
 
 ## Automatic vs manual deletion
