@@ -206,9 +206,25 @@ export const CaseInformation = ({ caseObject, onUpdate }) => {
                             />
                         </Box>
                     )}
+                    {caseObject.delete_refusal && (
+                        <Typography
+                            id="delete-refusal"
+                            variant="body2"
+                            color="text.secondary"
+                            sx={{ mt: 2 }}
+                        >
+                            {caseObject.delete_refusal}
+                        </Typography>
+                    )}
                 </DialogContent>
                 <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2 }}>
-                    <Button variant='contained' onClick={() => { setConfirmDeleteDialogOpen(true); handleCloseEditDialog(); }} color="error">
+                    <Button
+                        variant='contained'
+                        onClick={() => { setConfirmDeleteDialogOpen(true); handleCloseEditDialog(); }}
+                        color="error"
+                        disabled={Boolean(caseObject.delete_refusal)}
+                        aria-describedby={caseObject.delete_refusal ? 'delete-refusal' : undefined}
+                    >
                         Delete Case
                     </Button>
                     <Box>

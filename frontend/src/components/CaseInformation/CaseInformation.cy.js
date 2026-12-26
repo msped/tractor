@@ -140,6 +140,41 @@ describe('<CaseInformation />', () => {
         });
     });
 
+    context('When the case cannot be deleted', () => {
+        const refusal = "This case has been disclosed, so it can't be deleted before its retention date, 27 October 2099.";
+
+        beforeEach(() => {
+            cy.fullMount(
+                <CaseInformation
+                    caseObject={{
+                        ...mockCaseOpen,
+                        status: 'UNDER_REVIEW',
+                        status_display: 'Under Review',
+                        delete_refusal: refusal,
+                    }}
+                    onUpdate={onUpdateSpy}
+                />,
+                { mockSession: mockSession }
+            );
+            cy.get('button[aria-label="settings"]').click();
+        });
+
+        it('disables Delete Case and says why', () => {
+            cy.contains('button', 'Delete Case').should('be.disabled');
+            cy.contains(refusal).should('be.visible');
+        });
+
+        it('still allows the other details to be edited', () => {
+            cy.get('input[name="case_reference"]').clear().type('202599');
+            cy.contains('button', 'Save').click();
+
+            cy.get('@updateCase').should('have.been.calledWith',
+                `/cases/${mockCaseOpen.id}`,
+                Cypress.sinon.match.has('case_reference', '202599'),
+            );
+        });
+    });
+
     it('falls back to router.refresh if onUpdate is not provided', () => {
         cy.fullMount(
             <CaseInformation caseObject={mockCaseOpen} />,
