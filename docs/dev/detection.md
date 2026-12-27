@@ -19,9 +19,9 @@ Long documents run through SpanCat in pieces (`training/extractors/spancat_extra
 
 ### GLiNER (zero-shot NER)
 
-[GLiNER](https://github.com/urchade/GLiNER) is a zero-shot named-entity model, downloaded from HuggingFace and registered in the database by the `download_model` management command. It finds **THIRD_PARTY** entities: person names, organisations, locations, dates of birth and addresses.
+[GLiNER](https://github.com/urchade/GLiNER) is a zero-shot named-entity model, downloaded from HuggingFace by the `download_models` management command. It finds **THIRD_PARTY** entities: person names, organisations, locations, dates of birth and addresses.
 
-GLiNER is loaded as a singleton (`GLiNERModelManager`). The model ID stored in the database is the HuggingFace identifier (`urchade/gliner_medium-v2.1`). `training/loader.py` maps it to a local directory (`nlp_models/urchade_gliner_medium_v2_1/`) and loads it with `local_files_only=True` when present, downloading only when it's missing. That directory has no `Model` row of its own, so any clean-up keyed on `Model.path` must leave it alone. Long texts are chunked to stay within the model's limit of about 1,500 characters per chunk.
+GLiNER is loaded as a singleton (`GLiNERModelManager`). The model is set by `GLINER_MODEL`, as its HuggingFace identifier (default `urchade/gliner_medium-v2.1`). `training/loader.py` maps it to a local directory (`nlp_models/urchade_gliner_medium_v2_1/`) and loads it with `local_files_only=True` when present, downloading only when it's missing. GLiNER has no `Model` row, so any clean-up keyed on `Model.path` must leave it alone. Long texts are chunked to stay within the model's limit of about 1,500 characters per chunk.
 
 ### Presidio (patterns)
 

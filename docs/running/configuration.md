@@ -60,6 +60,8 @@ Docker Compose reads these from `.env` itself. Tractor doesn't use them.
 | Variable                  | Description | Default |
 |---------------------------|-------------|---------|
 | `QCLUSTER_WORKERS`        | Documents the worker processes at once. Each worker process loads its own copy of the models, so on a GPU host the card's memory sets the limit. See [Worker count](operations.md#worker-count) | `4` |
+| `GLINER_MODEL` | HuggingFace ID of the GLiNER model that finds names, organisations, places and dates of birth. The backend downloads it when it next starts. Tractor is tested with the default only | `urchade/gliner_medium-v2.1` |
+| `DOCLING_MODEL` | HuggingFace ID of the Docling layout model that finds a PDF's headings, paragraphs and tables. The backend downloads it when it next starts. Tractor is tested with the default only | `docling-project/docling-layout-heron` |
 | `PDF_STRUCTURE_PAGE_CHUNK` | Pages of a PDF read at a time when finding its headings, paragraphs and tables. Fewer uses less memory on a long PDF. The result is the same. At least 1. See [Long PDFs and memory](operations.md#long-pdfs-and-memory) | `20` |
 | `PDF_STRUCTURE_MAX_PAGES` | Longest PDF, in pages, whose headings, paragraphs and tables are found. A longer one is read as plain text, and the worker logs `Reading PDF … as plain text`. `0` reads every PDF as plain text. The default is provisional: it hasn't been timed on a server yet | `200` |
 | `SPANCAT_MAX_SPAN_TOKENS` | Longest span, in tokens, a trained model can learn or suggest. Raising it grows training's peak memory quickly. Takes effect on the next training run. See [Span-length ceiling](../dev/training.md#span-length-ceiling) | `40` |
@@ -178,7 +180,7 @@ The contextual AI runs a language model in the `ollama` container, on the same s
 
 The standard model is `gemma4:e4b`, the default for `OLLAMA_MODEL`. The default prompt, `OLLAMA_NUM_CTX`, `OLLAMA_TIMEOUT` and `GEMMA_GAP_FILL_MIN_CHARS` were all tuned against it, and it's what these docs assume. It used about 5GB of GPU memory at the default `OLLAMA_NUM_CTX`.
 
-You can use any model Ollama serves, for example a smaller one such as `gemma3:1b` on a GPU with less memory. It will be quicker but less thorough. Pull it, set `OLLAMA_MODEL` to match, and expect to retune:
+You can use any model Ollama serves, for example a smaller one such as `gemma3:1b` on a GPU with less memory. It will be quicker but less thorough. Pull it with `python manage.py download_models --ollama=<name>`, set `OLLAMA_MODEL` to match, and expect to retune:
 
 - **The prompt** (Settings page, **Contextual AI Prompt**): models differ in how literally they follow it.
 - **`OLLAMA_NUM_CTX` and `OLLAMA_CHUNK_SIZE`**: a model that thinks before answering needs room for its reasoning.

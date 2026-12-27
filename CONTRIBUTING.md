@@ -19,8 +19,7 @@ source env/bin/activate  # On Windows: env\Scripts\activate
 uv sync
 cp .env.example .env
 python manage.py migrate
-python manage.py download_model
-python manage.py download_pdf_layout_models
+python manage.py download_models
 python manage.py runserver
 ```
 
