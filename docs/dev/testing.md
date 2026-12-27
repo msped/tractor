@@ -14,6 +14,10 @@ Test classes mix in `NetworkBlockerMixin` so no test can reach the network. A te
 
 The test runner (`backend/runner.py`) points `MEDIA_ROOT` at a temporary folder for the whole run and removes it at the end, so a test can save uploads without setting or clearing a folder of its own. All tests share the folder, so a name another test has used gets a suffix: read a saved file's name from its field instead of assuming it. `--parallel` isn't supported: on a Mac its worker processes don't get the temporary folder.
 
+### Training runs
+
+A test class that calls `train_model()` mixes in `TrainingRunMixin` (`training/tests/test_tasks.py`), so the run's model folder goes in a temporary folder instead of the real `nlp_models/`.
+
 ### Heavy NLP imports stay lazy
 
 GLiNER, Presidio, pandas and Docling are imported inside the functions that use them, never at module level. Importing pandas' C extensions while freezegun is active crashes the test run. Ruff enforces this (`TID253` in `ruff.toml`).
