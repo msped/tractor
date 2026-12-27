@@ -14,7 +14,6 @@ from django.db.models import Count, Prefetch, Q
 from django.utils import timezone
 
 from training.loader import (
-    DEFAULT_GLINER_MODEL,
     GLiNERModelManager,
     SpanCatModelManager,
 )
@@ -201,7 +200,7 @@ def process_document_and_create_redactions(document_id):
     document.spacy_model = spancat_manager.get_model_entry()
     document.save(update_fields=["spacy_model"])
 
-    model_display = gliner_manager.model_name or DEFAULT_GLINER_MODEL
+    model_display = gliner_manager.model_name or settings.GLINER_MODEL
     logger.info(
         "Starting text extraction and AI analysis for %s using model '%s'...",
         document.filename,

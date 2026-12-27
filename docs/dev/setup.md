@@ -31,12 +31,9 @@ cp .env.example .env
 # Run migrations
 python manage.py migrate
 
-# Download the GLiNER model (required on first setup)
-python manage.py download_model
-
-# Download the PDF layout models (about 500MB; without them Docling
-# downloads its own copy the first time a PDF is processed)
-python manage.py download_pdf_layout_models
+# Download the models (about 1.3GB). Without this, each is fetched the first
+# time a document needs it
+python manage.py download_models
 
 # Start the development server
 python manage.py runserver
@@ -47,6 +44,22 @@ In a separate terminal, start the task queue:
 ```bash
 python manage.py qcluster
 ```
+
+### Models
+
+`download_models` downloads every model Tractor uses, and skips any that are already there: GLiNER, Docling's PDF layout and table models and, if `OLLAMA_ENABLED` is on, the [contextual AI](#ollama-contextual-ai) model.
+
+To try a different model from the one Tractor ships with, name it. The others are downloaded as usual:
+
+| Option | Model | Setting that uses it |
+| --- | --- | --- |
+| `--gliner=<name>` | A GLiNER model on HuggingFace, e.g. `urchade/gliner_large-v2.1` | `GLINER_MODEL` |
+| `--docling=<name>` | A Docling layout model on HuggingFace, e.g. `docling-project/docling-layout-egret-large`. The table model has no alternative | `DOCLING_MODEL` |
+| `--ollama=<name>` | A model from Ollama's library, e.g. `gemma3:1b`. It's pulled even if `OLLAMA_ENABLED` is off | `OLLAMA_MODEL` |
+
+The option only downloads the model. To use it, set its setting in `.env` to the same name. With the setting in place, `download_models` needs no option.
+
+`--force` downloads again even if a model is already there, and `--no-ollama` leaves out the contextual AI model.
 
 ## Frontend Setup
 
@@ -112,15 +125,7 @@ It needs a GPU: an NVIDIA card, or Apple Silicon with Ollama installed natively.
 
 ### Install and start Ollama
 
-Download and install Ollama from [ollama.com](https://ollama.com/), then pull the model:
-
-```bash
-ollama pull gemma4:e4b
-```
-
-`gemma4:e4b` is the standard model; see [Choosing a model](../running/configuration.md#choosing-a-model) before using another.
-
-Ollama must be running before starting the Django server. On macOS it starts automatically as a background service after installation. To verify it is running:
+Download and install Ollama from [ollama.com](https://ollama.com/). It must be running before starting the Django server. On macOS it starts automatically as a background service after installation. To verify it is running:
 
 ```bash
 curl http://localhost:11434/api/tags
@@ -135,6 +140,14 @@ OLLAMA_ENABLED=True
 OLLAMA_HOST=http://localhost:11434
 OLLAMA_MODEL=gemma4:e4b
 ```
+
+Ollama must be running. Then pull the model set by `OLLAMA_MODEL`:
+
+```bash
+python manage.py download_models
+```
+
+`gemma4:e4b` is the standard model; see [Choosing a model](../running/configuration.md#choosing-a-model) before using another.
 
 If `OLLAMA_ENABLED` is not set or is `False`, the Gemma extraction stage is skipped entirely and document processing continues with the other three models.
 

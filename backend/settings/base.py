@@ -233,6 +233,13 @@ RETENTION_WARNING_DAYS = int(os.environ.get("RETENTION_WARNING_DAYS", 30))
 # existing model, whose ceiling is fixed in its own config.
 SPANCAT_MAX_SPAN_TOKENS = int(os.environ.get("SPANCAT_MAX_SPAN_TOKENS", 40))
 
+# HuggingFace IDs of the GLiNER model and of Docling's layout model.
+# `manage.py download_models` fetches them.
+GLINER_MODEL = os.environ.get("GLINER_MODEL", "urchade/gliner_medium-v2.1")
+DOCLING_MODEL = os.environ.get(
+    "DOCLING_MODEL", "docling-project/docling-layout-heron"
+)
+
 # Pages of a PDF given to Docling's layout detection at a time. Its memory
 # grows with the pages converted at once (about 55MB each, on top of about
 # 1.3GB, in early tests), so this caps what a long PDF can take. The result is

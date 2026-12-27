@@ -171,10 +171,10 @@ Every service restarts automatically, so the stack comes back after the server r
 Skip this step if `OLLAMA_ENABLED` is off.
 
 ```bash
-docker compose exec ollama ollama pull gemma4:e4b
+docker compose exec backend python manage.py download_models
 ```
 
-The pulled model must match `OLLAMA_MODEL`, which defaults to `gemma4:e4b`. It's stored in the `ollama_data` volume, so it's downloaded only once. It used about 5GB of GPU memory. To use a different model, see [Choosing a model](configuration.md#choosing-a-model).
+The backend downloaded the other models when it started, so this skips them and pulls the one set by `OLLAMA_MODEL`, which defaults to `gemma4:e4b`. It's stored in the `ollama_data` volume, so it's downloaded only once. It used about 5GB of GPU memory. To use a different model, see [Choosing a model](configuration.md#choosing-a-model).
 
 ---
 

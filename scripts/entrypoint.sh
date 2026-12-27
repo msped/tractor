@@ -17,21 +17,15 @@ fi
 
 # Containers sharing this image (backend and worker) must not all run setup:
 # concurrent `migrate` runs race on the same tables and one of them crashes,
-# and concurrent GLiNER downloads write into the same shared volume. Only the
+# and concurrent model downloads write into the same shared volume. Only the
 # container with RUN_SETUP unset or true does it; the others wait for it.
 if [ "${RUN_SETUP:-true}" = "true" ]; then
   python manage.py migrate
   python manage.py collectstatic --no-input
 
-  if [ ! -d "/app/nlp_models/urchade_gliner_medium_v2_1" ]; then
-    echo "GLiNER model not found — downloading from HuggingFace (this may take a few minutes)..."
-    python manage.py download_model
-  fi
-
-  if [ ! -d "/app/nlp_models/docling" ]; then
-    echo "PDF layout models not found — downloading (about 500MB)..."
-    python manage.py download_pdf_layout_models
-  fi
+  # Skips the models already in the nlp_models volume. Not Ollama's: it may not
+  # be up yet, and the app must start without it.
+  python manage.py download_models --no-ollama
 fi
 
 touch "$SETUP_MARKER"

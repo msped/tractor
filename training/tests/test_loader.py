@@ -1,14 +1,15 @@
 from unittest.mock import MagicMock, call, patch
 
-from django.test import SimpleTestCase, TestCase
+from django.conf import settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from ..loader import (
-    DEFAULT_GLINER_MODEL,
     GLiNERModelManager,
     SpanCatModelManager,
     _get_device,
     _load_spancat_model,
     _ModelManagerBase,
+    gliner_local_path,
     use_gpu_if_available,
 )
 from ..models import Model
@@ -53,19 +54,33 @@ class GLiNERModelManagerTests(NetworkBlockerMixin, TestCase):
         GLiNERModelManager.get_instance()
         mock_load.assert_not_called()
 
+    @override_settings(GLINER_MODEL="example/other-model")
+    @patch("training.loader.os.path.isdir", return_value=True)
+    @patch("training.loader._load_gliner_model")
+    def test_get_model_loads_the_local_copy_of_the_set_model(
+        self, mock_load, mock_isdir
+    ):
+        manager = GLiNERModelManager.get_instance()
+        manager.get_model()
+
+        mock_load.assert_called_once_with(
+            gliner_local_path("example/other-model")
+        )
+        self.assertEqual(manager.model_name, "example/other-model")
+
     @patch("training.loader.os.path.isdir", return_value=False)
     @patch("training.loader._load_gliner_model")
     def test_get_model_loads_default(self, mock_load, mock_isdir):
-        """get_model() falls back to DEFAULT_GLINER_MODEL when local path is absent."""
+        """get_model() falls back to HuggingFace when local path is absent."""
         mock_model = MagicMock()
         mock_load.return_value = mock_model
 
         manager = GLiNERModelManager.get_instance()
         result = manager.get_model()
 
-        mock_load.assert_called_once_with(DEFAULT_GLINER_MODEL)
+        mock_load.assert_called_once_with(settings.GLINER_MODEL)
         self.assertIs(result, mock_model)
-        self.assertEqual(manager.model_name, DEFAULT_GLINER_MODEL)
+        self.assertEqual(manager.model_name, settings.GLINER_MODEL)
 
     @patch("training.loader._load_gliner_model")
     def test_get_model_returns_cached_model(self, mock_load):
