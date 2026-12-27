@@ -1187,12 +1187,39 @@ class LoadPdfLayoutModelTests(SimpleTestCase):
         from training.loader import _load_pdf_layout_model
 
         with tempfile.TemporaryDirectory() as tmp:
+            for folder in (
+                "docling-project--docling-layout-heron",
+                "docling-project--docling-models",
+            ):
+                os.mkdir(os.path.join(tmp, folder))
             converter = _load_pdf_layout_model(tmp)
+
+            with override_settings(DOCLING_MODEL="example/other-layout"):
+                other = _load_pdf_layout_model(tmp)
 
         options = converter.format_to_options[InputFormat.PDF].pipeline_options
         self.assertFalse(options.do_ocr)
         self.assertTrue(options.do_table_structure)
         self.assertEqual(str(options.artifacts_path), tmp)
+
+        # Not downloaded there, so Docling fetches it.
+        options = other.format_to_options[InputFormat.PDF].pipeline_options
+        self.assertEqual(
+            options.layout_options.model_spec.repo_id, "example/other-layout"
+        )
+        self.assertIsNone(options.artifacts_path)
+
+    def test_the_shipped_layout_model_is_doclings_default(self):
+        from docling.datamodel.pipeline_options import LayoutOptions
+
+        from training.loader import docling_layout_spec
+
+        spec = docling_layout_spec("docling-project/docling-layout-heron")
+        default = LayoutOptions().model_spec
+        self.assertEqual(
+            spec.model_dump(exclude={"name"}),
+            default.model_dump(exclude={"name"}),
+        )
 
     def test_without_local_models_docling_fetches_its_own(self):
         from docling.datamodel.base_models import InputFormat
@@ -1207,7 +1234,7 @@ class LoadPdfLayoutModelTests(SimpleTestCase):
 
 @skipUnless(
     os.path.isdir(PDF_LAYOUT_MODELS_PATH),
-    "Docling's models aren't downloaded (manage.py download_pdf_layout_models)",
+    "Docling's models aren't downloaded (manage.py download_models)",
 )
 class RealLayoutDetectionTests(NetworkBlockerMixin, SimpleTestCase):
     """The real Docling still reads the fixtures as their recorded layouts do.

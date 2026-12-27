@@ -8,18 +8,33 @@ from training.models import Model
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_GLINER_MODEL = "urchade/gliner_medium-v2.1"
-_GLINER_LOCAL_NAME = (
-    DEFAULT_GLINER_MODEL.replace("/", "_").replace("-", "_").replace(".", "_")
-)
-_GLINER_LOCAL_PATH = os.path.join(
-    settings.BASE_DIR, "nlp_models", _GLINER_LOCAL_NAME
-)
-# Docling's layout and table-structure models, downloaded once by
-# `python manage.py download_pdf_layout_models`.
+# Docling's models, downloaded once by `python manage.py download_models`: the
+# layout model (settings.DOCLING_MODEL) and the table-structure model, each in
+# its own folder.
 PDF_LAYOUT_MODELS_PATH = os.path.join(
     settings.BASE_DIR, "nlp_models", "docling"
 )
+DOCLING_TABLE_MODEL = "docling-project/docling-models"
+
+
+def gliner_local_path(model_id):
+    """Where `python manage.py download_models` saves a GLiNER model."""
+    name = model_id.replace("/", "_").replace("-", "_").replace(".", "_")
+    return os.path.join(settings.BASE_DIR, "nlp_models", name)
+
+
+def docling_folder(model_id):
+    """The folder name Docling looks for a model under."""
+    return model_id.replace("/", "--")
+
+
+def docling_layout_spec(model_id):
+    """Docling's description of a layout model, from its HuggingFace ID."""
+    from docling.datamodel.layout_model_specs import LayoutModelConfig
+
+    return LayoutModelConfig(
+        name=model_id, repo_id=model_id, revision="main", model_path=""
+    )
 
 
 def _get_device():
@@ -74,7 +89,7 @@ def _load_gliner_model(path):
     (which would break freezegun in the test suite).
 
     Loads from the local nlp_models/ directory (downloaded once via
-    `python manage.py download_model`). Falls back to fetching from
+    `python manage.py download_models`). Falls back to fetching from
     HuggingFace if the local copy is not present.
 
     The model is moved to the best available device (CUDA, MPS, or CPU)."""
@@ -106,7 +121,7 @@ def _load_pdf_layout_model(path):
 
     Lazy import for the same reason as GLiNER: Docling pulls in torch.
 
-    Loads from *path* when the models have been downloaded there. Otherwise
+    Loads from *path* when both models have been downloaded there. Otherwise
     Docling fetches them into its own cache on first use, as GLiNER does
     without a local copy.
 
@@ -114,11 +129,21 @@ def _load_pdf_layout_model(path):
     where it finds headings, paragraphs, tables and their cells."""
     from docling.datamodel.accelerator_options import AcceleratorOptions
     from docling.datamodel.base_models import InputFormat
-    from docling.datamodel.pipeline_options import PdfPipelineOptions
+    from docling.datamodel.pipeline_options import (
+        LayoutOptions,
+        PdfPipelineOptions,
+    )
     from docling.document_converter import DocumentConverter, PdfFormatOption
 
+    downloaded = all(
+        os.path.isdir(os.path.join(path, docling_folder(model_id)))
+        for model_id in (settings.DOCLING_MODEL, DOCLING_TABLE_MODEL)
+    )
     options = PdfPipelineOptions(
-        artifacts_path=path if os.path.isdir(path) else None,
+        artifacts_path=path if downloaded else None,
+        layout_options=LayoutOptions(
+            model_spec=docling_layout_spec(settings.DOCLING_MODEL)
+        ),
         do_ocr=False,
         do_table_structure=True,
         accelerator_options=AcceleratorOptions(device=_get_device()),
@@ -185,13 +210,12 @@ class GLiNERModelManager(_ModelManagerBase):
 
     def get_model(self):
         if self.model is None:
-            path = (
-                _GLINER_LOCAL_PATH
-                if os.path.isdir(_GLINER_LOCAL_PATH)
-                else DEFAULT_GLINER_MODEL
+            name = settings.GLINER_MODEL
+            path = gliner_local_path(name)
+            self.model = _load_gliner_model(
+                path if os.path.isdir(path) else name
             )
-            self.model = _load_gliner_model(path)
-            self.model_name = DEFAULT_GLINER_MODEL
+            self.model_name = name
         return self.model
 
     def get_model_entry(self):
