@@ -68,23 +68,49 @@ describe('<CaseInformation />', () => {
         cy.get('button[aria-label="settings"]').should('be.disabled');
     });
 
-    it('lets a finalised case that was never disclosed be deleted but not edited', () => {
-        cy.fullMount(
-            <CaseInformation
-                caseObject={{ ...mockCaseOpen, status: 'WITHDRAWN', status_display: 'Withdrawn', is_disclosed: false }}
-                onUpdate={onUpdateSpy}
-            />,
-            { mockSession: mockSession }
-        );
+    context('A finalised case that was never disclosed', () => {
+        const openSettings = (caseDetails) => {
+            cy.fullMount(
+                <CaseInformation
+                    caseObject={{ ...mockCaseOpen, status: 'WITHDRAWN', status_display: 'Withdrawn', is_disclosed: false, ...caseDetails }}
+                    onUpdate={onUpdateSpy}
+                />,
+                { mockSession: mockSession }
+            );
+            cy.get('button[aria-label="settings"]').click();
+        };
 
-        cy.get('button[aria-label="settings"]').click();
-        cy.get('input[name="case_reference"]').should('be.disabled');
-        cy.get('input[name="retention_review_date"]').should('be.disabled');
-        cy.contains('button', 'Save').should('not.exist');
-        cy.contains('button', 'Delete Case').click();
-        cy.contains('button', /^Delete$/).click();
+        it('can be deleted', () => {
+            openSettings();
 
-        cy.get('@deleteCase').should('have.been.calledWith', `/cases/${mockCaseOpen.id}`);
+            cy.contains('button', 'Delete Case').click();
+            cy.contains('button', /^Delete$/).click();
+
+            cy.get('@deleteCase').should('have.been.calledWith', `/cases/${mockCaseOpen.id}`);
+        });
+
+        it('can have its retention date changed, but nothing else', () => {
+            openSettings();
+
+            cy.get('input[name="case_reference"]').should('be.disabled');
+            cy.get('input[name="data_subject_name"]').should('be.disabled');
+            cy.get('input[name="data_subject_dob"]').should('be.disabled');
+            cy.get('input[name="retention_review_date"]').type('2099-03-04');
+            cy.contains('button', 'Save').click();
+
+            cy.get('@updateCase').should('have.been.calledWith',
+                `/cases/${mockCaseOpen.id}`,
+                Cypress.sinon.match.has('retention_review_date', '2099-03-04'),
+            );
+        });
+
+        it('cannot have its retention date changed while it is being exported', () => {
+            openSettings({ export_status: 'PROCESSING' });
+
+            cy.get('input[name="retention_review_date"]').should('be.disabled');
+            cy.contains('This case is being exported').should('be.visible');
+            cy.contains('button', 'Save').should('not.exist');
+        });
     });
 
     context('Editing Case', () => {

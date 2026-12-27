@@ -1,5 +1,6 @@
 """
-When a person may delete a case.
+When a person may delete a case, and the retention date it needs before it can
+be disclosed.
 
 The daily automatic deletion doesn't ask: it only takes cases past their
 retention date. That is why these rules aren't part of ``Case.delete()``.
@@ -15,6 +16,28 @@ def is_held_for_retention(case):
     return (
         case.retention_review_date > timezone.now().date()
         and case.exports.exists()
+    )
+
+
+def disclosure_refusal(case):
+    """
+    Why *case* can't be exported because of its retention date, or None if it
+    can be.
+
+    Its first export needs a date still to come, or the case could be deleted
+    as soon as it was disclosed. Later exports don't: the date may have passed
+    since.
+    """
+    if (
+        case.retention_review_date > timezone.now().date()
+        or case.exports.exists()
+    ):
+        return None
+    date = date_format(case.retention_review_date, "j F Y")
+    return (
+        f"This case's retention date, {date}, isn't in the future, so the "
+        "case can't be disclosed. Correct the date in the case's settings "
+        "first."
     )
 
 
