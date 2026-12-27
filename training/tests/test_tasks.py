@@ -1,6 +1,5 @@
 import errno
 import os
-import shutil
 import tempfile
 import uuid
 from datetime import timedelta
@@ -41,16 +40,27 @@ from .base import NetworkBlockerMixin
 User = get_user_model()
 
 
-class WorkerMemoryPatchedMixin:
-    """Stand in for freeing worker memory around a run.
+class TrainingRunMixin:
+    """Keep what a run does outside the database away from the real thing.
 
-    Unpatched, a run would queue recycle tasks no worker runs here, wait out
-    the timeout for them, and leave Conf.MAX_RSS set for the rest of the
-    suite. What it does is covered in test_worker_memory.
+    Model folders go in a temporary folder, self.base_dir, rather than into
+    the real nlp_models/.
+
+    Freeing worker memory around a run is patched out. Unpatched, a run would
+    queue recycle tasks no worker runs here, wait out the timeout for them,
+    and leave Conf.MAX_RSS set for the rest of the suite. What it does is
+    covered in test_worker_memory.
     """
 
     def setUp(self):
         super().setUp()
+        base_dir = tempfile.TemporaryDirectory(prefix="test_training_run")
+        self.addCleanup(base_dir.cleanup)
+        self.base_dir = Path(base_dir.name)
+        settings_override = override_settings(BASE_DIR=self.base_dir)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+
         patcher = patch("training.tasks.worker_memory")
         self.worker_memory = patcher.start()
         self.addCleanup(patcher.stop)
@@ -576,7 +586,7 @@ class CollectTrainingDataTableTests(NetworkBlockerMixin, TestCase):
         self.assertLess(para_pos, cell_pos)
 
 
-class TrainModelTests(WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase):
+class TrainModelTests(TrainingRunMixin, NetworkBlockerMixin, TestCase):
     """Tests for the full SpanCat training pipeline."""
 
     def setUp(self):
@@ -688,6 +698,9 @@ class TrainModelTests(WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase):
         self.assertEqual(Model.objects.count(), initial_model_count + 1)
         new_model = Model.objects.order_by("-created_at").first()
         self.assertFalse(new_model.is_active)
+        self.assertEqual(
+            Path(new_model.path).parent, self.base_dir / "nlp_models"
+        )
         self.assertAlmostEqual(new_model.precision, 0.8)
         self.assertAlmostEqual(new_model.recall, 0.75)
         self.assertAlmostEqual(new_model.f1_score, 0.77)
@@ -948,9 +961,7 @@ class CollectTrainingDataDetailedEdgeCasesTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(len(t_docs), 0)
 
 
-class TrainingStopTests(
-    WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase
-):
+class TrainingStopTests(TrainingRunMixin, NetworkBlockerMixin, TestCase):
     """Stopping a run must leave nothing behind and nothing registered."""
 
     def _nlp(self):
@@ -1102,20 +1113,11 @@ class TrainingStopTests(
         self.assertEqual(Model.objects.count(), 1)
 
 
-class TrainingRunOutcomeTests(
-    WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase
-):
+class TrainingRunOutcomeTests(TrainingRunMixin, NetworkBlockerMixin, TestCase):
     """Every run that claims the slot is listed, and says how it ended."""
 
     def setUp(self):
         super().setUp()
-        # Model folders go here rather than into the real nlp_models/.
-        self.base_dir = Path(tempfile.mkdtemp(prefix="test_run_outcomes"))
-        self.addCleanup(shutil.rmtree, self.base_dir, ignore_errors=True)
-        settings_override = override_settings(BASE_DIR=self.base_dir)
-        settings_override.enable()
-        self.addCleanup(settings_override.disable)
-
         patches = {
             "collect": "training.tasks.collect_training_data_detailed",
             "build": "training.tasks._build_spancat_pipeline",
@@ -1447,9 +1449,7 @@ class SplitLongAnnotationTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(len(spans), 1)
 
 
-class TrainingHeartbeatTests(
-    WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase
-):
+class TrainingHeartbeatTests(TrainingRunMixin, NetworkBlockerMixin, TestCase):
     """
     A run has to say it is alive. Inferring it from the task queue was wrong
     in the way that mattered: when django-q reaped a task at its timeout the
@@ -1606,7 +1606,7 @@ class TrainingHeartbeatTests(
 
 
 class TrainingWaitsForProcessingTests(
-    WorkerMemoryPatchedMixin, NetworkBlockerMixin, TestCase
+    TrainingRunMixin, NetworkBlockerMixin, TestCase
 ):
     """
     Training needs the host's memory, so it doesn't begin while a worker is
