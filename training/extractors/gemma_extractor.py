@@ -31,7 +31,7 @@ _LOCK_NOT_AVAILABLE = "55P03"
 _OLLAMA_ALLOWED_HOSTS = {"localhost", "127.0.0.1", "ollama", "::1"}
 
 
-def _validated_ollama_url(path: str) -> str:
+def validated_ollama_url(path: str) -> str:
     host = settings.OLLAMA_HOST
     parsed = urlparse(host)
     if parsed.hostname not in _OLLAMA_ALLOWED_HOSTS:
@@ -224,7 +224,7 @@ def _call_ollama(
 
     try:
         response = requests.post(
-            _validated_ollama_url("/api/chat"),
+            validated_ollama_url("/api/chat"),
             json={
                 "model": settings.OLLAMA_MODEL,
                 "stream": False,

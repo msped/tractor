@@ -2,7 +2,7 @@
 Build the PDF fixtures and record Docling's layout of each.
 
 Run from the repository root, with the layout models downloaded
-(`python manage.py download_pdf_layout_models`):
+(`python manage.py download_models`):
 
     python training/tests/fixtures/pdf/build_fixtures.py [name ...]
 
