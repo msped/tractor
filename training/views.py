@@ -50,9 +50,9 @@ def _regex_worker(pattern_str, sample_text, queue):
 
 
 class CustomRecognizerListCreateView(ListCreateAPIView):
-    """List all custom recognizers or create a new one."""
+    """List all custom recognizers or create a new one (admin only)."""
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAdminUser]
     queryset = CustomRecognizer.objects.prefetch_related(
         "patterns", "deny_list"
     )
@@ -60,9 +60,9 @@ class CustomRecognizerListCreateView(ListCreateAPIView):
 
 
 class CustomRecognizerDetailView(RetrieveUpdateDestroyAPIView):
-    """Retrieve, update, or delete a custom recognizer."""
+    """Retrieve, update, or delete a custom recognizer (admin only)."""
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAdminUser]
     queryset = CustomRecognizer.objects.prefetch_related(
         "patterns", "deny_list"
     )
@@ -70,9 +70,12 @@ class CustomRecognizerDetailView(RetrieveUpdateDestroyAPIView):
 
 
 class ValidateRegexView(APIView):
-    """Validate a regex pattern against sample text without saving anything."""
+    """
+    Validate a regex pattern against sample text without saving anything
+    (admin only).
+    """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAdminUser]
 
     def post(self, request):
         pattern = request.data.get("pattern", "")
