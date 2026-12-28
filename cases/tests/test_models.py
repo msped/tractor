@@ -27,7 +27,7 @@ from cases.models import (
     RedactionContext,
     ReviewWorkflowSettings,
 )
-from training.models import Model
+from detection.models import Model
 from training.tests.base import NetworkBlockerMixin
 
 User = get_user_model()

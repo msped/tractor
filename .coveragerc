@@ -2,6 +2,7 @@
 source =
     cases/
     authentication/
+    detection/
     training/
 
 omit =

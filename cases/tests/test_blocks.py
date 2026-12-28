@@ -248,8 +248,8 @@ class PdfTableBlockTests(SimpleTestCase):
 
     def _block_finder(self, name):
         """A function giving the block that holds some of a PDF's text."""
-        from training.extraction import extract_document_structure
-        from training.tests.pdf_fixtures import fixture_pdf, replayed_layouts
+        from detection.extraction import extract_document_structure
+        from detection.tests.pdf_fixtures import fixture_pdf, replayed_layouts
 
         with replayed_layouts():
             elements, tables, text = extract_document_structure(

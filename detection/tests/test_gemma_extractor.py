@@ -6,7 +6,7 @@ import requests
 from django.db import connection
 from django.test import TestCase, override_settings
 
-from training.extractors.gemma_extractor import (
+from detection.extractors.gemma_extractor import (
     _SLOT_LOCK_NAMESPACE,
     _acquire_slot,
     _chunk_text,
@@ -14,7 +14,7 @@ from training.extractors.gemma_extractor import (
     _release_slot,
     extract_with_gemma,
 )
-from training.models import LLMPromptSettings
+from detection.models import LLMPromptSettings
 from training.tests.base import NetworkBlockerMixin
 
 
@@ -24,7 +24,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
             result = extract_with_gemma("Some text.", "John Doe")
         self.assertEqual(result, [])
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_returns_spans_with_correct_offsets(self, mock_post):
         mock_post.return_value.json.return_value = {
             "message": {
@@ -59,7 +59,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
         # fine-grained label to carry — but the key is present regardless.
         self.assertIsNone(result[0]["entity_type"])
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_duplicate_phrase_produces_two_spans(self, mock_post):
         mock_post.return_value.json.return_value = {
             "message": {
@@ -86,7 +86,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(result[0]["start_char"], 0)
         self.assertEqual(result[1]["start_char"], text.index("PC Smith", 1))
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_connection_error_returns_empty_and_logs_warning(self, mock_post):
         mock_post.side_effect = ConnectionError("Ollama unavailable")
         with override_settings(
@@ -95,7 +95,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
             OLLAMA_MODEL="gemma4:e4b",
         ):
             with self.assertLogs(
-                "training.extractors.gemma_extractor", level="WARNING"
+                "detection.extractors.gemma_extractor", level="WARNING"
             ) as cm:
                 result = extract_with_gemma("Some text.", "Jane Doe")
 
@@ -104,7 +104,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
             any("Gemma extractor failed" in line for line in cm.output)
         )
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_phrase_not_in_document_logs_warning(self, mock_post):
         mock_post.return_value.json.return_value = {
             "message": {
@@ -126,7 +126,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
             OLLAMA_MODEL="gemma4:e4b",
         ):
             with self.assertLogs(
-                "training.extractors.gemma_extractor", level="WARNING"
+                "detection.extractors.gemma_extractor", level="WARNING"
             ) as cm:
                 result = extract_with_gemma(
                     "Completely different text.", "Jane Doe"
@@ -143,7 +143,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
         )
         self.assertTrue(any("17 characters" in line for line in cm.output))
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_custom_prompt_is_sent_to_ollama(self, mock_post):
         mock_post.return_value.json.return_value = {
             "message": {"content": {"redactions": []}}
@@ -164,7 +164,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
         )
         self.assertEqual(system_message["content"], "custom instructions")
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_labels_resolve_to_the_redaction_type_gemma_chose(self, mock_post):
         """Gemma answers in redaction types (OP_DATA / PII); the pipeline and
         resolution speak detector labels. An unmapped label falls back to
@@ -204,7 +204,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
             Redaction.RedactionType.THIRD_PARTY_PII,
         )
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_context_length_is_sent_to_ollama(self, mock_post):
         # Without it Ollama falls back to its own default (often 4096), which
         # a thinking model's reasoning alone can exhaust.
@@ -222,7 +222,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
         call_body = mock_post.call_args[1]["json"]
         self.assertEqual(call_body["options"]["num_ctx"], 12345)
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_read_timeout_comes_from_settings(self, mock_post):
         mock_post.return_value.json.return_value = {
             "message": {"content": {"redactions": []}}
@@ -238,7 +238,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
         connect, read = mock_post.call_args[1]["timeout"]
         self.assertEqual(read, 321)
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_read_timeout_points_at_the_gpu_before_the_setting(
         self, mock_post
     ):
@@ -251,7 +251,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
             OLLAMA_MODEL="gemma4:e4b",
         ):
             with self.assertLogs(
-                "training.extractors.gemma_extractor", level="ERROR"
+                "detection.extractors.gemma_extractor", level="ERROR"
             ) as cm:
                 result = extract_with_gemma("Some text.", "Jane Doe")
 
@@ -272,19 +272,19 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
             OLLAMA_MODEL="gemma4:e4b",
         ):
             with self.assertLogs(
-                "training.extractors.gemma_extractor", level="ERROR"
+                "detection.extractors.gemma_extractor", level="ERROR"
             ) as cm:
                 result = extract_with_gemma("Some text.", "Jane Doe")
         return result, cm.output
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_reply_cut_off_while_thinking_is_reported(self, mock_post):
         result, logs = self._cut_off_reply(mock_post, "")
 
         self.assertEqual(result, [])
         self.assertTrue(any("OLLAMA_NUM_CTX" in line for line in logs))
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_reply_cut_off_mid_json_is_reported_as_context_limit(
         self, mock_post
     ):
@@ -295,7 +295,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(result, [])
         self.assertTrue(any("OLLAMA_NUM_CTX" in line for line in logs))
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_empty_reply_is_logged_not_treated_as_no_findings(self, mock_post):
         # With a JSON schema, "nothing to redact" is {"redactions": []};
         # empty content means the model produced no answer at all.
@@ -309,7 +309,7 @@ class GemmaExtractorTests(NetworkBlockerMixin, TestCase):
             OLLAMA_MODEL="gemma4:e4b",
         ):
             with self.assertLogs(
-                "training.extractors.gemma_extractor", level="WARNING"
+                "detection.extractors.gemma_extractor", level="WARNING"
             ) as cm:
                 result = extract_with_gemma("Some text.", "Jane Doe")
 
@@ -360,7 +360,7 @@ class GemmaChunkingTests(NetworkBlockerMixin, TestCase):
         mock.raise_for_status = lambda: None
         return mock
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_large_document_sends_multiple_requests(self, mock_post):
         mock_post.return_value = self._ollama_response([])
         text = "x" * 5000
@@ -372,7 +372,7 @@ class GemmaChunkingTests(NetworkBlockerMixin, TestCase):
             extract_with_gemma(text, "Jane Doe")
         self.assertGreater(mock_post.call_count, 1)
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_spans_from_all_chunks_are_returned(self, mock_post):
         # First chunk returns entity at position 10; second chunk returns entity at position 10
         # within that chunk (which maps to a later absolute position).
@@ -415,7 +415,7 @@ class GemmaChunkingTests(NetworkBlockerMixin, TestCase):
         self.assertIn("A", labels)
         self.assertIn("B", labels)
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_overlap_does_not_produce_duplicate_spans(self, mock_post):
         # Entity sits in the overlap region — both chunks return it but result should appear once.
         chunk_size = 20
@@ -436,7 +436,7 @@ class GemmaChunkingTests(NetworkBlockerMixin, TestCase):
         positions = {(r["start_char"], r["end_char"]) for r in entity_spans}
         self.assertEqual(len(positions), 1)
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_single_chunk_document_unaffected(self, mock_post):
         mock_post.return_value = self._ollama_response(
             [{"text": "PC Smith", "reason": "r", "redaction_type": "OP_DATA"}]
@@ -463,13 +463,13 @@ class GemmaChunkingTests(NetworkBlockerMixin, TestCase):
                 "x" * 60, "Jane Doe", is_cancelled=is_cancelled
             )
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_cancel_skips_the_remaining_chunks(self, mock_post):
         mock_post.return_value = self._ollama_response([])
         checks = iter([False, True])
 
         with self.assertLogs(
-            "training.extractors.gemma_extractor", level="INFO"
+            "detection.extractors.gemma_extractor", level="INFO"
         ) as logs:
             self._three_chunks(lambda: next(checks))
 
@@ -478,14 +478,14 @@ class GemmaChunkingTests(NetworkBlockerMixin, TestCase):
             any("remaining 2 of 3 chunks" in line for line in logs.output)
         )
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_run_cancelled_before_gemma_sends_nothing(self, mock_post):
         result = self._three_chunks(lambda: True)
 
         mock_post.assert_not_called()
         self.assertEqual(result, [])
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_run_not_cancelled_sends_every_chunk(self, mock_post):
         mock_post.return_value = self._ollama_response([])
 
@@ -501,13 +501,13 @@ class GemmaChunkingTests(NetworkBlockerMixin, TestCase):
                 OLLAMA_CHUNK_OVERLAP=0,
             ),
             self.assertLogs(
-                "training.extractors.gemma_extractor", level="INFO"
+                "detection.extractors.gemma_extractor", level="INFO"
             ) as logs,
         ):
             extract_with_gemma("x" * 60, "Jane Doe", **kwargs)
         return [line.split(":", 2)[2] for line in logs.output]
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_each_chunk_and_the_total_are_logged_by_document(self, mock_post):
         mock_post.return_value = self._ollama_response([])
 
@@ -524,7 +524,7 @@ class GemmaChunkingTests(NetworkBlockerMixin, TestCase):
             r"^Gemma: log.docx — 3 chunks in .*s \(.*s waiting\), 0 lost$",
         )
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_a_lost_chunk_is_counted(self, mock_post):
         mock_post.side_effect = [
             self._ollama_response([]),
@@ -539,12 +539,12 @@ class GemmaChunkingTests(NetworkBlockerMixin, TestCase):
         )
         self.assertTrue(lines[-1].endswith(", 1 lost"))
 
-    @patch("training.extractors.gemma_extractor._release_slot")
+    @patch("detection.extractors.gemma_extractor._release_slot")
     @patch(
-        "training.extractors.gemma_extractor._acquire_slot",
+        "detection.extractors.gemma_extractor._acquire_slot",
         side_effect=[(0, 0.4), (0, 2.5), (0, 0.0)],
     )
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_only_a_wait_of_a_second_or_more_is_logged(self, mock_post, *_):
         mock_post.return_value = self._ollama_response([])
 
@@ -605,7 +605,7 @@ class FindPhraseNormalisedIntegrationTests(NetworkBlockerMixin, TestCase):
         "OLLAMA_MODEL": "gemma4:e4b",
     }
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_case_difference_entity_included_with_original_text(
         self, mock_post
     ):
@@ -636,7 +636,7 @@ class FindPhraseNormalisedIntegrationTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(span["label"], "OPERATIONAL")
         self.assertEqual(span["source"], "LLM")
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_whitespace_difference_entity_included_with_original_text(
         self, mock_post
     ):
@@ -712,7 +712,7 @@ class _OtherWorker:
     OLLAMA_MODEL="gemma4:e4b",
     OLLAMA_MAX_CONCURRENT=1,
 )
-@patch("training.extractors.gemma_extractor._SLOT_WAIT_SECONDS", 0.05)
+@patch("detection.extractors.gemma_extractor._SLOT_WAIT_SECONDS", 0.05)
 class GemmaSlotTests(NetworkBlockerMixin, TestCase):
     """Workers take turns at Ollama rather than queueing inside it."""
 
@@ -731,7 +731,7 @@ class GemmaSlotTests(NetworkBlockerMixin, TestCase):
             )
             return cursor.fetchone()[0]
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_chunk_waits_while_another_worker_holds_the_slot(self, mock_post):
         events = []
 
@@ -758,14 +758,14 @@ class GemmaSlotTests(NetworkBlockerMixin, TestCase):
 
         self.assertEqual(events, ["other worker done", "sent"])
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_cancel_while_waiting_sends_nothing(self, mock_post):
         checks = iter([False, False, True])
 
         with (
             _OtherWorker(),
             self.assertLogs(
-                "training.extractors.gemma_extractor", level="INFO"
+                "detection.extractors.gemma_extractor", level="INFO"
             ) as logs,
         ):
             result = extract_with_gemma(
@@ -779,7 +779,7 @@ class GemmaSlotTests(NetworkBlockerMixin, TestCase):
         )
 
     @override_settings(OLLAMA_MAX_CONCURRENT=2)
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_a_free_second_slot_is_used_without_waiting(self, mock_post):
         mock_post.return_value = self._reply()
         # Waiting would check for a cancel, and this run then stops.
@@ -805,7 +805,7 @@ class GemmaSlotTests(NetworkBlockerMixin, TestCase):
             time.sleep(0.01)
         self.fail("the other worker never queued for the slot")
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_a_waiting_worker_goes_before_the_one_that_just_finished(
         self, mock_post
     ):
@@ -844,7 +844,7 @@ class GemmaSlotTests(NetworkBlockerMixin, TestCase):
             events, ["chunk 1", "other worker's chunk", "chunk 2"]
         )
 
-    @patch("training.extractors.gemma_extractor.requests.post")
+    @patch("detection.extractors.gemma_extractor.requests.post")
     def test_slot_is_released_after_each_chunk(self, mock_post):
         mock_post.return_value = self._reply()
 
@@ -853,7 +853,7 @@ class GemmaSlotTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(self._gemma_locks_held(), 0)
 
     @patch(
-        "training.extractors.gemma_extractor._call_ollama",
+        "detection.extractors.gemma_extractor._call_ollama",
         side_effect=RuntimeError("boom"),
     )
     def test_slot_is_released_when_a_chunk_raises(self, _mock_call):

@@ -33,8 +33,8 @@ import requests
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from training.extractors.gemma_extractor import validated_ollama_url
-from training.loader import (
+from detection.extractors.gemma_extractor import validated_ollama_url
+from detection.loader import (
     DOCLING_TABLE_MODEL,
     PDF_LAYOUT_MODELS_PATH,
     docling_folder,

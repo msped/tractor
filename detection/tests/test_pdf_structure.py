@@ -6,23 +6,23 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase, override_settings
 
-from training.extraction import (
+from detection.extraction import (
     DocumentStructure,
     extract_document,
     extract_document_structure,
 )
-from training.loader import PDF_LAYOUT_MODELS_PATH, PdfLayoutModelManager
-from training.pdf_structure import (
+from detection.loader import PDF_LAYOUT_MODELS_PATH, PdfLayoutModelManager
+from detection.pdf_structure import (
     _drawn_lines,
     _has_borders,
     _Layout,
     _running_furniture,
 )
-from training.pipeline import ExtractionPipeline
-from training.services import extract_entities_from_text
-from training.span_rules import OCCURRENCE_REPORT, RoleDependentFieldRule
+from detection.pipeline import ExtractionPipeline
+from detection.services import extract_entities_from_text
+from detection.span_rules import OCCURRENCE_REPORT, RoleDependentFieldRule
+from training.tests.base import NetworkBlockerMixin
 
-from .base import NetworkBlockerMixin
 from .pdf_fixtures import (
     PDF_FIXTURES,
     ReplayedLayoutConverter,
@@ -463,7 +463,7 @@ class CoverageCheckTests(NetworkBlockerMixin, SimpleTestCase):
             )
             layout.delete_items(node_items=[closing])
 
-        with self.assertLogs("training.pdf_structure", "WARNING") as logs:
+        with self.assertLogs("detection.pdf_structure", "WARNING") as logs:
             result = self._extract_edited("bordered", drop_closing_paragraph)
 
         self.assertEqual(result, (None, None))
@@ -481,7 +481,7 @@ class CoverageCheckTests(NetworkBlockerMixin, SimpleTestCase):
             # The table's box ends above the missed lines (bottom-left origin).
             layout.tables[0].prov[0].bbox.b = 630
 
-        with self.assertLogs("training.pdf_structure", "WARNING"):
+        with self.assertLogs("detection.pdf_structure", "WARNING"):
             result = self._extract_edited(
                 "borderless_log", miss_lines_below_the_table
             )
@@ -493,7 +493,7 @@ class CoverageCheckTests(NetworkBlockerMixin, SimpleTestCase):
             layout.delete_items(node_items=[layout.tables[0]])
 
         with replayed_layouts(_EditedLayoutConverter(drop_table)):
-            with self.assertLogs("training.pdf_structure", "WARNING"):
+            with self.assertLogs("detection.pdf_structure", "WARNING"):
                 ds = extract_document(fixture_pdf("bordered"))
 
         self.assertFalse(ds.is_structured)
@@ -503,7 +503,7 @@ class CoverageCheckTests(NetworkBlockerMixin, SimpleTestCase):
         """Page headers and footers, a running header Docling took for a
         heading, and a table's header row repeated on each page."""
         with replayed_layouts():
-            with self.assertNoLogs("training.pdf_structure", "WARNING"):
+            with self.assertNoLogs("detection.pdf_structure", "WARNING"):
                 for name in ("bordered", "running_header", "page_split_table"):
                     with self.subTest(name):
                         result = extract_document_structure(fixture_pdf(name))
@@ -516,7 +516,7 @@ class CoverageCheckTests(NetworkBlockerMixin, SimpleTestCase):
             cell = _layout_cell(layout, "12 Mill Lane, Newtown NT1 1AB")
             cell.bbox.r -= 5
 
-        with self.assertNoLogs("training.pdf_structure", "WARNING"):
+        with self.assertNoLogs("detection.pdf_structure", "WARNING"):
             _, tables, _ = self._extract_edited(
                 "bordered", cut_into_last_letter
             )
@@ -553,7 +553,7 @@ class TableRepairTests(NetworkBlockerMixin, SimpleTestCase):
 
     def _extract_edited(self, name, edit):
         with replayed_layouts(_EditedLayoutConverter(edit)):
-            with self.assertNoLogs("training.pdf_structure", "WARNING"):
+            with self.assertNoLogs("detection.pdf_structure", "WARNING"):
                 elements, tables, full_text = extract_document_structure(
                     fixture_pdf(name)
                 )
@@ -636,7 +636,7 @@ class LabelValueTests(NetworkBlockerMixin, SimpleTestCase):
 
     def _extract(self, name, edit=lambda layout: None):
         with replayed_layouts(_EditedLayoutConverter(edit)):
-            with self.assertNoLogs("training.pdf_structure", "WARNING"):
+            with self.assertNoLogs("detection.pdf_structure", "WARNING"):
                 elements, tables, full_text = extract_document_structure(
                     fixture_pdf(name)
                 )
@@ -943,10 +943,10 @@ class TableBorderTests(NetworkBlockerMixin, SimpleTestCase):
     def test_lines_that_cant_be_read_cost_only_the_borders(self):
         with (
             patch(
-                "training.pdf_structure._drawn_lines",
+                "detection.pdf_structure._drawn_lines",
                 side_effect=ValueError("quotes the document"),
             ),
-            self.assertLogs("training.pdf_structure", "WARNING") as logs,
+            self.assertLogs("detection.pdf_structure", "WARNING") as logs,
         ):
             borders = self._borders("bordered")
 
@@ -1062,7 +1062,7 @@ class PageChunkTests(NetworkBlockerMixin, SimpleTestCase):
     def test_cancelling_between_chunks_stops_the_conversion(self):
         checks = iter([False, True])
 
-        with self.assertNoLogs("training.pdf_structure", "WARNING"):
+        with self.assertNoLogs("detection.pdf_structure", "WARNING"):
             result, page_ranges = self._extract(
                 "page_split_table", 1, lambda: next(checks)
             )
@@ -1094,7 +1094,7 @@ class PageLimitTests(NetworkBlockerMixin, SimpleTestCase):
     @override_settings(PDF_STRUCTURE_MAX_PAGES=2)
     def test_a_pdf_over_the_limit_is_read_as_plain_text(self):
         with replayed_layouts() as (_, load):
-            with self.assertLogs("training.pdf_structure", "WARNING") as logs:
+            with self.assertLogs("detection.pdf_structure", "WARNING") as logs:
                 ds = extract_document(fixture_pdf("page_split_table"))
 
         load.assert_not_called()
@@ -1130,7 +1130,7 @@ class PdfFallbackTests(NetworkBlockerMixin, SimpleTestCase):
     def test_layout_detection_failing_falls_back_to_plain_text(self):
         error = RuntimeError("Alice Ashworth 07700 900123")
         with replayed_layouts(_FailingConverter(error)):
-            with self.assertLogs("training.pdf_structure", "WARNING") as logs:
+            with self.assertLogs("detection.pdf_structure", "WARNING") as logs:
                 result = extract_document_structure(fixture_pdf("bordered"))
                 ds = extract_document(fixture_pdf("bordered"))
 
@@ -1145,7 +1145,7 @@ class PdfFallbackTests(NetworkBlockerMixin, SimpleTestCase):
 
     def test_a_partial_conversion_falls_back_to_plain_text(self):
         with replayed_layouts(_FailingConverter(status="partial_success")):
-            with self.assertLogs("training.pdf_structure", "WARNING"):
+            with self.assertLogs("detection.pdf_structure", "WARNING"):
                 result = extract_document_structure(fixture_pdf("bordered"))
 
         self.assertEqual(result, (None, None))
@@ -1173,7 +1173,7 @@ class PdfFallbackTests(NetworkBlockerMixin, SimpleTestCase):
                 f.write(b"not a pdf")
 
             with replayed_layouts() as (_, load):
-                with self.assertLogs("training.pdf_structure", "WARNING"):
+                with self.assertLogs("detection.pdf_structure", "WARNING"):
                     result = extract_document_structure(path)
 
         self.assertEqual(result, (None, None))
@@ -1184,7 +1184,7 @@ class LoadPdfLayoutModelTests(SimpleTestCase):
     def test_reads_layout_and_tables_without_ocr_from_the_local_models(self):
         from docling.datamodel.base_models import InputFormat
 
-        from training.loader import _load_pdf_layout_model
+        from detection.loader import _load_pdf_layout_model
 
         with tempfile.TemporaryDirectory() as tmp:
             for folder in (
@@ -1212,7 +1212,7 @@ class LoadPdfLayoutModelTests(SimpleTestCase):
     def test_the_shipped_layout_model_is_doclings_default(self):
         from docling.datamodel.pipeline_options import LayoutOptions
 
-        from training.loader import docling_layout_spec
+        from detection.loader import docling_layout_spec
 
         spec = docling_layout_spec("docling-project/docling-layout-heron")
         default = LayoutOptions().model_spec
@@ -1224,7 +1224,7 @@ class LoadPdfLayoutModelTests(SimpleTestCase):
     def test_without_local_models_docling_fetches_its_own(self):
         from docling.datamodel.base_models import InputFormat
 
-        from training.loader import _load_pdf_layout_model
+        from detection.loader import _load_pdf_layout_model
 
         converter = _load_pdf_layout_model("/nonexistent/docling")
 

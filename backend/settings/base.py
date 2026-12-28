@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "django_q",
     "authentication",
     "cases",
+    "detection",
     "training",
     "django_cleanup.apps.CleanupConfig",
 ]
@@ -243,7 +244,7 @@ DOCLING_MODEL = os.environ.get(
 # Pages of a PDF given to Docling's layout detection at a time. Its memory
 # grows with the pages converted at once (about 55MB each, on top of about
 # 1.3GB, in early tests), so this caps what a long PDF can take. The result is
-# the same whatever the size (see training.pdf_structure._detect_layout).
+# the same whatever the size (see detection.pdf_structure._detect_layout).
 PDF_STRUCTURE_PAGE_CHUNK = int(os.environ.get("PDF_STRUCTURE_PAGE_CHUNK", 20))
 # A PDF with more pages than this skips layout detection and is read as plain
 # text, because detection and the detectors after it share one task's time
@@ -325,11 +326,11 @@ Q_CLUSTER = {
 
 # Without an explicit LOGGING config, Django's default only wires the `django`
 # logger behind a require_debug_true filter. With DEBUG=False our own loggers
-# (cases.*, training.*, authentication.*) fall through to Python's lastResort
-# handler: stderr, WARNING and above, no timestamp, no logger name. Every
-# logger.info in the export/retention/training paths is dropped, and errors
-# arrive with no context. Wire the app loggers explicitly so container logs
-# capture them.
+# (cases.*, detection.*, training.*, authentication.*) fall through to
+# Python's lastResort handler: stderr, WARNING and above, no timestamp, no
+# logger name. Every logger.info in the export/retention/training paths is
+# dropped, and errors arrive with no context. Wire the app loggers explicitly
+# so container logs capture them.
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO").upper()
 
 LOGGING = {
@@ -367,6 +368,11 @@ LOGGING = {
             "propagate": False,
         },
         "cases": {
+            "handlers": ["console"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
+        "detection": {
             "handlers": ["console"],
             "level": LOG_LEVEL,
             "propagate": False,

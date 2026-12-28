@@ -3,6 +3,8 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
+from training.tests.base import NetworkBlockerMixin
+
 from ..extractors.presidio_provider import (
     _BUILTIN_THIRD_PARTY_PATTERNS,
     PresidioEngineProvider,
@@ -11,7 +13,6 @@ from ..extractors.presidio_provider import (
     _load_specs_and_fingerprint,
 )
 from ..models import CustomDenyListItem, CustomPattern, CustomRecognizer
-from .base import NetworkBlockerMixin
 
 
 def _make_recognizer(

@@ -3,8 +3,9 @@ from unittest.mock import MagicMock
 import spacy
 from django.test import TestCase
 
+from training.tests.base import NetworkBlockerMixin
+
 from ..extractors.spancat_extractor import extract_with_spancat
-from .base import NetworkBlockerMixin
 
 
 def _make_span(text, label, start_char, end_char):

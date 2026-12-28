@@ -13,13 +13,9 @@ Policies:
 
 from dataclasses import dataclass
 
-REVIEW_GAP_THRESHOLD = 2
+from detection.pipeline import REMOVAL_GAP_CHARS
 
-# Characters that count as "nothing" between two adjacent redactions and
-# cause them to be merged into a single [...].  Whitespace plus common
-# punctuation separators (commas, colons, semicolons, hyphens, slashes…)
-# so that e.g. "[name], [address]" becomes a single [...].
-REMOVAL_GAP_CHARS = frozenset(" \t\n\r\f\v,.:;-/&|()'\"")
+REVIEW_GAP_THRESHOLD = 2
 
 # Prefix symbols absorbed into a span when they immediately precede it
 # (handles documents processed before the extraction-layer '#' fix).

@@ -30,6 +30,7 @@ urlpatterns = [
     # single rule and everything else under /api/ to Django.
     path("api/account/", include("authentication.urls")),
     path("api/", include("cases.urls")),
+    path("api/", include("detection.urls")),
     path("api/", include("training.urls")),
 ]
 

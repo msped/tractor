@@ -11,11 +11,11 @@ from django.conf import settings
 from django.utils import timezone
 
 from cases.models import Document
+from detection.extraction import extract_annotated_text
+from detection.models import Model
 
 from . import worker_memory
-from .extraction import extract_annotated_text
 from .models import (
-    Model,
     TrainingDocument,
     TrainingRun,
     TrainingRunCaseDoc,

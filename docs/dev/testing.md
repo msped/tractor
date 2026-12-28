@@ -28,18 +28,18 @@ Patch a function at the module that defines it, not where it is imported:
 
 | To stub out | Patch |
 | --- | --- |
-| GLiNER model load | `training.loader._load_gliner_model` (not `GLiNER.from_pretrained`) |
-| SpanCat model load | `training.loader._load_spancat_model` |
-| GLiNER extraction | `training.extractors.gliner_extractor.extract_with_gliner` |
-| SpanCat extraction | `training.extractors.spancat_extractor.extract_with_spancat` |
+| GLiNER model load | `detection.loader._load_gliner_model` (not `GLiNER.from_pretrained`) |
+| SpanCat model load | `detection.loader._load_spancat_model` |
+| GLiNER extraction | `detection.extractors.gliner_extractor.extract_with_gliner` |
+| SpanCat extraction | `detection.extractors.spancat_extractor.extract_with_spancat` |
 | Presidio engines | `presidio_analyzer.AnalyzerEngine` and `presidio_analyzer.nlp_engine.NlpEngineProvider` |
-| Docling (PDF layout) | `training.loader._load_pdf_layout_model`, or use `replayed_layouts()` (below) |
+| Docling (PDF layout) | `detection.loader._load_pdf_layout_model`, or use `replayed_layouts()` (below) |
 
 ### PDF fixtures
 
-`training/tests/fixtures/pdf/` holds synthetic PDFs, built from HTML with WeasyPrint, each with the layout Docling found in it (`<name>.layout.json`). Wrap a test in `replayed_layouts()` from `training/tests/pdf_fixtures.py` and Docling is replaced by a converter that returns the recorded layout, or the part of it for the pages asked for. The text still comes from the real PDF's text layer. This keeps CI off Docling's models (about 500MB) and the network.
+`detection/tests/fixtures/pdf/` holds synthetic PDFs, built from HTML with WeasyPrint, each with the layout Docling found in it (`<name>.layout.json`). Wrap a test in `replayed_layouts()` from `detection/tests/pdf_fixtures.py` and Docling is replaced by a converter that returns the recorded layout, or the part of it for the pages asked for. The text still comes from the real PDF's text layer. This keeps CI off Docling's models (about 500MB) and the network.
 
-`RealLayoutDetectionTests` runs the real Docling on a few fixtures, whole and a page at a time, and checks it still matches the recordings. It's skipped where the models aren't downloaded, as in CI. If it fails after upgrading Docling or WeasyPrint, rebuild the fixtures with `python training/tests/fixtures/pdf/build_fixtures.py`. New fixtures go in that script; every name and number in them is invented.
+`RealLayoutDetectionTests` runs the real Docling on a few fixtures, whole and a page at a time, and checks it still matches the recordings. It's skipped where the models aren't downloaded, as in CI. If it fails after upgrading Docling or WeasyPrint, rebuild the fixtures with `python detection/tests/fixtures/pdf/build_fixtures.py`. New fixtures go in that script; every name and number in them is invented.
 
 ## Frontend
 

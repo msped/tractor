@@ -7,7 +7,8 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import RequestFactory, TestCase
 
-from training.models import Model, TrainingRun, TrainingRunCaseDoc
+from detection.models import Model
+from training.models import TrainingRun, TrainingRunCaseDoc
 from training.tests.base import NetworkBlockerMixin
 
 from ..admin import CaseAdmin

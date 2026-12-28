@@ -27,12 +27,13 @@ from django_q.conf import Conf
 from django_q.models import Task
 from django_q.tasks import async_task
 
-from .extractors.presidio_provider import PresidioEngineProvider
-from .loader import (
+from detection.extractors.presidio_provider import PresidioEngineProvider
+from detection.loader import (
     GLiNERModelManager,
     PdfLayoutModelManager,
     SpanCatModelManager,
 )
+
 from .models import WorkerRecycle
 
 logger = logging.getLogger(__name__)

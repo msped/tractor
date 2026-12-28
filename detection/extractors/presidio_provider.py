@@ -154,7 +154,7 @@ def _load_specs_and_fingerprint():
     it does change row content, so hashing content is correct on any write
     path. No presidio/spacy imports here — only Django models.
     """
-    from training.models import (
+    from detection.models import (
         CustomDenyListItem,
         CustomPattern,
         CustomRecognizer,

@@ -11,7 +11,7 @@ from django.test import SimpleTestCase, override_settings
 
 from training.tests.base import NetworkBlockerMixin
 
-COMMAND = "training.management.commands.download_models"
+COMMAND = "detection.management.commands.download_models"
 
 
 HERON = "docling-project--docling-layout-heron"

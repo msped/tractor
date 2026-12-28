@@ -14,6 +14,11 @@ the spans a single whole-document run would.
 
 _VALID_LABELS = {"THIRD_PARTY", "OPERATIONAL"}
 
+# The suggester ceiling assumed when a model's config doesn't give one, and the
+# default for training a new one. Kept out of settings so a training run
+# outside Django has the same default.
+DEFAULT_MAX_SPAN_TOKENS = 40
+
 # Tokens each piece is responsible for: a span belongs to the piece its first
 # token falls in. About 10k characters of typical text.
 PIECE_TOKENS = 1500
@@ -31,8 +36,6 @@ def _max_span_tokens(nlp):
     try:
         return max(nlp.get_pipe_config(_SPANCAT_PIPE)["suggester"]["sizes"])
     except (KeyError, TypeError, ValueError):
-        from ..spancat import DEFAULT_MAX_SPAN_TOKENS
-
         return DEFAULT_MAX_SPAN_TOKENS
 
 
