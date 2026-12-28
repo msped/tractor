@@ -2,6 +2,7 @@
 
 import React from 'react';
 import {
+    Alert,
     CircularProgress,
     Container,
     Grid,
@@ -27,6 +28,14 @@ export default function SettingsPage() {
         );
     }
 
+    if (!isAdmin) {
+        return (
+            <Container sx={{ mt: 4 }}>
+                <Alert severity="error">You do not have permission to view this page.</Alert>
+            </Container>
+        );
+    }
+
     return (
         <Container maxWidth="lg" sx={{ mt: 4 }}>
             <Grid container spacing={3} sx={{ mt: 2 }}>
@@ -39,26 +48,18 @@ export default function SettingsPage() {
                 <Grid size={{xs: 12}}>
                     <CustomRecognizersCard />
                 </Grid>
-                {isAdmin && (
-                    <Grid size={{xs: 12, md: 6}}>
-                        <ApiKeysCard />
-                    </Grid>
-                )}
-                {isAdmin && (
-                    <Grid size={{xs: 12, md: 6}}>
-                        <LLMPromptSettingsCard />
-                    </Grid>
-                )}
-                {isAdmin && (
-                    <Grid size={{xs: 12, md: 6}}>
-                        <RetentionSettingsCard />
-                    </Grid>
-                )}
-                {isAdmin && (
-                    <Grid size={{xs: 12, md: 6}}>
-                        <ReviewWorkflowSettingsCard />
-                    </Grid>
-                )}
+                <Grid size={{xs: 12, md: 6}}>
+                    <ApiKeysCard />
+                </Grid>
+                <Grid size={{xs: 12, md: 6}}>
+                    <LLMPromptSettingsCard />
+                </Grid>
+                <Grid size={{xs: 12, md: 6}}>
+                    <RetentionSettingsCard />
+                </Grid>
+                <Grid size={{xs: 12, md: 6}}>
+                    <ReviewWorkflowSettingsCard />
+                </Grid>
             </Grid>
         </Container>
     );
