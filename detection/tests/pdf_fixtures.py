@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from training.loader import PdfLayoutModelManager
+from detection.loader import PdfLayoutModelManager
 
 PDF_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "pdf"
 
@@ -70,7 +70,7 @@ def replayed_layouts(converter=None):
     PdfLayoutModelManager._instance = None
     try:
         with patch(
-            "training.loader._load_pdf_layout_model", return_value=converter
+            "detection.loader._load_pdf_layout_model", return_value=converter
         ) as load:
             yield converter, load
     finally:

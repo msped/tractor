@@ -16,7 +16,7 @@ from docx import Document as DocxDocument
 from docx.enum.text import WD_COLOR_INDEX
 from docx.oxml import OxmlElement
 
-from training.extraction import (
+from detection.extraction import (
     extract_annotated_text,
     extract_document_structure,
 )

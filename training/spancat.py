@@ -28,7 +28,8 @@ from dataclasses import dataclass, field
 from spacy.training import Example
 from spacy.util import compounding, minibatch
 
-from .extraction import extract_annotated_text
+from detection.extraction import extract_annotated_text
+from detection.extractors.spancat_extractor import DEFAULT_MAX_SPAN_TOKENS
 
 logger = logging.getLogger(__name__)
 
@@ -44,10 +45,6 @@ HIGHLIGHT_COLOR_TO_LABEL = {
 }
 
 CUSTOM_NER_LABELS = ["THIRD_PARTY", "OPERATIONAL"]
-
-# The suggester ceiling the application uses unless told otherwise. Kept here
-# rather than in settings so a run outside Django has the same default.
-DEFAULT_MAX_SPAN_TOKENS = 40
 
 MAX_EPOCHS = 15
 PATIENCE = 3

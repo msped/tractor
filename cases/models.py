@@ -11,7 +11,8 @@ from django.utils import timezone
 from django_cleanup import cleanup
 from django_q.tasks import async_task
 
-from training.models import Model, SingletonModel, TrainingControl
+from detection.models import Model, SingletonModel
+from training.models import TrainingControl
 
 from .audit import case_audit_entries, log_bulk_update, purge_audit_entries
 

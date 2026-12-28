@@ -7,6 +7,8 @@ from django.test import TestCase, override_settings
 from docx import Document as DocxDocument
 from lxml import etree
 
+from training.tests.base import NetworkBlockerMixin
+
 from ..extraction import (
     DocumentStructure,
     _extract_text_from_pdf,
@@ -23,7 +25,6 @@ from ..pipeline import (
 )
 from ..services import _expand_prefix_symbols, extract_entities_from_text
 from ..span_rules import build_occurrence_report_rule
-from .base import NetworkBlockerMixin
 
 
 class ServicesTests(NetworkBlockerMixin, TestCase):
@@ -39,16 +40,16 @@ class ServicesTests(NetworkBlockerMixin, TestCase):
 
         os.remove(self.file_path)
 
-    @patch("training.services._extract_text_from_pdf")
+    @patch("detection.services._extract_text_from_pdf")
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_operational"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_operational"
     )
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
     )
-    @patch("training.extractors.gliner_extractor.extract_with_gliner")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.extractors.gliner_extractor.extract_with_gliner")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_extract_entities_from_text_success(
         self,
         mock_gliner_mgr,
@@ -112,17 +113,17 @@ class ServicesTests(NetworkBlockerMixin, TestCase):
             "Hello, I'm John Doe and I live in London."
         )
 
-    @patch("training.services._extract_text_from_pdf")
+    @patch("detection.services._extract_text_from_pdf")
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_operational"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_operational"
     )
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
     )
-    @patch("training.extractors.gliner_extractor.extract_with_gliner")
-    @patch("training.extractors.spancat_extractor.extract_with_spancat")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.extractors.gliner_extractor.extract_with_gliner")
+    @patch("detection.extractors.spancat_extractor.extract_with_spancat")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_extract_entities_with_spancat(
         self,
         mock_gliner_mgr,
@@ -176,16 +177,16 @@ class ServicesTests(NetworkBlockerMixin, TestCase):
             mock_spancat_nlp, "John Doe attended the scene."
         )
 
-    @patch("training.services._extract_text_from_pdf")
+    @patch("detection.services._extract_text_from_pdf")
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_operational"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_operational"
     )
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
     )
-    @patch("training.extractors.gliner_extractor.extract_with_gliner")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.extractors.gliner_extractor.extract_with_gliner")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_spancat_none_skips_spancat_extractor(
         self,
         mock_gliner_mgr,
@@ -211,13 +212,13 @@ class ServicesTests(NetworkBlockerMixin, TestCase):
         mock_presidio_op.return_value = []
 
         with patch(
-            "training.extractors.spancat_extractor.extract_with_spancat"
+            "detection.extractors.spancat_extractor.extract_with_spancat"
         ) as mock_spancat:
             _, results, _, _ = extract_entities_from_text(self.file_path)
             mock_spancat.assert_not_called()
 
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_extract_entities_no_model_found(
         self, mock_manager, mock_spancat_mgr
     ):
@@ -231,16 +232,16 @@ class ServicesTests(NetworkBlockerMixin, TestCase):
         ):
             extract_entities_from_text(self.file_path)
 
-    @patch("training.services._extract_text_from_pdf")
+    @patch("detection.services._extract_text_from_pdf")
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_operational"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_operational"
     )
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
     )
-    @patch("training.extractors.gliner_extractor.extract_with_gliner")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.extractors.gliner_extractor.extract_with_gliner")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_extract_entities_no_text_in_document(
         self,
         mock_manager,
@@ -269,16 +270,16 @@ class ServicesTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(tables, [])
         self.assertIsNone(structure)
 
-    @patch("training.services._extract_text_from_pdf")
+    @patch("detection.services._extract_text_from_pdf")
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_operational"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_operational"
     )
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
     )
-    @patch("training.extractors.gliner_extractor.extract_with_gliner")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.extractors.gliner_extractor.extract_with_gliner")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_extract_entities_deduplicates_overlapping(
         self,
         mock_manager,
@@ -326,16 +327,16 @@ class ServicesTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["text"], "John")
 
-    @patch("training.services._extract_text_from_pdf")
+    @patch("detection.services._extract_text_from_pdf")
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_operational"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_operational"
     )
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
     )
-    @patch("training.extractors.gliner_extractor.extract_with_gliner")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.extractors.gliner_extractor.extract_with_gliner")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_non_gemma_extractor_exception_propagates(
         self,
         mock_gliner_mgr,
@@ -360,17 +361,17 @@ class ServicesTests(NetworkBlockerMixin, TestCase):
         with self.assertRaises(RuntimeError, msg="GLiNER inference failed"):
             extract_entities_from_text(self.file_path)
 
-    @patch("training.extractors.gemma_extractor.extract_with_gemma")
-    @patch("training.services._extract_text_from_pdf")
+    @patch("detection.extractors.gemma_extractor.extract_with_gemma")
+    @patch("detection.services._extract_text_from_pdf")
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_operational"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_operational"
     )
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
     )
-    @patch("training.extractors.gliner_extractor.extract_with_gliner")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.extractors.gliner_extractor.extract_with_gliner")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_gemma_exception_does_not_block_other_results(
         self,
         mock_gliner_mgr,
@@ -401,7 +402,7 @@ class ServicesTests(NetworkBlockerMixin, TestCase):
         mock_presidio_op.return_value = []
         mock_gemma.side_effect = RuntimeError("Ollama crashed")
 
-        with self.assertLogs("training.pipeline", level="WARNING") as cm:
+        with self.assertLogs("detection.pipeline", level="WARNING") as cm:
             _, results, _, _ = extract_entities_from_text(self.file_path)
 
         self.assertEqual(len(results), 1)
@@ -843,16 +844,16 @@ class ExpandPrefixSymbolsTests(NetworkBlockerMixin, TestCase):
 
 
 class ExtractEntitiesDocxPathTests(NetworkBlockerMixin, TestCase):
-    @patch("training.services.extract_document_structure")
+    @patch("detection.services.extract_document_structure")
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_operational"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_operational"
     )
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
     )
-    @patch("training.extractors.gliner_extractor.extract_with_gliner")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.extractors.gliner_extractor.extract_with_gliner")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_extract_entities_docx_path(
         self,
         mock_gliner_mgr,
@@ -897,9 +898,9 @@ class ExtractEntitiesDocxPathTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(returned_tables, tables)
         self.assertEqual(returned_structure, structure)
 
-    @patch("training.services.extract_document_structure")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.services.extract_document_structure")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_extract_entities_docx_empty_text_returns_empty(
         self, mock_gliner_mgr, mock_spancat_mgr, mock_doc_struct
     ):
@@ -1246,17 +1247,17 @@ class GemmaIntegrationTests(NetworkBlockerMixin, TestCase):
     def tearDown(self):
         os.remove(self.file_path)
 
-    @patch("training.extractors.gemma_extractor.extract_with_gemma")
-    @patch("training.services._extract_text_from_pdf")
+    @patch("detection.extractors.gemma_extractor.extract_with_gemma")
+    @patch("detection.services._extract_text_from_pdf")
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_operational"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_operational"
     )
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
     )
-    @patch("training.extractors.gliner_extractor.extract_with_gliner")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.extractors.gliner_extractor.extract_with_gliner")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_data_subject_forwarded_to_gemma(
         self,
         mock_gliner_mgr,
@@ -1293,17 +1294,17 @@ class GemmaIntegrationTests(NetworkBlockerMixin, TestCase):
             document_name=None,
         )
 
-    @patch("training.extractors.gemma_extractor.extract_with_gemma")
-    @patch("training.services._extract_text_from_pdf")
+    @patch("detection.extractors.gemma_extractor.extract_with_gemma")
+    @patch("detection.services._extract_text_from_pdf")
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_operational"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_operational"
     )
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
     )
-    @patch("training.extractors.gliner_extractor.extract_with_gliner")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.extractors.gliner_extractor.extract_with_gliner")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_non_overlapping_gemma_results_included(
         self,
         mock_gliner_mgr,
@@ -1349,17 +1350,17 @@ class GemmaIntegrationTests(NetworkBlockerMixin, TestCase):
         self.assertIn("John Doe", texts)
         self.assertIn("PC Smith", texts)
 
-    @patch("training.extractors.gemma_extractor.extract_with_gemma")
-    @patch("training.services._extract_text_from_pdf")
+    @patch("detection.extractors.gemma_extractor.extract_with_gemma")
+    @patch("detection.services._extract_text_from_pdf")
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_operational"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_operational"
     )
     @patch(
-        "training.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
+        "detection.extractors.presidio_provider.PresidioSnapshot.extract_third_party"
     )
-    @patch("training.extractors.gliner_extractor.extract_with_gliner")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.extractors.gliner_extractor.extract_with_gliner")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_gemma_results_overlapping_ner_are_dropped(
         self,
         mock_gliner_mgr,
@@ -1513,7 +1514,9 @@ class ExtractionPipelineTests(NetworkBlockerMixin, TestCase):
         with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
             path = f.name
         try:
-            with patch("training.services._extract_text_from_pdf") as mock_pdf:
+            with patch(
+                "detection.services._extract_text_from_pdf"
+            ) as mock_pdf:
                 mock_pdf.return_value = "Hello Jane Smith goodbye."
                 _, results, _, _ = extract_entities_from_text(
                     path, pipeline=pipeline
@@ -1527,7 +1530,9 @@ class ExtractionPipelineTests(NetworkBlockerMixin, TestCase):
         with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
             path = f.name
         try:
-            with patch("training.services._extract_text_from_pdf") as mock_pdf:
+            with patch(
+                "detection.services._extract_text_from_pdf"
+            ) as mock_pdf:
                 mock_pdf.return_value = "Hello Jane Smith goodbye."
                 return extract_entities_from_text(
                     path, pipeline=pipeline, is_cancelled=is_cancelled
@@ -1557,10 +1562,10 @@ class ExtractionPipelineTests(NetworkBlockerMixin, TestCase):
 
         self.assertEqual([r["text"] for r in results], ["Jane Smith"])
 
-    @patch("training.extractors.gemma_extractor.extract_with_gemma")
-    @patch("training.extractors.gliner_extractor.extract_with_gliner")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.extractors.gemma_extractor.extract_with_gemma")
+    @patch("detection.extractors.gliner_extractor.extract_with_gliner")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_default_pipeline_hands_the_cancel_check_to_gemma(
         self, mock_gliner_mgr, mock_spancat_mgr, mock_gliner, mock_gemma
     ):
@@ -1713,7 +1718,7 @@ class GapFillStageTests(NetworkBlockerMixin, TestCase):
             document_name="log.docx",
         )
 
-        with self.assertLogs("training.pipeline", level="INFO") as logs:
+        with self.assertLogs("detection.pipeline", level="INFO") as logs:
             pipeline.run(self.TEXT)
 
         self.assertIn(
@@ -1853,10 +1858,10 @@ class GapFillStageTests(NetworkBlockerMixin, TestCase):
 
         self.assertEqual(result, [spancat])
 
-    @patch("training.extractors.gemma_extractor.extract_with_gemma")
-    @patch("training.extractors.gliner_extractor.extract_with_gliner")
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.extractors.gemma_extractor.extract_with_gemma")
+    @patch("detection.extractors.gliner_extractor.extract_with_gliner")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_default_pipeline_gap_fills_gemma_at_the_configured_minimum(
         self, mock_gliner_mgr, mock_spancat_mgr, mock_gliner, mock_gemma
     ):
@@ -2268,15 +2273,15 @@ class DefaultPipelineWiringTests(
     """build_default_pipeline attaches the occurrence-report rule."""
 
     @patch(
-        "training.extractors.gemma_extractor.extract_with_gemma",
+        "detection.extractors.gemma_extractor.extract_with_gemma",
         return_value=[],
     )
     @patch(
-        "training.extractors.gliner_extractor.extract_with_gliner",
+        "detection.extractors.gliner_extractor.extract_with_gliner",
         return_value=[],
     )
-    @patch("training.loader.SpanCatModelManager")
-    @patch("training.loader.GLiNERModelManager")
+    @patch("detection.loader.SpanCatModelManager")
+    @patch("detection.loader.GLiNERModelManager")
     def test_default_pipeline_withholds_role_dependent_fields(
         self, mock_gliner_mgr, mock_spancat_mgr, _gliner, _gemma
     ):

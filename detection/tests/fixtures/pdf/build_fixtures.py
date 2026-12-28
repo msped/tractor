@@ -4,7 +4,7 @@ Build the PDF fixtures and record Docling's layout of each.
 Run from the repository root, with the layout models downloaded
 (`python manage.py download_models`):
 
-    python training/tests/fixtures/pdf/build_fixtures.py [name ...]
+    python detection/tests/fixtures/pdf/build_fixtures.py [name ...]
 
 Name fixtures to build only those. Each fixture is written as <name>.pdf, from the HTML below, with
 <name>.layout.json beside it: the layout Docling found, which the tests replay
@@ -650,7 +650,7 @@ def main():
     django.setup()
     from weasyprint import HTML
 
-    from training.loader import PDF_LAYOUT_MODELS_PATH, _load_pdf_layout_model
+    from detection.loader import PDF_LAYOUT_MODELS_PATH, _load_pdf_layout_model
 
     # Names on the command line build only those fixtures.
     names = sys.argv[1:] or list(FIXTURES)

@@ -4,7 +4,7 @@ from threading import Lock
 
 from django.conf import settings
 
-from training.models import Model
+from detection.models import Model
 
 logger = logging.getLogger(__name__)
 
@@ -125,7 +125,7 @@ def _load_pdf_layout_model(path):
     Docling fetches them into its own cache on first use, as GLiNER does
     without a local copy.
 
-    The text Docling reads is not used (see training.pdf_structure), only
+    The text Docling reads is not used (see detection.pdf_structure), only
     where it finds headings, paragraphs, tables and their cells."""
     from docling.datamodel.accelerator_options import AcceleratorOptions
     from docling.datamodel.base_models import InputFormat

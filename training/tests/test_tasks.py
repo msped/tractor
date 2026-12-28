@@ -16,9 +16,9 @@ from freezegun import freeze_time
 
 from cases.models import Case, ExemptionTemplate, Redaction
 from cases.models import Document as CaseDocument
+from detection.models import Model
 
 from ..models import (
-    Model,
     TrainingControl,
     TrainingDocument,
     TrainingRun,

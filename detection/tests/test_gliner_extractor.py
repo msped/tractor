@@ -2,13 +2,14 @@ from unittest.mock import MagicMock
 
 from django.test import TestCase
 
+from training.tests.base import NetworkBlockerMixin
+
 from ..extractors.gliner_extractor import (
     _MAX_CHUNK_CHARS,
     GLINER_LABELS,
     _chunk_text,
     extract_with_gliner,
 )
-from .base import NetworkBlockerMixin
 
 
 class ExtractWithGLiNERTests(NetworkBlockerMixin, TestCase):

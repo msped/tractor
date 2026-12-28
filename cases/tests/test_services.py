@@ -12,9 +12,9 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from freezegun import freeze_time
 
-from training.models import Model as SpacyModel
-from training.pipeline import ExtractionPipeline
-from training.span_rules import build_occurrence_report_rule
+from detection.models import Model as SpacyModel
+from detection.pipeline import ExtractionPipeline
+from detection.span_rules import build_occurrence_report_rule
 from training.tests.base import NetworkBlockerMixin
 
 from ..models import (

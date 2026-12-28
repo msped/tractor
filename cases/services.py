@@ -13,12 +13,12 @@ from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.utils import timezone
 
-from training.loader import (
+from detection.loader import (
     GLiNERModelManager,
     SpanCatModelManager,
 )
+from detection.services import extract_entities_from_text
 from training.models import TrainingControl
-from training.services import extract_entities_from_text
 
 from .disclosure import withheld_spans
 from .ds_info_propagation import (

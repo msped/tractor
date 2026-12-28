@@ -2,9 +2,13 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from cases.span_merging import REMOVAL_GAP_CHARS
-
 logger = logging.getLogger(__name__)
+
+# Characters that count as "nothing" between two adjacent redactions and
+# cause them to be merged into a single [...].  Whitespace plus common
+# punctuation separators (commas, colons, semicolons, hyphens, slashes…)
+# so that e.g. "[name], [address]" becomes a single [...].
+REMOVAL_GAP_CHARS = frozenset(" \t\n\r\f\v,.:;-/&|()'\"")
 
 # The label a gap-fill stage cuts down to uncovered text; its other labels
 # keep drop-on-overlap (ADR-0005).

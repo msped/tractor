@@ -8,7 +8,7 @@ import requests
 from django.conf import settings
 from django.db import OperationalError, connection, transaction
 
-from training.models import LLMPromptSettings
+from detection.models import LLMPromptSettings
 
 logger = logging.getLogger(__name__)
 

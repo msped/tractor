@@ -10,14 +10,16 @@ from django_q import worker as django_q_worker
 from django_q.conf import Conf
 from django_q.models import Task
 
-from .. import worker_memory
-from ..extractors.presidio_provider import PresidioEngineProvider
-from ..loader import (
+from detection.extractors.presidio_provider import PresidioEngineProvider
+from detection.loader import (
     GLiNERModelManager,
     PdfLayoutModelManager,
     SpanCatModelManager,
 )
-from ..models import Model, WorkerRecycle
+from detection.models import Model
+
+from .. import worker_memory
+from ..models import WorkerRecycle
 from .base import NetworkBlockerMixin
 
 
@@ -219,8 +221,8 @@ class UnloadCachedModelsTests(NetworkBlockerMixin, TestCase):
         PdfLayoutModelManager._instance = None
         self.addCleanup(setattr, PdfLayoutModelManager, "_instance", None)
 
-    @patch("training.loader._load_spancat_model")
-    @patch("training.loader._load_gliner_model")
+    @patch("detection.loader._load_spancat_model")
+    @patch("detection.loader._load_gliner_model")
     def test_models_are_dropped_and_load_again_for_the_next_document(
         self, load_gliner, load_spancat
     ):
@@ -242,7 +244,7 @@ class UnloadCachedModelsTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(load_gliner.call_count, 2)
         self.assertEqual(load_spancat.call_count, 2)
 
-    @patch("training.loader._load_pdf_layout_model")
+    @patch("detection.loader._load_pdf_layout_model")
     def test_the_pdf_layout_model_is_dropped_and_loads_again(self, load):
         load.side_effect = lambda _path: MagicMock(name="docling")
         manager = PdfLayoutModelManager.get_instance()
@@ -254,7 +256,7 @@ class UnloadCachedModelsTests(NetworkBlockerMixin, TestCase):
         self.assertIsNotNone(manager.get_model())
         self.assertEqual(load.call_count, 2)
 
-    @patch("training.loader._load_spancat_model")
+    @patch("detection.loader._load_spancat_model")
     def test_a_worker_that_loaded_nothing_loads_nothing(self, load_spancat):
         """Building SpanCat's manager loads the active model, which is the
         opposite of unloading."""
