@@ -10,21 +10,19 @@ const mockUser = {
     image: null,
 };
 
-const mountOpts = {
-    mockSession: {
-        user: mockUser,
-        session: { token: 'fake-token', userId: '1' },
-    }
-};
-
-const mountNavSidebar = (pathname = '/cases') => {
+const mountNavSidebar = (pathname = '/cases', { isAdmin = true } = {}) => {
     return cy.fullMount(
         <PathnameContext.Provider value={pathname}>
             <SidebarProvider>
                 <NavSidebar />
             </SidebarProvider>
         </PathnameContext.Provider>,
-        mountOpts
+        {
+            mockSession: {
+                user: { ...mockUser, isAdmin },
+                session: { token: 'fake-token', userId: '1' },
+            },
+        }
     );
 };
 
@@ -63,6 +61,21 @@ describe('<NavSidebar />', () => {
             cy.contains('Settings')
                 .closest('a')
                 .should('have.attr', 'href', '/settings');
+        });
+    });
+
+    context('Administrator pages', () => {
+        it('shows Settings and Retention Review to an administrator', () => {
+            mountNavSidebar('/cases', { isAdmin: true });
+            cy.contains('Settings').should('be.visible');
+            cy.contains('Retention Review').should('be.visible');
+        });
+
+        it('hides Settings and Retention Review from anyone else', () => {
+            mountNavSidebar('/cases', { isAdmin: false });
+            cy.contains('Cases').should('be.visible');
+            cy.contains('Settings').should('not.exist');
+            cy.contains('Retention Review').should('not.exist');
         });
     });
 

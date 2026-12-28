@@ -63,9 +63,9 @@ The backend's REST API is served under `/api/`, except `/api/auth/`, which belon
 | GET, POST | `/cases/exemptions` | List exemption templates, or create one (Admin) |
 | GET, PUT, PATCH, DELETE | `/cases/exemptions/<id>` | An exemption template. Admin |
 | GET, PATCH | `/llm-prompt-settings` | The contextual AI prompt. Admin |
-| GET, POST | `/model-management/custom-recognizers` | List or create custom recognizers |
-| GET, PUT, PATCH, DELETE | `/model-management/custom-recognizers/<id>` | A custom recognizer |
-| POST | `/model-management/regex/validate` | Test a regex against sample text |
+| GET, POST | `/model-management/custom-recognizers` | List or create custom recognizers. Admin |
+| GET, PUT, PATCH, DELETE | `/model-management/custom-recognizers/<id>` | A custom recognizer. Admin |
+| POST | `/model-management/regex/validate` | Test a regex against sample text. Admin |
 
 ### Models and training (Admin, except the training window)
 

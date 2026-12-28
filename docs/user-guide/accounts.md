@@ -3,7 +3,7 @@
 Tractor has two kinds of user:
 
 - **Reviewers** work on cases: they create cases, upload documents, review suggestions and generate disclosures.
-- **Administrators** can do everything a reviewer can, and also look after the system: settings, exemption templates, model training, retention and API keys.
+- **Administrators** can do everything a reviewer can, and also look after the system: settings, exemption templates, custom recognizers, model training, retention and API keys.
 
 Every signed-in user can see and work on every case. There are no per-team or per-case restrictions yet, so only give accounts to people who should see all of your cases. See [Who can do what](../security.md#who-can-do-what) for the full list.
 

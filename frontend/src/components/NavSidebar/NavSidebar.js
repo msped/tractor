@@ -232,28 +232,30 @@ export function NavSidebar() {
                     </ListItemButton>
                 </Tooltip>
 
-                <Tooltip title={collapsed ? 'Settings' : ''} placement="right">
-                    <ListItemButton
-                        component={Link}
-                        href="/settings"
-                        selected={pathname === '/settings'}
-                        aria-current={pathname === '/settings' ? 'page' : undefined}
-                        sx={{
-                            borderRadius: 1,
-                            mb: 1.5,
-                            justifyContent: collapsed ? 'center' : 'flex-start',
-                            px: collapsed ? 1.5 : 2,
-                            '&.Mui-selected': {
-                                bgcolor: 'action.selected',
-                            },
-                        }}
-                    >
-                        <ListItemIcon sx={{ minWidth: collapsed ? 0 : 36, color: 'text.secondary' }}>
-                            <SettingsIcon />
-                        </ListItemIcon>
-                        {!collapsed && <ListItemText primary="Settings" />}
-                    </ListItemButton>
-                </Tooltip>
+                {isAdmin && (
+                    <Tooltip title={collapsed ? 'Settings' : ''} placement="right">
+                        <ListItemButton
+                            component={Link}
+                            href="/settings"
+                            selected={pathname === '/settings'}
+                            aria-current={pathname === '/settings' ? 'page' : undefined}
+                            sx={{
+                                borderRadius: 1,
+                                mb: 1.5,
+                                justifyContent: collapsed ? 'center' : 'flex-start',
+                                px: collapsed ? 1.5 : 2,
+                                '&.Mui-selected': {
+                                    bgcolor: 'action.selected',
+                                },
+                            }}
+                        >
+                            <ListItemIcon sx={{ minWidth: collapsed ? 0 : 36, color: 'text.secondary' }}>
+                                <SettingsIcon />
+                            </ListItemIcon>
+                            {!collapsed && <ListItemText primary="Settings" />}
+                        </ListItemButton>
+                    </Tooltip>
+                )}
 
                 {/* User Profile & Logout */}
                 {session?.user && (

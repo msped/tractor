@@ -46,7 +46,8 @@ Access is currently flat. Every signed-in user can see and work on every case, a
 | Upload documents and review suggestions | Create and change exemption templates |
 | Generate and download export packages | Change export settings and the contextual AI prompt |
 | Open and complete internal reviews | Change retention settings and use the Retention Review page |
-| Add and change custom recognizers | Turn automatic acceptance on or off |
+| | Add and change custom recognizers |
+| | Turn automatic acceptance on or off |
 | | Change the retention date of a disclosed case |
 | | Train models, schedule training and choose the active model |
 

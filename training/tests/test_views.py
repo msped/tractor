@@ -739,13 +739,13 @@ class CustomRecognizerViewTests(BaseTrainingAPITestCase):
             name="Rec A", entity_type="THIRD_PARTY"
         )
         CustomPattern.objects.create(recognizer=rec, regex=r"\d+", score=0.9)
-        self.client.force_authenticate(user=self.regular_user)
+        self.client.force_authenticate(user=self.admin_user)
         response = self.client.get(reverse("custom-recognizer-list"))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
 
     def test_create_recognizer(self):
-        self.client.force_authenticate(user=self.regular_user)
+        self.client.force_authenticate(user=self.admin_user)
         response = self.client.post(
             reverse("custom-recognizer-list"),
             self._create_payload(),
@@ -756,7 +756,7 @@ class CustomRecognizerViewTests(BaseTrainingAPITestCase):
         self.assertEqual(len(response.data["patterns"]), 1)
 
     def test_create_with_invalid_regex_returns_400(self):
-        self.client.force_authenticate(user=self.regular_user)
+        self.client.force_authenticate(user=self.admin_user)
         response = self.client.post(
             reverse("custom-recognizer-list"),
             self._create_payload(
@@ -773,7 +773,7 @@ class CustomRecognizerViewTests(BaseTrainingAPITestCase):
             name="Retrieve Me", entity_type="OPERATIONAL"
         )
         CustomPattern.objects.create(recognizer=rec, regex=r"\w+", score=0.7)
-        self.client.force_authenticate(user=self.regular_user)
+        self.client.force_authenticate(user=self.admin_user)
         response = self.client.get(
             reverse("custom-recognizer-detail", kwargs={"pk": rec.pk})
         )
@@ -787,7 +787,7 @@ class CustomRecognizerViewTests(BaseTrainingAPITestCase):
             name="Update Me", entity_type="THIRD_PARTY"
         )
         CustomPattern.objects.create(recognizer=rec, regex=r"\d+", score=0.8)
-        self.client.force_authenticate(user=self.regular_user)
+        self.client.force_authenticate(user=self.admin_user)
         response = self.client.patch(
             reverse("custom-recognizer-detail", kwargs={"pk": rec.pk}),
             {"is_active": False},
@@ -804,12 +804,41 @@ class CustomRecognizerViewTests(BaseTrainingAPITestCase):
             name="Delete Me", entity_type="THIRD_PARTY"
         )
         CustomPattern.objects.create(recognizer=rec, regex=r"\d+", score=0.8)
-        self.client.force_authenticate(user=self.regular_user)
+        self.client.force_authenticate(user=self.admin_user)
         response = self.client.delete(
             reverse("custom-recognizer-detail", kwargs={"pk": rec.pk})
         )
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(CustomRecognizer.objects.filter(pk=rec.pk).exists())
+
+    def test_non_admin_gets_403(self):
+        from training.models import CustomRecognizer
+
+        rec = CustomRecognizer.objects.create(
+            name="Keep Me", entity_type="THIRD_PARTY"
+        )
+        list_url = reverse("custom-recognizer-list")
+        detail_url = reverse("custom-recognizer-detail", kwargs={"pk": rec.pk})
+        self.client.force_authenticate(user=self.regular_user)
+        responses = {
+            "list": self.client.get(list_url),
+            "create": self.client.post(
+                list_url, self._create_payload(), format="json"
+            ),
+            "retrieve": self.client.get(detail_url),
+            "update": self.client.patch(
+                detail_url, {"is_active": False}, format="json"
+            ),
+            "delete": self.client.delete(detail_url),
+        }
+        for action, response in responses.items():
+            with self.subTest(action=action):
+                self.assertEqual(
+                    response.status_code, status.HTTP_403_FORBIDDEN
+                )
+        rec.refresh_from_db()
+        self.assertTrue(rec.is_active)
+        self.assertEqual(CustomRecognizer.objects.count(), 1)
 
 
 class ValidateRegexViewTests(BaseTrainingAPITestCase):
@@ -831,7 +860,7 @@ class ValidateRegexViewTests(BaseTrainingAPITestCase):
         mock_proc.is_alive.return_value = False
         mock_process_cls.return_value = mock_proc
 
-        self.client.force_authenticate(user=self.regular_user)
+        self.client.force_authenticate(user=self.admin_user)
         response = self.client.post(
             reverse("validate-regex"),
             {"pattern": r"\d{4}", "sample_text": "Call 1234 or 5678"},
@@ -843,7 +872,7 @@ class ValidateRegexViewTests(BaseTrainingAPITestCase):
         self.assertEqual(response.data["matches"][0]["text"], "1234")
 
     def test_valid_pattern_no_matches(self):
-        self.client.force_authenticate(user=self.regular_user)
+        self.client.force_authenticate(user=self.admin_user)
         response = self.client.post(
             reverse("validate-regex"),
             {"pattern": r"\d{4}", "sample_text": "no digits here"},
@@ -854,7 +883,7 @@ class ValidateRegexViewTests(BaseTrainingAPITestCase):
         self.assertEqual(response.data["matches"], [])
 
     def test_invalid_pattern_returns_400(self):
-        self.client.force_authenticate(user=self.regular_user)
+        self.client.force_authenticate(user=self.admin_user)
         response = self.client.post(
             reverse("validate-regex"),
             {"pattern": "[invalid", "sample_text": "test"},
@@ -865,7 +894,7 @@ class ValidateRegexViewTests(BaseTrainingAPITestCase):
         self.assertIn("error", response.data)
 
     def test_missing_pattern_returns_400(self):
-        self.client.force_authenticate(user=self.regular_user)
+        self.client.force_authenticate(user=self.admin_user)
         response = self.client.post(
             reverse("validate-regex"),
             {"sample_text": "test"},
@@ -880,6 +909,15 @@ class ValidateRegexViewTests(BaseTrainingAPITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_non_admin_gets_403(self):
+        self.client.force_authenticate(user=self.regular_user)
+        response = self.client.post(
+            reverse("validate-regex"),
+            {"pattern": r"\d+", "sample_text": "123"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
 class TrainingStatusWaitingCountTests(BaseTrainingAPITestCase):
