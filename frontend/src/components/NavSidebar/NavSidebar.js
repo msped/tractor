@@ -59,7 +59,7 @@ export function NavSidebar() {
     // Base nav items
     const allNavItems = [
         { label: 'Cases', href: '/cases', icon: <FolderIcon /> },
-        { label: 'Model Management', href: '/model-management', icon: <PsychologyIcon /> },
+        { label: 'Model Management', href: '/model-management', icon: <PsychologyIcon />, showWhen: isAdmin },
         { label: 'Retention Review', href: '/retention', icon: <EventBusyIcon />, showWhen: isAdmin },
     ];
 

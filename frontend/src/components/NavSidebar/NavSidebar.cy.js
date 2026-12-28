@@ -65,16 +65,18 @@ describe('<NavSidebar />', () => {
     });
 
     context('Administrator pages', () => {
-        it('shows Settings and Retention Review to an administrator', () => {
+        it('shows the administrator pages to an administrator', () => {
             mountNavSidebar('/cases', { isAdmin: true });
             cy.contains('Settings').should('be.visible');
+            cy.contains('Model Management').should('be.visible');
             cy.contains('Retention Review').should('be.visible');
         });
 
-        it('hides Settings and Retention Review from anyone else', () => {
+        it('hides the administrator pages from anyone else', () => {
             mountNavSidebar('/cases', { isAdmin: false });
             cy.contains('Cases').should('be.visible');
             cy.contains('Settings').should('not.exist');
+            cy.contains('Model Management').should('not.exist');
             cy.contains('Retention Review').should('not.exist');
         });
     });
