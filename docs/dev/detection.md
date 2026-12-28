@@ -15,13 +15,13 @@ A custom SpanCat (span categorisation) model, trained by Tractor (see [Model Tra
 
 SpanCat is loaded as a singleton (`SpanCatModelManager`) and has the second-highest priority in deduplication, after custom recognizers. Until a model is trained and activated, this stage is skipped. Trained models are stored in `nlp_models/`.
 
-Long documents run through SpanCat in pieces (`training/extractors/spancat_extractor.py`). The ngram suggester proposes every span up to the ceiling, so memory grows with the length of what the model is given. A 97k-character document needed 12.4GB of GPU memory in one call. The document is tokenised once and divided into windows of 1,500 tokens. Each piece is its window, plus 64 tokens of context before it, and the ceiling plus 64 tokens after it. A span belongs to the piece its first token falls in. A span's score depends only on its own tokens and the encoder's four tokens of context either side, so the pieces give exactly the spans a whole-document run would. The spans are put back in the order a whole-document run lists them, all one-token spans first, then two-token spans, and so on. Deduplication keeps the first of two overlapping SpanCat spans, so that order decides which one wins. Pieces run one at a time, because batching them through `nlp.pipe` would bring back the whole document's peak.
+Long documents run through SpanCat in pieces (`detection/extractors/spancat_extractor.py`). The ngram suggester proposes every span up to the ceiling, so memory grows with the length of what the model is given. A 97k-character document needed 12.4GB of GPU memory in one call. The document is tokenised once and divided into windows of 1,500 tokens. Each piece is its window, plus 64 tokens of context before it, and the ceiling plus 64 tokens after it. A span belongs to the piece its first token falls in. A span's score depends only on its own tokens and the encoder's four tokens of context either side, so the pieces give exactly the spans a whole-document run would. The spans are put back in the order a whole-document run lists them, all one-token spans first, then two-token spans, and so on. Deduplication keeps the first of two overlapping SpanCat spans, so that order decides which one wins. Pieces run one at a time, because batching them through `nlp.pipe` would bring back the whole document's peak.
 
 ### GLiNER (zero-shot NER)
 
 [GLiNER](https://github.com/urchade/GLiNER) is a zero-shot named-entity model, downloaded from HuggingFace by the `download_models` management command. It finds **THIRD_PARTY** entities: person names, organisations, locations, dates of birth and addresses.
 
-GLiNER is loaded as a singleton (`GLiNERModelManager`). The model is set by `GLINER_MODEL`, as its HuggingFace identifier (default `urchade/gliner_medium-v2.1`). `training/loader.py` maps it to a local directory (`nlp_models/urchade_gliner_medium_v2_1/`) and loads it with `local_files_only=True` when present, downloading only when it's missing. GLiNER has no `Model` row, so any clean-up keyed on `Model.path` must leave it alone. Long texts are chunked to stay within the model's limit of about 1,500 characters per chunk.
+GLiNER is loaded as a singleton (`GLiNERModelManager`). The model is set by `GLINER_MODEL`, as its HuggingFace identifier (default `urchade/gliner_medium-v2.1`). `detection/loader.py` maps it to a local directory (`nlp_models/urchade_gliner_medium_v2_1/`) and loads it with `local_files_only=True` when present, downloading only when it's missing. GLiNER has no `Model` row, so any clean-up keyed on `Model.path` must leave it alone. Long texts are chunked to stay within the model's limit of about 1,500 characters per chunk.
 
 ### Presidio (patterns)
 
@@ -45,7 +45,7 @@ The name patterns need a structural marker, such as a comma, a full stop or a ti
 | Pattern    | Crime reference numbers (e.g. `42/12345/24`) |
 | Pattern    | Collar numbers (e.g. `PC 1234`)              |
 
-Analyzer engines are built lazily inside an immutable `PresidioSnapshot` (`training/extractors/presidio_provider.py`). Each document acquires one snapshot through `PresidioEngineProvider.get_instance().acquire_snapshot()`. It fingerprints the custom-recognizer tables with a content hash and swaps in a fresh snapshot whenever they've changed, in every process, with no signals involved.
+Analyzer engines are built lazily inside an immutable `PresidioSnapshot` (`detection/extractors/presidio_provider.py`). Each document acquires one snapshot through `PresidioEngineProvider.get_instance().acquire_snapshot()`. It fingerprints the custom-recognizer tables with a content hash and swaps in a fresh snapshot whenever they've changed, in every process, with no signals involved.
 
 #### Custom recognizers
 
@@ -54,7 +54,7 @@ Organisation-specific patterns are added on the Settings page (**Custom Recogniz
 - **Pattern**: a regex with a confidence score, validated against Presidio's scoring rules.
 - **Deny list**: a list of strings matched exactly, such as known case codes.
 
-They're stored in the `CustomRecognizer`, `CustomPattern` and `CustomDenyListItem` models in the `training` app, and managed through `/api/model-management/custom-recognizers`. Because each document's snapshot is fingerprinted by content, any edit, including a bulk update that bypasses `save()`, takes effect on the next document processed, in both the web and worker processes, with no restart.
+They're stored in the `CustomRecognizer`, `CustomPattern` and `CustomDenyListItem` models in the `detection` app, and managed through `/api/model-management/custom-recognizers`. Because each document's snapshot is fingerprinted by content, any edit, including a bulk update that bypasses `save()`, takes effect on the next document processed, in both the web and worker processes, with no restart.
 
 ### Gemma (contextual AI)
 
@@ -72,7 +72,7 @@ Ollama answers `OLLAMA_NUM_PARALLEL` requests at a time (1 by default) and queue
 
 ## Span rules
 
-Some fields of a record can be disclosed only when the data subject holds a particular role on it (see `GLOSSARY.md`). `ExtractionPipeline` takes an optional list of span rules, which run on every detector's output **before** deduplication. A rule can drop detector spans and add spans of its own, which outrank every detector. `build_default_pipeline` attaches one rule, the occurrence-report rule in `training/span_rules.py`, built for the case's data subject.
+Some fields of a record can be disclosed only when the data subject holds a particular role on it (see `GLOSSARY.md`). `ExtractionPipeline` takes an optional list of span rules, which run on every detector's output **before** deduplication. A rule can drop detector spans and add spans of its own, which outrank every detector. `build_default_pipeline` attaches one rule, the occurrence-report rule in `detection/span_rules.py`, built for the case's data subject.
 
 The rule logic is generic. The occurrence-report wording is declarative rule data (`OCCURRENCE_REPORT`): the `Involved persons:` section heading, the role `Person reporting`, and the field labels `Reported time:`, `Summary:` and `Original Incident Report:`.
 
@@ -123,7 +123,7 @@ Operational markings are never reattributed, whatever block they're in: what mak
 
 ## GPU acceleration
 
-During document processing, GLiNER and SpanCat use the best available device. GLiNER picks it with `_get_device()` and SpanCat with `use_gpu_if_available()`, both in `training/loader.py`:
+During document processing, GLiNER and SpanCat use the best available device. GLiNER picks it with `_get_device()` and SpanCat with `use_gpu_if_available()`, both in `detection/loader.py`:
 
 | Device | Condition               | Models using it |
 |--------|-------------------------|-----------------|

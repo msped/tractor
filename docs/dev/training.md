@@ -134,7 +134,7 @@ Two things to know about comparing the output to a production run. The sweep tra
 
 ```bash
 python manage.py shell -c "
-from training.models import Model
+from detection.models import Model
 Model.objects.create(name='ceiling_64', path='/app/nlp_models/ceiling_64',
                      is_active=False, precision=0.97, recall=0.91, f1_score=0.94)"
 ```

@@ -19,10 +19,10 @@ The worker records when each run started and finished (`processing_started_at`, 
 
 ## Text extraction
 
-The text the detectors read is built once per document, and the same walk produces the text that training reads, so training and processing can't disagree about what a document says (`training/extraction.py`).
+The text the detectors read is built once per document, and the same walk produces the text that training reads, so training and processing can't disagree about what a document says (`detection/extraction.py`).
 
 - **Word (`.docx`)**: python-docx walks the document body in order. Paragraphs, with headings and their levels, and tables, with their cell structure, are kept. Empty and hidden paragraphs are skipped. Headers, footers, footnotes, comments and images aren't read.
-- **PDF** (`training/pdf_structure.py`): Docling's layout model finds the headings, paragraphs and tables in reading order, and its table model finds each table's rows, columns, merged cells and cell boxes. The result has the same shape as a Word file's. See [ADR-0007](../adr/0007-pdf-layout-from-docling-text-from-the-text-layer.md).
+- **PDF** (`detection/pdf_structure.py`): Docling's layout model finds the headings, paragraphs and tables in reading order, and its table model finds each table's rows, columns, merged cells and cell boxes. The result has the same shape as a Word file's. See [ADR-0007](../adr/0007-pdf-layout-from-docling-text-from-the-text-layer.md).
     - **Text comes from the text layer.** Each item's text is read with pdfium inside the box Docling drew, not taken from Docling. A line ending in a hyphen joins the next with the hyphen kept. In a PDF whose text layer keeps the space at a word wrap, a line that reaches its column's right edge without a space was split mid-word, so it joins the next directly. Every other line break is a space.
     - **Headings come from size.** A PDF has no paragraph styles, so Docling judges headings by their look and calls a short bold line followed by text a section header. Word only calls a paragraph a heading when it has a heading style. So a heading's text is compared with the body text's: much larger is level 1, down to level 4 for slightly larger, and a "heading" no larger than the body text (a bold label) is a paragraph, as it is in the Word file the PDF came from.
     - **Left out:** page headers and footers, as for Word, and pictures.

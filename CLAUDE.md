@@ -2,7 +2,7 @@
 
 Tractor is a document redaction app: users upload documents, an NER pipeline suggests redactions, users accept or reject them, then export. Accepted redactions train the SpanCat model.
 
-Django 5.2 + DRF backend (`cases/`, `training/`, `authentication/`, settings in `backend/`); Next.js 15 + MUI v7 frontend in `frontend/`.
+Django 5.2 + DRF backend (`cases/`, `detection/`, `training/`, `authentication/`, settings in `backend/`); Next.js 15 + MUI v7 frontend in `frontend/`.
 
 ## Commands
 

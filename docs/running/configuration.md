@@ -187,7 +187,7 @@ You can use any model Ollama serves, for example a smaller one such as `gemma3:1
 - **`OLLAMA_TIMEOUT`**: larger models and slower hosts need longer per chunk.
 - **`GEMMA_GAP_FILL_MIN_CHARS`**: a model that marks passages differently leaves different leftovers.
 
-Tractor asks the model for a JSON answer in a fixed schema, with each passage typed `OP_DATA` or `PII`. A model that can't keep to that schema returns nothing usable, and may need changes to `training/extractors/gemma_extractor.py`.
+Tractor asks the model for a JSON answer in a fixed schema, with each passage typed `OP_DATA` or `PII`. A model that can't keep to that schema returns nothing usable, and may need changes to `detection/extractors/gemma_extractor.py`.
 
 ### Chunks and time limits
 

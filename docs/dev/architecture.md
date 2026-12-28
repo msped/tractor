@@ -26,11 +26,14 @@ tractor/
 │   └── api/apiClient.js      # Axios instance with the auth interceptor
 ├── backend/                  # Django project: settings, URLs, media view
 ├── cases/                    # Cases, documents, redactions, review, export, retention
-├── training/                 # Detectors, text extraction, SpanCat training
+├── detection/                # Text extraction, detectors, detection pipeline, model loading
+├── training/                 # SpanCat training: training documents, runs, the training window
 ├── authentication/           # Sign-in, Microsoft Entra ID, API keys
 ├── nginx/                    # Production reverse proxy configuration
 └── scripts/                  # Container entrypoint, SpanCat ceiling sweep
 ```
+
+`detection` never imports from `training`: `cases` and `training` both build on it. The one thing it takes from `cases` is the data subject matching in `cases/identity.py`, which the span rules use.
 
 ## How a document moves through Tractor
 
