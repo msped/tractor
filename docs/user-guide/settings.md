@@ -1,6 +1,6 @@
 # Settings
 
-The **Settings** page, at the bottom of the sidebar, is where Tractor is set up for your organisation. Most of it is for administrators: only they can change export settings, exemption templates, the contextual AI prompt, auto-accept mode and API keys. Any signed-in user can manage custom recognizers.
+The **Settings** page, at the bottom of the sidebar, is where Tractor is set up for your organisation. Only administrators can see and use it.
 
 ## Document Export Settings
 
@@ -54,9 +54,6 @@ The **Disclosure style** dropdown controls how accepted redactions appear in the
 
 Click **Save** to apply changes. The new settings take effect on the next export — previously generated ZIP packages are not retroactively updated.
 
-!!! note
-    Only administrators can view and change these settings.
-
 ---
 
 ## Contextual AI Prompt
@@ -78,9 +75,6 @@ The built-in prompt asks for two kinds of text: Operational Data (internal log e
 Click **Save** to apply the new prompt. The change takes effect on the next document processed — documents already in the queue or previously processed are not affected.
 
 !!! note
-    This setting is only visible and editable by administrators.
-
-!!! note
     The Contextual AI Prompt card only appears if Ollama is enabled in your deployment (`OLLAMA_ENABLED=True`). If the card is not visible, the contextual AI stage is disabled.
 
 ---
@@ -93,16 +87,11 @@ With it on, every suggestion is accepted as soon as a document finishes processi
 
 Click **Configure**, tick or untick **Enable auto-accept mode**, and save. The change applies to documents that finish processing afterwards.
 
-!!! note
-    This setting is only visible and editable by administrators.
-
 ---
 
 ## Custom Recognizers
 
 Custom recognizers let you define organisation-specific patterns that are applied automatically during document processing, alongside the built-in extractors. Any text matching an active recognizer is surfaced as a redaction suggestion in the review panel.
-
-Any signed-in user can add, change and delete custom recognizers.
 
 Navigate to **Settings** and find the **Custom Recognizers** card, then click **Manage**.
 
@@ -155,8 +144,6 @@ Changes to custom recognizers take effect on the next document processed — doc
 
 Exemption templates are the bases your organisation withholds **Operational Data** under (e.g. "S.31 - Law Enforcement", "S.42 - Legal Privilege"). Reviewers pick one from a searchable list when they accept Operational Data. Third-Party PII and Data Subject Information never take an exemption.
 
-Only administrators can add, change, deactivate or delete templates.
-
 ### Managing Templates
 
 Navigate to **Settings**, find the **Exemption Templates** card and click **Manage**.
@@ -199,9 +186,6 @@ When automatic deletion is disabled, administrators review and delete disclosed 
 ---
 
 ## API Keys
-
-!!! note
-    This section is only visible and accessible to administrators.
 
 API keys allow external services to create cases programmatically via the REST API. Each key authenticates as a system service account so cases have a stable `created_by` attribution regardless of staff changes.
 
