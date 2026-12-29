@@ -84,7 +84,7 @@ Tractor compares the text, ignoring spacing and capital letters. It can't recogn
 
 ## Scoring a model
 
-Once there's a control set, the models list shows how each model does on it, in place of precision, recall and F1. Click **Score** next to a model to score it. Scoring runs in the background, and the figures appear when it finishes.
+Once there's a control set, the models list shows how each model does on it, in place of precision, recall and F1. Each new model is scored automatically after its training run. For models from before then, click **Score** next to one, or **Score all** to score every model without up-to-date figures, one after another. Scoring runs in the background, and the figures appear when it finishes.
 
 | Figure | What it tells you |
 | --- | --- |
@@ -100,13 +100,13 @@ Lower is better for all three. Only letters and digits are counted, so spaces an
 
 The **Score** button goes once a model has up-to-date figures, because scoring it again would give the same ones.
 
-**Out of date** means the control set has changed since the model was scored. Click **Score again** before comparing it with other models. **Scoring failed** has an info icon that says why. A model can't be scored while a training run is in progress.
+**Out of date** means the control set has changed since the model was scored. Click **Score again**, or **Score all**, before comparing it with other models. **Scoring failed** has an info icon that says why. A model can't be scored while a training run is in progress.
 
 ## Using a new model
 
 A new model isn't used until you activate it.
 
-1. In the models list on the Model Management page, find the new model.
+1. In the models list on the Model Management page, find the new model. If there's a control set, compare its figures with the active model's.
 2. Click **Set Active**. The previous model stops being used.
 
 Documents uploaded from then on use the new model. Documents already processed aren't processed again.

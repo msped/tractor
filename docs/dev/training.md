@@ -51,10 +51,12 @@ The Training page's banner shows a toast when the run it was watching ends faile
 
 Runs can't be compared by their own scores, because each is measured on a different fifth of its own examples. `evaluation.tasks.score_model` runs any model over the control set instead. ADR-0008 records what is counted and why; `evaluation/scoring.py` does the counting.
 
+- **When.** A successful run queues a score for its new model if there are control documents (`score_new_model`). It does so after releasing the training slot and the documents held by the training window, so they go first. Failing to queue it doesn't change the run's outcome. Administrators can also score one model, or every model without an up-to-date score.
+- **One at a time.** Several scores run as a chain: each task queues the next when it finishes, so they take one worker between them.
 - **Which model.** It loads the model it was given from its own folder, not through `SpanCatModelManager`, which holds the active one. It uses the same device as document processing.
 - **Memory.** The worker drops its cached models first and restarts afterwards (`training/worker_memory.py`). `POST /models/<id>/score` returns 409 while a training run is live, and a score that was already queued when a run started is recorded as failed.
 - **Recording.** Each attempt is a `ModelScore` row with the raw counts per document and the control set's fingerprint. The figures are worked out from the counts when read. A score is out of date when its fingerprint isn't `ControlDocument.current_fingerprint()`.
-- **Failures.** `failure_reason` writes the reason from the exception's type. The exception isn't raised again and its message isn't logged, because it could quote a control document. A killed worker can't record anything, so a score older than the task time limit (`Q_CLUSTER["timeout"]`) is shown as failed.
+- **Failures.** `failure_reason` writes the reason from the exception's type. The exception isn't raised again and its message isn't logged, because it could quote a control document. A killed worker can't record anything, so a score that has run for longer than the task time limit (`Q_CLUSTER["timeout"]`) is shown as failed. One that hasn't started is given until `Q_CLUSTER["retry"]`, because it may only be waiting behind documents or other scores. That is also when django-q delivers a killed worker's task again, which carries on with the rest of the chain.
 
 ## The training window
 
