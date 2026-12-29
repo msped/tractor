@@ -1,14 +1,12 @@
-import io
 import logging
-import zipfile
 
-import filetype
 from rest_framework import serializers, status, viewsets
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from cases.models import Document
+from detection.uploads import check_docx_upload
 
 from .models import TrainingControl, TrainingDocument, TrainingRun
 from .serializers import (
@@ -39,23 +37,7 @@ class TrainingDocumentViewSet(viewsets.ModelViewSet):
             raise serializers.ValidationError(
                 "No file was provided in the request."
             )
-        if not uploaded_file.name.lower().endswith(".docx"):
-            raise serializers.ValidationError(
-                "Only .docx files are supported."
-            )
-        header = uploaded_file.read(261)
-        uploaded_file.seek(0)
-        kind = filetype.guess(header)
-        if kind is None or kind.mime != "application/zip":
-            raise serializers.ValidationError(
-                "File content does not match a valid .docx file."
-            )
-        content = uploaded_file.read()
-        uploaded_file.seek(0)
-        if not zipfile.is_zipfile(io.BytesIO(content)):
-            raise serializers.ValidationError(
-                "Only .docx files are supported."
-            )
+        check_docx_upload(uploaded_file)
         serializer.save(created_by=self.request.user)
 
 

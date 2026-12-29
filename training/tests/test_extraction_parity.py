@@ -17,10 +17,11 @@ from docx.enum.text import WD_COLOR_INDEX
 from docx.oxml import OxmlElement
 
 from detection.extraction import (
+    HIGHLIGHT_COLOR_TO_LABEL,
     extract_annotated_text,
     extract_document_structure,
 )
-from training.tasks import HIGHLIGHT_COLOR_TO_LABEL, _trim_spans
+from training.tasks import _trim_spans
 
 from .base import NetworkBlockerMixin
 

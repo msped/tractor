@@ -7,6 +7,12 @@ from pypdf import PdfReader
 
 logger = logging.getLogger(__name__)
 
+# What each highlight colour means in a training or control document.
+HIGHLIGHT_COLOR_TO_LABEL = {
+    "BRIGHT_GREEN": "THIRD_PARTY",
+    "TURQUOISE": "OPERATIONAL",
+}
+
 
 class _PositionCursor:
     """Tracks document position and accumulates full_text, enforcing the offset invariant.

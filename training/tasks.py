@@ -11,7 +11,10 @@ from django.conf import settings
 from django.utils import timezone
 
 from cases.models import Document
-from detection.extraction import extract_annotated_text
+from detection.extraction import (
+    HIGHLIGHT_COLOR_TO_LABEL,
+    extract_annotated_text,
+)
 from detection.models import Model
 
 from . import worker_memory
@@ -24,7 +27,6 @@ from .models import (
 from .spancat import (
     CUSTOM_NER_LABELS,
     DEFAULT_MAX_SPAN_TOKENS,
-    HIGHLIGHT_COLOR_TO_LABEL,
     TrainingStopped,
     build_pipeline,
     prepare_examples,
@@ -38,7 +40,6 @@ logger = logging.getLogger(__name__)
 # that what belongs to training itself stays in one place.
 __all__ = [
     "CUSTOM_NER_LABELS",
-    "HIGHLIGHT_COLOR_TO_LABEL",
     "TrainingStopped",
     "collect_training_data_detailed",
     "train_model",
