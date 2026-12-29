@@ -14,8 +14,10 @@ from cases.models import Document
 from detection.extraction import (
     HIGHLIGHT_COLOR_TO_LABEL,
     extract_annotated_text,
+    text_hash,
 )
 from detection.models import Model
+from evaluation.overlap import control_text_hashes
 
 from . import worker_memory
 from .models import (
@@ -61,7 +63,13 @@ _trim_spans = trim_spans
 
 
 def collect_training_data_detailed(source="both"):
-    """Collect labelled training examples from training documents and/or accepted case redactions."""
+    """Collect labelled training examples from training documents and/or accepted case redactions.
+
+    A document that's also in the control set is left out: a model scored on
+    text it has learned from would look better than it is.
+    """
+    control_hashes = control_text_hashes()
+    left_out = 0
     train_data = []
     training_docs_used = []
     case_docs_used = []
@@ -75,6 +83,9 @@ def collect_training_data_detailed(source="both"):
                     tdoc.original_file.path, HIGHLIGHT_COLOR_TO_LABEL
                 )
                 if not full_text:
+                    continue
+                if text_hash(full_text) in control_hashes:
+                    left_out += 1
                     continue
 
                 entities = _trim_spans(spans, full_text)
@@ -97,6 +108,9 @@ def collect_training_data_detailed(source="both"):
             text = doc.extracted_text
             if not text:
                 continue
+            if text_hash(text) in control_hashes:
+                left_out += 1
+                continue
 
             entities = []
             for redaction in doc.redactions.trainable():
@@ -114,6 +128,13 @@ def collect_training_data_detailed(source="both"):
             if entities:
                 train_data.append((text, {"entities": entities}))
                 case_docs_used.append(doc)
+
+    if left_out:
+        logger.info(
+            "Left %d document(s) out of training: they match a control "
+            "document.",
+            left_out,
+        )
 
     return train_data, training_docs_used, case_docs_used
 

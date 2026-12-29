@@ -1,10 +1,12 @@
 from rest_framework import mixins, viewsets
 from rest_framework.permissions import IsAdminUser
 
+from detection.extraction import text_hash
 from detection.uploads import check_docx_upload, refusal
 
 from .documents import UnreadableDocument, read_control_document
 from .models import ControlDocument
+from .overlap import reason_not_to_control
 from .serializers import ControlDocumentSerializer
 
 
@@ -37,8 +39,13 @@ class ControlDocumentViewSet(
             text, highlights = read_control_document(uploaded_file)
         except UnreadableDocument as e:
             raise refusal(str(e)) from e
+        digest = text_hash(text)
+        reason = reason_not_to_control(digest)
+        if reason:
+            raise refusal(reason)
         serializer.save(
             created_by=self.request.user,
+            text_hash=digest,
             extracted_text=text,
             highlights=highlights,
         )

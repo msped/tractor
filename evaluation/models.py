@@ -25,6 +25,16 @@ class ControlDocument(models.Model):
             "extracted text."
         ),
     )
+    text_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=(
+            "Identifies the text, to keep the document out of training. "
+            "Blank until it's first needed."
+        ),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     # Kept when the account goes: removing a person mustn't shrink the set
     # every model is scored on.
@@ -45,5 +55,6 @@ class ControlDocument(models.Model):
 
 # The text and highlights stay on the document itself, never in its history.
 auditlog.register(
-    ControlDocument, exclude_fields=["extracted_text", "highlights"]
+    ControlDocument,
+    exclude_fields=["extracted_text", "highlights", "text_hash"],
 )

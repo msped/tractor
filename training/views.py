@@ -6,7 +6,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from cases.models import Document
-from detection.uploads import check_docx_upload
+from detection.extraction import text_hash
+from detection.uploads import (
+    check_docx_upload,
+    read_highlighted_docx,
+    refusal,
+)
+from evaluation.overlap import IN_CONTROL_SET, control_text_hashes
 
 from .models import TrainingControl, TrainingDocument, TrainingRun
 from .serializers import (
@@ -37,8 +43,29 @@ class TrainingDocumentViewSet(viewsets.ModelViewSet):
             raise serializers.ValidationError(
                 "No file was provided in the request."
             )
+        serializer.save(
+            created_by=self.request.user,
+            text_hash=self._check_file(uploaded_file),
+        )
+
+    def perform_update(self, serializer):
+        uploaded_file = serializer.validated_data.get("original_file")
+        if uploaded_file is None:
+            serializer.save()
+            return
+        # The text belonged to the file being replaced. A run reads it again.
+        serializer.save(
+            text_hash=self._check_file(uploaded_file), extracted_text=""
+        )
+
+    def _check_file(self, uploaded_file):
+        """The hash of the file's text, having refused one that can't be used."""
         check_docx_upload(uploaded_file)
-        serializer.save(created_by=self.request.user)
+        text, _ = read_highlighted_docx(uploaded_file)
+        digest = text_hash(text)
+        if digest and digest in control_text_hashes():
+            raise refusal(IN_CONTROL_SET)
+        return digest
 
 
 class TrainingScheduleViewSet(viewsets.ModelViewSet):

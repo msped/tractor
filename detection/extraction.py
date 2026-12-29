@@ -1,3 +1,4 @@
+import hashlib
 import logging
 from dataclasses import dataclass
 
@@ -12,6 +13,17 @@ HIGHLIGHT_COLOR_TO_LABEL = {
     "BRIGHT_GREEN": "THIRD_PARTY",
     "TURQUOISE": "OPERATIONAL",
 }
+
+
+def text_hash(text):
+    """
+    A hash that's the same for two texts differing only in case or spacing,
+    or an empty string when there's no text to compare.
+    """
+    normalised = " ".join((text or "").split()).casefold()
+    if not normalised:
+        return ""
+    return hashlib.sha256(normalised.encode()).hexdigest()
 
 
 class _PositionCursor:

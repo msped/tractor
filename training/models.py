@@ -141,6 +141,16 @@ class TrainingDocument(models.Model):
     name = models.CharField(max_length=255)
     original_file = models.FileField(upload_to="training_docs/")
     extracted_text = models.TextField()
+    text_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=(
+            "Identifies the text, to keep the document out of the control "
+            "set. Blank until it's first needed, or if it can't be read."
+        ),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(
         "auth.User", related_name="training_docs", on_delete=models.CASCADE

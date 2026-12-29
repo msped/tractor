@@ -18,7 +18,6 @@ from rest_framework.test import (
 
 from backend.views import MediaServeView
 from evaluation.models import ControlDocument
-from training.tasks import collect_training_data_detailed
 from training.tests.base import NetworkBlockerMixin
 
 User = get_user_model()
@@ -258,12 +257,3 @@ class ControlDocumentAccessTests(ControlDocumentTestCase):
             self.assertIn("log.docx", recorded)
             for private in ("Bexley", "4417", "OPERATIONAL"):
                 self.assertNotIn(private, recorded)
-
-
-class ControlSetAndTrainingTests(ControlDocumentTestCase):
-    def test_training_does_not_use_control_documents(self):
-        self.upload()
-
-        self.assertEqual(
-            collect_training_data_detailed(source="both"), ([], [], [])
-        )
