@@ -22,7 +22,7 @@ _FILE_OWNERS = (
 )
 
 # Models whose files only administrators may download.
-_ADMIN_ONLY = (ControlDocument,)
+_ADMIN_ONLY = (TrainingDocument, ControlDocument)
 
 
 def _file_owner(path):
@@ -37,7 +37,8 @@ def _file_owner(path):
 class MediaServeView(APIView):
     """
     Serve media files (uploaded originals, export packages) to
-    authenticated users, and control documents to administrators only.
+    authenticated users, and training and control documents to
+    administrators only.
 
     In production Django does not serve MEDIA_URL itself and nginx proxies
     /media/ through to the backend, so without this view every FileField
