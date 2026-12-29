@@ -82,6 +82,24 @@ A model does well on documents it has learned from, so scoring it on one would m
 
 Tractor compares the text, ignoring spacing and capital letters. It can't recognise an edited copy, or a PDF of the same document, so keep those out of training yourself. It also can't tell that a model learned from a training document that has since been deleted.
 
+## Scoring a model
+
+Once there's a control set, the models list shows how each model does on it, in place of precision, recall and F1. Click **Score** next to a model to score it. Scoring runs in the background, and the figures appear when it finishes.
+
+| Figure | What it tells you |
+| --- | --- |
+| **Missed** | How much of the highlighted Operational Data the model didn't mark. |
+| **Highlights missed** | How many of the highlights it marked nothing in. This shows missed reference numbers that a long passage would otherwise hide. |
+| **Wrongly marked** | How much of what it marked isn't highlighted as Operational Data. This is extra work for reviewers. |
+
+Lower is better for all three. Only letters and digits are counted, so spaces and punctuation at the edge of a highlight make no difference.
+
+- **The figures aren't how accurate Tractor is.** They describe the trained model on its own. Another detector or a reviewer may still find text it missed, so use the figures to compare models.
+- **They cover Operational Data only.** Other detectors find third-party information. If the model marks third-party information as Operational Data, that counts as wrongly marked.
+- **A small set gives rough figures.** With 20 or 30 documents, a difference of a few highlights may not mean much.
+
+**Out of date** means the control set has changed since the model was scored. Score it again before comparing it with other models. **Scoring failed** has an info icon that says why. A model can't be scored while a training run is in progress.
+
 ## Using a new model
 
 A new model isn't used until you activate it.

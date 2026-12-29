@@ -47,6 +47,15 @@ It locks the `TrainingControl` row while it checks and writes, so a new run can'
 
 The Training page's banner shows a toast when the run it was watching ends failed or abandoned. It reads `latest_run` from the status endpoint, and compares it with the latest run when it started watching. A queued run stopped before it starts gets no row, so without that comparison the banner would announce an older run's failure. An abandoned run usually isn't marked until after the banner has stopped watching, so it rarely gets a toast; its history row turns red when the job marks it.
 
+## Scoring on the control set
+
+Runs can't be compared by their own scores, because each is measured on a different fifth of its own examples. `evaluation.tasks.score_model` runs any model over the control set instead. ADR-0008 records what is counted and why; `evaluation/scoring.py` does the counting.
+
+- **Which model.** It loads the model it was given from its own folder, not through `SpanCatModelManager`, which holds the active one. It uses the same device as document processing.
+- **Memory.** The worker drops its cached models first and restarts afterwards (`training/worker_memory.py`). `POST /models/<id>/score` returns 409 while a training run is live, and a score that was already queued when a run started is recorded as failed.
+- **Recording.** Each attempt is a `ModelScore` row with the raw counts per document and the control set's fingerprint. The figures are worked out from the counts when read. A score is out of date when its fingerprint isn't `ControlDocument.current_fingerprint()`.
+- **Failures.** `failure_reason` writes the reason from the exception's type. The exception isn't raised again and its message isn't logged, because it could quote a control document. A killed worker can't record anything, so a score older than the task time limit (`Q_CLUSTER["timeout"]`) is shown as failed.
+
 ## The training window
 
 SpanCat training runs on the CPU inside one of the django-q workers and peaks at about 16GB of RAM. Every worker also keeps the models it loaded while processing documents, about 3.6GB each on a GPU host. To stop a training run from running the host out of memory, document processing is held while a run is live, and the workers' memory is freed before training begins. This period is the **training window**. It's always on and has no setting.

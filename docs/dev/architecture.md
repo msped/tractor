@@ -28,13 +28,13 @@ tractor/
 ├── cases/                    # Cases, documents, redactions, review, export, retention
 ├── detection/                # Text extraction, detectors, detection pipeline, model loading
 ├── training/                 # SpanCat training: training documents, runs, the training window
-├── evaluation/               # The control set: documents no model is trained on
+├── evaluation/               # The control set, scoring models on it, the models API
 ├── authentication/           # Sign-in, Microsoft Entra ID, API keys
 ├── nginx/                    # Production reverse proxy configuration
 └── scripts/                  # Container entrypoint, SpanCat ceiling sweep
 ```
 
-`detection` never imports from `training`: `cases`, `training` and `evaluation` all build on it. `evaluation` is separate from `training` so that a training run can't pick up control documents by accident. The one thing it takes from `cases` is the data subject matching in `cases/identity.py`, which the span rules use.
+`detection` never imports from `training`: `cases`, `training` and `evaluation` all build on it. `evaluation` is separate from `training` so that a training run can't pick up control documents by accident. It also serves `/models`, because each model is listed with its score. The one thing it takes from `cases` is the data subject matching in `cases/identity.py`, which the span rules use.
 
 ## How a document moves through Tractor
 

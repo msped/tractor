@@ -71,9 +71,10 @@ The backend's REST API is served under `/api/`, except `/api/auth/`, which belon
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET, POST | `/models` | List or register models |
+| GET, POST | `/models` | List or register models. `control_score` is how each did on the control set, or null when there's no control set |
 | GET, PUT, PATCH, DELETE | `/models/<id>` | A model |
 | POST | `/models/<id>/set-active` | Make a model the active one |
+| POST | `/models/<id>/score` | Queue a score on the control set. Returns 400 when there are no control documents, and 409 while a training run is live or the model is already being scored |
 | GET, POST | `/training-docs` | List or upload training documents. One that's in the control set returns 400 |
 | GET, PUT, PATCH, DELETE | `/training-docs/<id>` | A training document |
 | GET, POST | `/control-docs` | List or upload control documents, each with its number of `operational_highlights` and `third_party_highlights`. A file that can't be read as a Word file, or whose text is already in the control set or has been used for training, returns 400 |
