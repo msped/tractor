@@ -115,6 +115,25 @@ describe('<TrainingUpload />', () => {
     });
   });
 
+  it('names a refused file, and still refreshes the list for the rest', () => {
+    const reason = "This document is in the control set, so models can't be trained on it.";
+    cy.intercept('POST', '/api/training-docs', (req) => {
+      const refuse = req.body.includes('control.docx');
+      req.reply(refuse ? { statusCode: 400, body: { detail: reason } } : { statusCode: 201 });
+    });
+    const onUploadStub = cy.stub().as('onUpload');
+    cy.fullMount(<TrainingUpload unprocessedDocsCount={0} onUpload={onUploadStub} />, mountOpts);
+
+    cy.get('input[type="file"]').selectFile([
+      { contents: Cypress.Buffer.from('a'), fileName: 'new.docx' },
+      { contents: Cypress.Buffer.from('b'), fileName: 'control.docx' }
+    ], { force: true });
+
+    cy.contains('1 of 2 document(s) not uploaded.').should('be.visible');
+    cy.contains('[role="alert"]', 'control.docx').should('contain', reason);
+    cy.get('@onUpload').should('have.been.calledOnce');
+  });
+
   context('Drag and Drop', () => {
     it('handles dragenter and dragleave on the upload button', () => {
       cy.fullMount(<TrainingUpload unprocessedDocsCount={0} />, mountOpts);

@@ -3,7 +3,7 @@
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Typography, Paper } from '@mui/material';
-import { DocxDropzone } from '@/components/DocxDropzone';
+import { DocxUpload } from '@/components/DocxUpload';
 import { uploadTrainingDoc, runManualTraining } from '@/services/trainingService';
 import toast from 'react-hot-toast';
 import { toastError } from '@/api/toastError';
@@ -26,19 +26,6 @@ function runScope(unprocessed, total) {
 export const TrainingUpload = ({ onUpload, unprocessedDocsCount, totalDocsCount }) => {
     const router = useRouter();
 
-    const handleFiles = async (docxFiles) => {
-        const toastId = toast.loading(`Uploading ${docxFiles.length} document(s)...`);
-        const uploadPromises = docxFiles.map(file => uploadTrainingDoc(file));
-
-        try {
-            await Promise.all(uploadPromises);
-            toast.success(`${docxFiles.length} document(s) uploaded successfully.`, { id: toastId });
-            if (onUpload) onUpload();
-        } catch (error) {
-            toastError(error, 'Upload failed. Please try again.', { id: toastId });
-        }
-    };
-
     const handleRunTraining = async () => {
         const toastId = toast.loading("Starting training process...");
         try {
@@ -53,7 +40,7 @@ export const TrainingUpload = ({ onUpload, unprocessedDocsCount, totalDocsCount 
     return (
         <Paper sx={{ p: 3, mb: 4 }}>
             <Typography variant="h6" gutterBottom>Upload Training Document (.docx)</Typography>
-            <DocxDropzone onFiles={handleFiles} />
+            <DocxUpload uploadFile={uploadTrainingDoc} onUpload={onUpload} />
 
             <Button
                 variant="contained"

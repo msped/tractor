@@ -53,9 +53,11 @@ export default function ControlSetPage() {
                         Keep these documents out of training
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                        Don&apos;t upload a control document as a training document, or complete it
-                        as a case document. A model does well on documents it has learned from, so
-                        its result would look better than it is.
+                        A model does well on documents it has learned from, so its result would
+                        look better than it is. Tractor refuses a document that&apos;s already been
+                        used for training, and training leaves out any document that&apos;s in the
+                        control set. It compares the text, so it can&apos;t recognise an edited copy
+                        or a PDF of the same document. Keep those out of training yourself.
                     </Typography>
                 </CardContent>
             </Card>
