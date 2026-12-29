@@ -17,8 +17,10 @@ import {
     TableRow,
     TableCell,
     IconButton,
+    Tooltip,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
+import ListAltIcon from '@mui/icons-material/ListAlt';
 import { useSession } from "@/contexts/SessionContext";
 import { getModels, setActiveModel, scoreModel, scoreAllModels, deleteModel } from '@/services/trainingService';
 import { ActivateModelDialog } from '@/components/ActivateModelDialog';
@@ -31,6 +33,7 @@ import {
     isScoreNeeded,
     isScoring,
 } from '@/components/ControlScore';
+import { ModelScoreDialog } from '@/components/ModelScoreDialog';
 import { formatScore } from '@/utils/formatScore';
 import toast from 'react-hot-toast';
 import { toastError } from '@/api/toastError';
@@ -57,6 +60,7 @@ export const ModelManagementCard = () => {
     const [isRequestingAll, setIsRequestingAll] = useState(false);
     const [confirmDeleteModel, setConfirmDeleteModel] = useState(null);
     const [confirmActivation, setConfirmActivation] = useState(null);
+    const [shownScore, setShownScore] = useState(null);
     const [showAll, setShowAll] = useState(false);
 
     const handleSetActive = async (modelId, options) => {
@@ -136,6 +140,7 @@ export const ModelManagementCard = () => {
             confirmLabel="Delete"
             confirmColor="error"
         />
+        <ModelScoreDialog model={shownScore} onClose={() => setShownScore(null)} />
         <ActivateModelDialog
             comparison={confirmActivation?.comparison}
             onClose={() => setConfirmActivation(null)}
@@ -211,6 +216,17 @@ export const ModelManagementCard = () => {
                                             )}
                                             <TableCell>
                                                 <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1 }}>
+                                                    {model.control_score?.figures && (
+                                                        <Tooltip title="Figures for each document">
+                                                            <IconButton
+                                                                aria-label="figures for each document"
+                                                                onClick={() => setShownScore(model)}
+                                                                size="small"
+                                                            >
+                                                                <ListAltIcon />
+                                                            </IconButton>
+                                                        </Tooltip>
+                                                    )}
                                                     {hasControlSet && (
                                                         <ScoreButton
                                                             score={model.control_score}

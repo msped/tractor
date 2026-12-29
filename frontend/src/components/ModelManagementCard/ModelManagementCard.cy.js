@@ -625,6 +625,48 @@ describe('<ModelManagementCard />', () => {
             });
         });
 
+        it("shows a model's figures for each document", () => {
+            const long = 'model_training_docs_20261019_173356';
+            cy.viewport(1100, 800);
+            cy.intercept('GET', '**/models', withScores(
+                { status: 'succeeded', figures: figures({ out_of_date: true }) },
+            ).map((model) => ({ ...model, name: model.id === 'model-1' ? long : model.name })));
+            cy.intercept('GET', '**/models/model-1/score', {
+                ...figures({ out_of_date: true }),
+                scored_at: '2026-12-29T22:35:00Z',
+                documents: [
+                    { id: 'a', name: 'control-oel-07.docx', missed: 0.4812, highlights_missed: 12, highlights: 80, wrongly_marked: 0.31 },
+                    { id: 'b', name: 'control-oel-02.docx', missed: null, highlights_missed: 0, highlights: 0, wrongly_marked: 1 },
+                ],
+            });
+            cy.fullMount(<ModelManagementCard />, mountOpts);
+
+            cy.contains('tr', 'Redaction Model v2').find('button[aria-label="figures for each document"]').should('not.exist');
+            cy.contains('tr', long).find('button[aria-label="figures for each document"]').click();
+
+            cy.get('[role="dialog"]').within(() => {
+                cy.contains(long).should('be.visible');
+                cy.contains('Scored 29/12/2026').should('be.visible');
+                cy.contains('Out of date').should('be.visible');
+                cy.get('tbody tr').then(($rows) => [...$rows].map((row) => [...row.cells].map((cell) => cell.innerText)))
+                    .should('deep.equal', [
+                        ['control-oel-07.docx', '48.12%', '12 of 80', '31.00%'],
+                        ['control-oel-02.docx', 'N/A', '0 of 0', '100.00%'],
+                    ]);
+            });
+            cy.contains('button', 'Close').click();
+            cy.get('[role="dialog"]').should('not.exist');
+        });
+
+        it("says so when a model's figures can't be fetched", () => {
+            mountWith({ status: 'succeeded', figures: figures() });
+            cy.intercept('GET', '**/models/model-1/score', { statusCode: 500 });
+
+            cy.get('button[aria-label="figures for each document"]').click();
+
+            cy.get('[role="dialog"]').contains("Failed to fetch the model's figures.").should('be.visible');
+        });
+
         it('scores every model that needs it with one click', () => {
             const scored = { status: 'succeeded', figures: figures() };
             const outOfDate = { status: 'succeeded', figures: figures({ out_of_date: true }) };

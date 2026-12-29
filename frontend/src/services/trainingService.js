@@ -26,6 +26,15 @@ export const setActiveModel = async (modelId, { confirm = false } = {}) => {
     }
 };
 
+export const getModelScore = async (modelId) => {
+    try {
+        const response = await apiClient.get(`/models/${modelId}/score`);
+        return response.data;
+    } catch (error) {
+        throwApiError(error, "Failed to fetch the model's figures. Please try again.");
+    }
+};
+
 export const scoreModel = async (modelId) => {
     try {
         const response = await apiClient.post(`/models/${modelId}/score`, {});
