@@ -547,6 +547,51 @@ describe('<ModelManagementCard />', () => {
             });
         });
 
+        it('scores every model that needs it with one click', () => {
+            const scored = { status: 'succeeded', figures: figures() };
+            const outOfDate = { status: 'succeeded', figures: figures({ out_of_date: true }) };
+            let scores = [scored, outOfDate, {}];
+            cy.intercept('GET', '**/models', (req) => req.reply(withScores(...scores)));
+            cy.intercept('POST', '**/models/score', (req) => {
+                scores = [scored, { ...outOfDate, status: 'queued' }, { status: 'queued' }];
+                req.reply({ statusCode: 202, body: { queued: 2 } });
+            }).as('scoreAll');
+            cy.viewport(1100, 800);
+            cy.fullMount(<ModelManagementCard />, mountOpts);
+
+            cy.contains('button', 'Score all (2)').should('be.visible');
+            cy.get('table').then(($table) => {
+                const { top } = $table[0].getBoundingClientRect();
+                cy.contains('button', 'Score all (2)').click();
+                cy.wait('@scoreAll');
+
+                cy.contains('button', 'Score all').should('not.exist');
+                cy.get('tbody').find('button:contains("Scoring…")').should('have.length', 2);
+                cy.get('table').should(($after) => {
+                    expect($after[0].getBoundingClientRect().top).to.equal(top);
+                });
+            });
+        });
+
+        it('counts models hidden behind Show more, and leaves out any being scored', () => {
+            const models = mockModels6.map((model, i) => ({
+                ...model,
+                control_score: { status: i === 0 ? 'running' : null, error: '', figures: null },
+            }));
+            cy.intercept('GET', '**/models', models);
+            cy.fullMount(<ModelManagementCard />, mountOpts);
+
+            cy.contains('button', 'Score all (5)').should('be.visible');
+        });
+
+        it('has no Score all button for a single model', () => {
+            const scored = { status: 'succeeded', figures: figures() };
+            mountWith(scored, scored, {});
+
+            cy.contains('tr', 'Redaction Model v3').contains('button', 'Score').should('be.visible');
+            cy.contains('button', 'Score all').should('not.exist');
+        });
+
         it('says why a score was refused', () => {
             mountWith();
             const detail = 'A training run is in progress. Score the model once it finishes.';

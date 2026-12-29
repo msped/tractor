@@ -13,6 +13,9 @@ export const isScoring = (score) => ['queued', 'running'].includes(score?.status
  */
 const needsScore = (score) => !score.figures || score.figures.out_of_date;
 
+/** Whether a model should be scored, and isn't being already. */
+export const isScoreNeeded = (score) => !!score && needsScore(score) && !isScoring(score);
+
 /** What an administrator needs to know before trusting the figures. */
 export const ControlScoreStatus = ({ score }) => {
     if (!needsScore(score)) return null;

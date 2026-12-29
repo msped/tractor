@@ -20,13 +20,14 @@ import {
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { useSession } from "@/contexts/SessionContext";
-import { getModels, setActiveModel, scoreModel, deleteModel } from '@/services/trainingService';
+import { getModels, setActiveModel, scoreModel, scoreAllModels, deleteModel } from '@/services/trainingService';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import {
     CONTROL_SCORE_HEADINGS,
     ControlScoreCells,
     ControlScoreStatus,
     ScoreButton,
+    isScoreNeeded,
     isScoring,
 } from '@/components/ControlScore';
 import { formatScore } from '@/utils/formatScore';
@@ -52,6 +53,7 @@ export const ModelManagementCard = () => {
     );
     const [isSubmitting, setIsSubmitting] = useState(null);
     const [requestingScore, setRequestingScore] = useState(null);
+    const [isRequestingAll, setIsRequestingAll] = useState(false);
     const [confirmDeleteModel, setConfirmDeleteModel] = useState(null);
     const [showAll, setShowAll] = useState(false);
 
@@ -80,6 +82,18 @@ export const ModelManagementCard = () => {
         }
     };
 
+    const handleScoreAll = async () => {
+        setIsRequestingAll(true);
+        try {
+            await scoreAllModels();
+        } catch (e) {
+            toastError(e, 'Failed to score models.');
+        } finally {
+            await mutate();
+            setIsRequestingAll(false);
+        }
+    };
+
     const handleDeleteConfirm = async () => {
         const modelId = confirmDeleteModel.id;
         setConfirmDeleteModel(null);
@@ -97,6 +111,8 @@ export const ModelManagementCard = () => {
 
     // The server sends a control score for every model once there's a control set.
     const hasControlSet = !!models?.some((model) => model.control_score);
+    // Counts models hidden behind Show more too, since they're scored as well.
+    const toScoreCount = models?.filter((model) => isScoreNeeded(model.control_score)).length ?? 0;
     const scoreHeadings = hasControlSet ? CONTROL_SCORE_HEADINGS : ['Precision', 'Recall', 'F1 Score'];
 
     const displayedModels = models && !showAll ? models.slice(0, INITIAL_DISPLAY_COUNT) : models;
@@ -114,9 +130,24 @@ export const ModelManagementCard = () => {
         />
         <Card>
             <CardContent>
-                <Typography variant="h6" component="h2" gutterBottom>
-                    Active Redaction Model
-                </Typography>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <Typography variant="h6" component="h2" gutterBottom>
+                        Active Redaction Model
+                    </Typography>
+                    {/* With only one to score, its own button does the same. */}
+                    {toScoreCount > 1 && (
+                        <Button
+                            variant="outlined"
+                            size="small"
+                            onClick={handleScoreAll}
+                            loading={isRequestingAll}
+                            loadingPosition="start"
+                            sx={{ minWidth: 130, whiteSpace: 'nowrap' }}
+                        >
+                            Score all ({toScoreCount})
+                        </Button>
+                    )}
+                </Box>
                 <Typography color="text.secondary" variant='body2' sx={{ mb: 3 }}>
                     Select the trained SpanCat model to use for OPERATIONAL entity detection. GLiNER handles THIRD_PARTY entities automatically.
                 </Typography>

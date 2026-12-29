@@ -27,6 +27,15 @@ export const scoreModel = async (modelId) => {
     }
 };
 
+export const scoreAllModels = async () => {
+    try {
+        const response = await apiClient.post(`/models/score`, {});
+        return response.data;
+    } catch (error) {
+        throwApiError(error, 'Failed to score models. Please try again.');
+    }
+};
+
 export const deleteModel = async (modelId) => {
     try {
         await apiClient.delete(`/models/${modelId}`);
