@@ -35,6 +35,9 @@ Enter the case details:
 - **Data subject name**: the person the documents are about.
 - **Data subject date of birth** (optional): used with the name to keep the data subject's own details visible, and to work out the retention date for a minor.
 
+!!! tip
+    Enter the date of birth whenever you know it, especially for a child: without it, the retention date is worked out as if they were an adult, so the case comes up for deletion too early. If you don't know it, leave it blank. Don't enter a placeholder such as 01/01/1800.
+
 Click **Create Case** to open the new case's page.
 
 ## Adding Documents

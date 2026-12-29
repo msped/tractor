@@ -2019,6 +2019,13 @@ class RoleDependentFieldRuleTests(
                     _JANE_SUSPECT,
                 ),
             ),
+            "a placeholder date of birth and only a shared surname": (
+                ("Joe Bloggs", date(1990, 1, 2)),
+                (
+                    "BLOGGS, Mary / Person reporting / DOB: 01/01/1800",
+                    _JANE_SUSPECT,
+                ),
+            ),
             "a date of birth that cannot be read": (
                 ("Joe Bloggs", date(1990, 1, 2)),
                 (
@@ -2069,6 +2076,8 @@ class RoleDependentFieldRuleTests(
             # A partial name with a matching date of birth is the data
             # subject (the identity matcher's rule).
             "BLOGGS, J / Person reporting / DOB: 2 January 1990",
+            # A placeholder for an unknown date of birth, so the name decides.
+            "BLOGGS, Joe / Person reporting / DOB: 01/01/1800 (226)",
         ):
             with self.subTest(person_line):
                 text = _occurrence_report(person_line, _JANE_SUSPECT)

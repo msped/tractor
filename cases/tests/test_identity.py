@@ -141,6 +141,43 @@ class MatchPersonDobTests(SimpleTestCase):
             IdentityMatch.MATCH,
         )
 
+    def test_placeholder_dob_in_the_document_falls_back_to_the_name(self):
+        """A source system's stand-in for "not known" refutes nobody."""
+        for placeholder in (date(1800, 1, 1), date(1900, 1, 1)):
+            for name, expected in (
+                ("Joe Bloggs", IdentityMatch.MATCH),
+                ("Bloggs", IdentityMatch.AMBIGUOUS),
+                ("Jane Smith", IdentityMatch.NO_MATCH),
+            ):
+                with self.subTest(placeholder=placeholder, name=name):
+                    self.assertIs(
+                        match_person(
+                            name, placeholder, ds_name=DS_NAME, ds_dob=DS_DOB
+                        ),
+                        expected,
+                    )
+
+    def test_shared_placeholder_dob_does_not_resolve_an_ambiguous_name(self):
+        """Two unknown dates of birth agreeing says nothing about identity."""
+        placeholder = date(1800, 1, 1)
+        self.assertIs(
+            match_person(
+                "Bloggs", placeholder, ds_name=DS_NAME, ds_dob=placeholder
+            ),
+            IdentityMatch.AMBIGUOUS,
+        )
+
+    def test_early_but_real_dob_still_refutes(self):
+        self.assertIs(
+            match_person(
+                "Joe Bloggs",
+                date(1900, 1, 2),
+                ds_name=DS_NAME,
+                ds_dob=DS_DOB,
+            ),
+            IdentityMatch.NO_MATCH,
+        )
+
 
 class NameTokensTests(SimpleTestCase):
     def test_order_free(self):
@@ -190,6 +227,10 @@ class MatchesDobTextTests(SimpleTestCase):
 
     def test_no_stored_dob_never_matches(self):
         self.assertFalse(matches_dob_text("01/01/1990", None))
+
+    def test_stored_placeholder_never_matches(self):
+        """Anyone's unknown date of birth prints as the same placeholder."""
+        self.assertFalse(matches_dob_text("01/01/1800", date(1800, 1, 1)))
 
     def test_blank_text_never_matches(self):
         self.assertFalse(matches_dob_text("", DS_DOB))
@@ -275,6 +316,11 @@ class FindIdentityOccurrencesTests(SimpleTestCase):
         text = "DOB recorded as 02/03/1988 on the file."
 
         self.assertEqual(self.matched(text, ds_dob=DS_DOB), [])
+
+    def test_ignores_a_stored_placeholder_dob(self):
+        text = "DOB recorded as 01/01/1800 on the file."
+
+        self.assertEqual(self.matched(text, ds_dob=date(1800, 1, 1)), [])
 
     def test_ignores_a_date_embedded_in_a_longer_number(self):
         text = "Reference 101/01/19901 on the file."

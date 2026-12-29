@@ -23,6 +23,9 @@ The data subject's own information stays visible in the disclosure, so Tractor m
 - **Their name and date of birth**, where they match what's recorded on the case, are marked and accepted automatically.
 - **Their other details**, such as a phone number or address in the same table row or paragraph as their name, are suggested as Data Subject Information, with the reason shown on the card: for example, *In the same table row as "BLOGGS, Joe", which matches the name recorded on this case.* Accept it if it's theirs. If it's someone else's, choose **Accept as Third-Party PII**. You can't mark the document complete until you've decided.
 
+!!! warning
+    Names are matched on the full name, so someone else in a document with exactly the same name as the data subject can be marked as them. In an occurrence report, Tractor also compares the date of birth on each person's line when it works out whether the data subject reported the incident. It can't do that if the line shows a placeholder such as 01/01/1800, or if the case has no date of birth. If two people share the data subject's name, check whose details are being disclosed.
+
 When Tractor can't tell whose a detail is, for example in a row that names two people, it treats it as third-party information, so it's withheld rather than wrongly disclosed. Once you mark a detail as Third-Party PII, Tractor won't suggest it as the data subject's again in that case.
 
 If other text belongs to the data subject, mark it yourself: use **Reject as Data Subject** on a suggestion, or highlight the text with the **DS Info** tool. Data Subject Information is disclosed rather than redacted, and it propagates to matching text across all documents in the case.

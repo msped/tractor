@@ -12,7 +12,7 @@ the data subject discloses someone else's details.
 """
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 
 # Date formats a document might print the data subject's date of birth in.
@@ -27,6 +27,11 @@ _DOB_FORMATS = [
     "%-d %B %Y",
     "%-d %b %Y",
 ]
+
+# Source systems that insist on a date of birth print a stand-in such as
+# 01/01/1800 or 01/01/1900 when it isn't known.  Nobody alive was born this
+# early, so any date up to here means "unknown", not a birthday.
+_LATEST_PLACEHOLDER_DOB = date(1900, 1, 1)
 
 # Dropped before comparison so "Mr John Doe" still matches "John Doe".  Only
 # ever dropped when at least one other token survives, since any of these can
@@ -82,6 +87,13 @@ def _match_name(name, ds_name):
     return IdentityMatch.NO_MATCH
 
 
+def _known_dob(dob):
+    """*dob*, or None when it is missing or a placeholder for "unknown"."""
+    if dob is None or dob <= _LATEST_PLACEHOLDER_DOB:
+        return None
+    return dob
+
+
 def match_person(name, dob=None, *, ds_name, ds_dob=None):
     """
     Decide whether a candidate person is the case's data subject.
@@ -95,9 +107,11 @@ def match_person(name, dob=None, *, ds_name, ds_dob=None):
     similar names and different dates of birth are different people, which is
     the whole point of checking it.  A date of birth alone never establishes
     identity: if the names do not overlap at all, agreeing dates are a
-    coincidence between two different people.
+    coincidence between two different people.  A placeholder such as 01/01/1800
+    counts as no date of birth at all, on either side, so the name decides.
     """
     verdict = _match_name(name, ds_name)
+    dob, ds_dob = _known_dob(dob), _known_dob(ds_dob)
 
     if dob is None or ds_dob is None:
         return verdict
@@ -134,6 +148,7 @@ def matches_dob_text(text, ds_dob):
     Covers a span that is the date itself rather than a person, in any of the
     formats a source system might print.
     """
+    ds_dob = _known_dob(ds_dob)
     if not ds_dob or not text or not text.strip():
         return False
 
@@ -220,6 +235,7 @@ def _name_occurrences(text, ds_name):
 
 def _dob_occurrences(text, ds_dob):
     """Every printing of the data subject's date of birth in *text*."""
+    ds_dob = _known_dob(ds_dob)
     if not ds_dob:
         return []
 
