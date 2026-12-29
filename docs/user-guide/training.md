@@ -98,6 +98,8 @@ Lower is better for all three. Only letters and digits are counted, so spaces an
 - **They cover Operational Data only.** Other detectors find third-party information. If the model marks third-party information as Operational Data, that counts as wrongly marked.
 - **A small set gives rough figures.** With 20 or 30 documents, a difference of a few highlights may not mean much.
 
+To see which documents a model struggles with, click the list icon in its row. It shows the three figures for each control document, those with the most missed first.
+
 The **Score** button goes once a model has up-to-date figures, because scoring it again would give the same ones.
 
 **Out of date** means the control set has changed since the model was scored. Click **Score again**, or **Score all**, before comparing it with other models. **Scoring failed** has an info icon that says why. A model can't be scored while a training run is in progress.
