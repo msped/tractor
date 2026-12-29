@@ -464,41 +464,86 @@ describe('<ModelManagementCard />', () => {
             });
         });
 
-        it('marks a score from an earlier control set as out of date', () => {
-            mountWith({ status: 'succeeded', figures: figures({ out_of_date: true }) }, { status: 'succeeded', figures: figures() });
+        it('offers no score when the figures are up to date', () => {
+            mountWith({ status: 'succeeded', figures: figures() });
 
-            cy.contains('tr', 'Redaction Model v1').contains('Out of date').should('be.visible');
-            cy.contains('tr', 'Redaction Model v2').contains('Out of date').should('not.exist');
+            cy.contains('tr', 'Redaction Model v1').within(() => {
+                cy.contains('36.59%').should('be.visible');
+                cy.contains('button', 'Score').should('not.exist');
+                cy.contains('button', 'Set Active').should('be.visible');
+            });
         });
 
-        it('shows why scoring failed, and keeps the earlier figures', () => {
-            mountWith({ status: 'failed', error: 'Ran out of memory.', figures: figures() });
+        it('marks a score from an earlier control set as out of date, to score again', () => {
+            mountWith({ status: 'succeeded', figures: figures({ out_of_date: true }) });
+
+            cy.contains('tr', 'Redaction Model v1').within(() => {
+                cy.contains('Out of date').should('be.visible');
+                cy.contains('button', 'Score again').should('not.be.disabled');
+            });
+        });
+
+        it('shows why scoring failed, and offers to try again', () => {
+            mountWith({ status: 'failed', error: 'Ran out of memory.' });
 
             cy.contains('tr', 'Redaction Model v1').within(() => {
                 cy.contains('Scoring failed').should('be.visible');
-                cy.contains('36.59%').should('be.visible');
+                cy.contains('button', 'Score').should('not.be.disabled');
                 cy.get('button[aria-label="Why: Ran out of memory."]').trigger('mouseover');
             });
             cy.get('[role="tooltip"]').should('contain', 'Ran out of memory.');
         });
 
-        it('scores a model and shows the figures when they are ready', () => {
-            mountWith();
-            cy.intercept('POST', '**/models/model-2/score', { statusCode: 202, body: {} }).as('score');
-            let finished = false;
-            cy.intercept('GET', '**/models', (req) => req.reply(withScores(
-                {}, finished ? { status: 'succeeded', figures: figures() } : { status: 'running' },
-            ))).as('refresh');
+        it('keeps every row the same height, whatever its score', () => {
+            const outOfDate = { status: 'succeeded', figures: figures({ out_of_date: true }) };
+            const scores = [
+                outOfDate,
+                { ...outOfDate, status: 'running' },
+                { ...outOfDate, status: 'failed', error: 'Ran out of memory.' },
+                { status: 'succeeded', figures: figures() },
+                { status: 'running' },
+            ];
+            cy.viewport(1100, 800);
+            cy.intercept('GET', '**/models', scores.map((score, i) => ({
+                ...mockModels[0],
+                id: `model-${i}`,
+                name: `model_training_docs_20261019_17335${i}`,
+                is_active: i === 0,
+                control_score: { error: '', figures: null, ...score },
+            })));
+            cy.fullMount(<ModelManagementCard />, mountOpts);
 
-            cy.contains('tr', 'Redaction Model v2').contains('button', 'Score').click();
+            cy.get('tbody tr').should('have.length', scores.length).then(($rows) => {
+                const heights = [...$rows].map((row) => Math.round(row.getBoundingClientRect().height));
+                expect(new Set(heights).size, heights.join(', ')).to.equal(1);
+            });
+        });
 
-            cy.wait('@score');
-            cy.contains('tr', 'Redaction Model v2').within(() => {
-                cy.contains('Scoring…').should('be.visible');
-                cy.contains('button', 'Score').should('be.disabled').then(() => { finished = true; });
-                cy.contains('36.59%', { timeout: 8000 }).should('be.visible');
-                cy.contains('Scoring…').should('not.exist');
-                cy.contains('button', 'Score').should('not.be.disabled');
+        it('scores a model without moving the table, then shows its figures', () => {
+            const name = 'model_training_docs_20261019_173356';
+            const listing = (score) => withScores({}, score).map((model, i) => (i === 1 ? { ...model, name } : model));
+            const height = () => cy.contains('tr', name).then(($row) => $row[0].getBoundingClientRect().height);
+            cy.viewport(1280, 800);
+            let score = {};
+            cy.intercept('GET', '**/models', (req) => req.reply(listing(score)));
+            cy.intercept('POST', '**/models/model-2/score', (req) => {
+                score = { status: 'running' };
+                req.reply({ statusCode: 202, body: {} });
+            });
+            cy.fullMount(<ModelManagementCard />, mountOpts);
+
+            cy.contains('tr', name).contains('button', 'Score').should('be.visible');
+            height().then((before) => {
+                cy.contains('tr', name).contains('button', 'Score').click();
+                cy.contains('tr', name).contains('button', 'Scoring…').should('be.disabled');
+                // Only the model being scored is busy.
+                cy.contains('tr', name).contains('button', 'Set Active').should('not.be.disabled');
+                cy.contains('tr', 'Redaction Model v3').contains('button', 'Score').should('not.be.disabled');
+                height().should('equal', before);
+                cy.then(() => { score = { status: 'succeeded', figures: figures() }; });
+                cy.contains('tr', name).contains('36.59%', { timeout: 8000 }).should('be.visible');
+                cy.contains('tr', name).contains('button', /Scor/).should('not.exist');
+                height().should('equal', before);
             });
         });
 

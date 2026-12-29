@@ -26,6 +26,7 @@ import {
     CONTROL_SCORE_HEADINGS,
     ControlScoreCells,
     ControlScoreStatus,
+    ScoreButton,
     isScoring,
 } from '@/components/ControlScore';
 import { formatScore } from '@/utils/formatScore';
@@ -35,6 +36,8 @@ import { toastError } from '@/api/toastError';
 const INITIAL_DISPLAY_COUNT = 5;
 
 const SCORING_REFRESH_MS = 3000;
+// Room for a chip under a long name, so a row stays put as its score changes.
+const SCORED_ROW_HEIGHT = 72;
 
 export const ModelManagementCard = () => {
     const { session } = useSession();
@@ -48,6 +51,7 @@ export const ModelManagementCard = () => {
         }
     );
     const [isSubmitting, setIsSubmitting] = useState(null);
+    const [requestingScore, setRequestingScore] = useState(null);
     const [confirmDeleteModel, setConfirmDeleteModel] = useState(null);
     const [showAll, setShowAll] = useState(false);
 
@@ -65,15 +69,14 @@ export const ModelManagementCard = () => {
     };
 
     const handleScore = async (modelId) => {
-        setIsSubmitting(modelId);
+        setRequestingScore(modelId);
         try {
             await scoreModel(modelId);
-            toast.success('Scoring started.');
         } catch (e) {
             toastError(e, 'Failed to score model.');
         } finally {
             await mutate();
-            setIsSubmitting(null);
+            setRequestingScore(null);
         }
     };
 
@@ -143,9 +146,9 @@ export const ModelManagementCard = () => {
                                 </TableHead>
                                 <TableBody>
                                     {displayedModels.map((model) => (
-                                        <TableRow key={model.id}>
+                                        <TableRow key={model.id} sx={hasControlSet ? { height: SCORED_ROW_HEIGHT } : undefined}>
                                             <TableCell>
-                                                <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                                                <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1, rowGap: 0.25 }}>
                                                     <Typography variant="subtitle2" component="span">{model.name}</Typography>
                                                     {model.is_active && <Chip label="Active" color="success" size="small" />}
                                                     {model.control_score && <ControlScoreStatus score={model.control_score} />}
@@ -162,22 +165,20 @@ export const ModelManagementCard = () => {
                                                 </>
                                             )}
                                             <TableCell>
-                                                <Box sx={{ display: 'flex', gap: 1 }}>
+                                                <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1 }}>
                                                     {hasControlSet && (
-                                                        <Button
-                                                            variant="outlined"
+                                                        <ScoreButton
+                                                            score={model.control_score}
+                                                            isRequesting={requestingScore === model.id}
                                                             onClick={() => handleScore(model.id)}
-                                                            disabled={isScoring(model.control_score) || isSubmitting !== null}
-                                                            size="small"
-                                                        >
-                                                            Score
-                                                        </Button>
+                                                        />
                                                     )}
                                                     <Button
                                                         variant="contained"
                                                         onClick={() => handleSetActive(model.id)}
                                                         disabled={model.is_active || isSubmitting !== null}
                                                         size="small"
+                                                        sx={{ whiteSpace: 'nowrap' }}
                                                     >
                                                         {isSubmitting === model.id ? <CircularProgress color="inherit" size={20} /> : 'Set Active'}
                                                     </Button>
