@@ -19,7 +19,7 @@ from .documents import UnreadableDocument, read_control_document
 from .models import ControlDocument, ModelScore
 from .overlap import reason_not_to_control
 from .serializers import ControlDocumentSerializer, ScoredModelSerializer
-from .tasks import EMPTY_SET, queue_score
+from .tasks import EMPTY_SET, queue_scores
 
 
 class ControlDocumentViewSet(
@@ -125,6 +125,25 @@ class ModelSetActiveView(APIView):
         return Response(status=status.HTTP_200_OK)
 
 
+def _reason_not_to_score():
+    """The response when no model can be scored just now, or None."""
+    if not ControlDocument.objects.exists():
+        return Response(
+            {"detail": EMPTY_SET}, status=status.HTTP_400_BAD_REQUEST
+        )
+    # Both need the server's memory.
+    if TrainingControl.get().is_running:
+        return _conflict(
+            "A training run is in progress. Models can be scored once it "
+            "finishes."
+        )
+    return None
+
+
+def _conflict(reason):
+    return Response({"detail": reason}, status=status.HTTP_409_CONFLICT)
+
+
 class ModelScoreView(GenericAPIView):
     """Queue a score for a model on the control set."""
 
@@ -134,28 +153,38 @@ class ModelScoreView(GenericAPIView):
 
     def post(self, request, pk, *args, **kwargs):
         model = self.get_object()
-        if not ControlDocument.objects.exists():
-            return Response(
-                {"detail": EMPTY_SET}, status=status.HTTP_400_BAD_REQUEST
-            )
-        # Both need the server's memory.
-        if TrainingControl.get().is_running:
-            return self._conflict(
-                "A training run is in progress. Score the model once it "
-                "finishes."
-            )
-        latest = model.control_scores.first()
-        if latest and latest.outcome[0] in (
-            ModelScore.Status.QUEUED,
-            ModelScore.Status.RUNNING,
-        ):
-            return self._conflict("This model is already being scored.")
+        refused = _reason_not_to_score()
+        if refused:
+            return refused
+        if ModelScore.is_live_for(model):
+            return _conflict("This model is already being scored.")
 
-        queue_score(model)
+        queue_scores([model])
         return Response(
             self.get_serializer(model).data, status=status.HTTP_202_ACCEPTED
         )
 
-    @staticmethod
-    def _conflict(reason):
-        return Response({"detail": reason}, status=status.HTTP_409_CONFLICT)
+
+class ScoreAllModelsView(APIView):
+    """Queue a score for every model without an up-to-date one."""
+
+    permission_classes = [IsAdminUser]
+
+    def post(self, request, *args, **kwargs):
+        refused = _reason_not_to_score()
+        if refused:
+            return refused
+        control_set = ControlDocument.current_fingerprint()
+        # The active model first, since the others are compared with it.
+        models = Model.objects.prefetch_related("control_scores").order_by(
+            "-is_active", "-created_at"
+        )
+        needed = [
+            model
+            for model in models
+            if ModelScore.is_needed_for(model, control_set)
+        ]
+        queue_scores(needed)
+        return Response(
+            {"queued": len(needed)}, status=status.HTTP_202_ACCEPTED
+        )

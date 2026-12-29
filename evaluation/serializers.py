@@ -60,13 +60,8 @@ class ScoredModelSerializer(ModelSerializer):
         if not control_set:
             return None
 
-        # Newest first. Filtered here so a prefetch is used.
-        scores = list(obj.control_scores.all())
-        status, error = scores[0].outcome if scores else (None, "")
-        scored = next(
-            (s for s in scores if s.status == ModelScore.Status.SUCCEEDED),
-            None,
-        )
+        latest, scored = ModelScore.latest_for(obj)
+        status, error = latest.outcome if latest else (None, "")
         return {
             "status": status,
             "error": error,

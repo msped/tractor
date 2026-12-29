@@ -130,17 +130,58 @@ class ModelScore(models.Model):
         """
         The (status, reason) to show.
 
-        A killed worker can't record what happened, so a score that has gone
-        on for longer than a task is allowed is reported as failed.
+        A killed worker can't record what happened, so a score that has run
+        for longer than a task is allowed is reported as failed. One still
+        waiting gets as long as django-q takes to deliver a killed worker's
+        task again: it may only be behind documents, or other scores.
         """
-        limit = timedelta(seconds=settings.Q_CLUSTER["timeout"])
-        since = self.started_at or self.created_at
-        if self.is_unfinished and timezone.now() - since > limit:
-            reason = (
-                self.NEVER_FINISHED if self.started_at else self.NEVER_STARTED
+        if self.started_at:
+            since, limit, reason = (
+                self.started_at,
+                settings.Q_CLUSTER["timeout"],
+                self.NEVER_FINISHED,
             )
+        else:
+            since, limit, reason = (
+                self.created_at,
+                settings.Q_CLUSTER["retry"],
+                self.NEVER_STARTED,
+            )
+        overdue = timezone.now() - since > timedelta(seconds=limit)
+        if self.is_unfinished and overdue:
             return self.Status.FAILED, reason
         return self.Status(self.status), self.error
+
+    @classmethod
+    def latest_for(cls, model):
+        """
+        *model*'s latest attempt and its latest successful one, or None.
+
+        Filtered here, not in the query, so a prefetch is used.
+        """
+        scores = list(model.control_scores.all())
+        succeeded = (s for s in scores if s.status == cls.Status.SUCCEEDED)
+        return next(iter(scores), None), next(succeeded, None)
+
+    @classmethod
+    def is_live_for(cls, model):
+        """Whether *model* is being scored, or waiting to be."""
+        latest, _ = cls.latest_for(model)
+        return latest is not None and latest.outcome[0] in (
+            cls.Status.QUEUED,
+            cls.Status.RUNNING,
+        )
+
+    @classmethod
+    def is_needed_for(cls, model, control_set):
+        """
+        Whether scoring *model* would tell us anything new. The same model on
+        the same control set always gets the same figures.
+        """
+        _, scored = cls.latest_for(model)
+        return not cls.is_live_for(model) and (
+            scored is None or scored.fingerprint != control_set
+        )
 
     @property
     def is_unfinished(self):

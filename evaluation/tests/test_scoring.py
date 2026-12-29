@@ -47,7 +47,7 @@ class ScoringTestCase(ControlDocumentTestCase):
         )
         self.queue = self.patch(
             "evaluation.tasks.async_task",
-            side_effect=lambda _, score_id: score_model(score_id),
+            side_effect=lambda _, *score_ids: score_model(*score_ids),
         )
 
     def patch(self, target, **kwargs):
@@ -295,19 +295,22 @@ class RecordingScoresTests(ScoringTestCase):
         self.assertIn("files are missing", self.control_score()["error"])
 
     def test_one_left_behind_by_a_killed_worker_shows_as_failed(self):
-        limit = timedelta(seconds=settings.Q_CLUSTER["timeout"])
-        now = timezone.now()
-        just_over, just_under = (
-            now - limit - timedelta(minutes=1),
-            now - limit + timedelta(minutes=1),
+        now, minute = timezone.now(), timedelta(minutes=1)
+        run_limit = timedelta(seconds=settings.Q_CLUSTER["timeout"])
+        # A queued one may only be waiting its turn, so it gets longer.
+        wait_limit = timedelta(seconds=settings.Q_CLUSTER["retry"])
+        waited, waited_too_long = (
+            now - wait_limit + minute,
+            now - wait_limit - minute,
         )
+        ran, ran_too_long = now - run_limit + minute, now - run_limit - minute
         score = ModelScore.objects.create(model=self.model)
         for state, created, started, shown in (
-            ("queued", just_under, None, "queued"),
-            ("queued", just_over, None, "failed"),
+            ("queued", waited, None, "queued"),
+            ("queued", waited_too_long, None, "failed"),
             # Its own time counts, not the time it spent in the queue.
-            ("running", just_over, just_under, "running"),
-            ("running", just_over, just_over, "failed"),
+            ("running", waited_too_long, ran, "running"),
+            ("running", waited_too_long, ran_too_long, "failed"),
         ):
             with self.subTest(state=state, shown=shown):
                 ModelScore.objects.filter(pk=score.pk).update(
@@ -405,3 +408,85 @@ class RequestingScoresTests(ScoringTestCase):
                 self.client.get(LIST_URL)
             self.scored()
             self.make_model(name)
+
+
+class ScoreAllTests(ScoringTestCase):
+    def score_all(self):
+        return self.client.post(reverse("score-all-models"))
+
+    def test_only_models_without_an_up_to_date_score_are_scored(self):
+        self.control_document("On Beat 14.", ["Beat 14"])
+        out_of_date, failed, never, live, current = (
+            self.make_model(name)
+            for name in ("out-of-date", "failed", "never", "live", "current")
+        )
+        self.request_score(out_of_date)
+        self.control_document("Another one.")
+        for model in (self.model, current):
+            self.request_score(model)
+        ModelScore.objects.create(model=failed, status="failed")
+        ModelScore.objects.create(model=live, status="running")
+        self.load.reset_mock()
+
+        response = self.score_all()
+
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+        self.assertEqual(response.data, {"queued": 3})
+        self.assertCountEqual(
+            [call.args[0] for call in self.load.call_args_list],
+            [out_of_date.path, failed.path, never.path],
+        )
+        self.assertFalse(self.control_score(failed)["figures"]["out_of_date"])
+        self.assertEqual(self.score_all().data, {"queued": 0})
+
+    def test_models_are_scored_one_at_a_time_the_active_one_first(self):
+        self.control_document("On Beat 14.")
+        active = self.make_model("active", is_active=True)
+        self.make_model("newest")
+        self.queue.side_effect = None
+
+        self.score_all()
+
+        # One task, which queues the next when it's done.
+        order = []
+        while self.queue.called:
+            self.queue.assert_called_once()
+            _, *score_ids = self.queue.call_args.args
+            order.append(ModelScore.objects.get(pk=score_ids[0]).model.name)
+            self.queue.reset_mock()
+            score_model(*score_ids)
+        self.assertEqual(order, [active.name, "newest", "model-a"])
+
+    def test_one_failing_does_not_stop_the_rest(self):
+        self.control_document("On Beat 14.")
+        broken = self.make_model("broken", is_active=True)
+        shutil.rmtree(broken.path)
+
+        self.score_all()
+
+        self.assertEqual(self.control_score(broken)["status"], "failed")
+        self.assertEqual(self.control_score()["status"], "succeeded")
+
+    def test_the_rest_carry_on_when_a_killed_worker_s_task_comes_back(self):
+        self.control_document("On Beat 14.")
+        killed, waiting = (
+            ModelScore.objects.create(model=self.model, status=state)
+            for state in ("running", "queued")
+        )
+
+        score_model(str(killed.pk), str(waiting.pk))
+
+        waiting.refresh_from_db()
+        self.assertEqual(waiting.status, "succeeded")
+
+    def test_refused_like_a_single_score(self):
+        self.assertEqual(self.score_all().status_code, 400)
+
+        self.control_document("On Beat 14.")
+        TrainingControl.get()
+        TrainingControl.objects.update(heartbeat_at=timezone.now())
+        self.assertEqual(self.score_all().status_code, 409)
+
+        self.client.force_authenticate(self.reviewer)
+        self.assertEqual(self.score_all().status_code, 403)
+        self.assertFalse(ModelScore.objects.exists())

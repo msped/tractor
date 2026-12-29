@@ -30,29 +30,60 @@ class CannotScore(Exception):
     """The model can't be scored. The message says why, and is shown."""
 
 
-def queue_score(model):
-    """Queue a score for *model*. Returns its ModelScore."""
-    with transaction.atomic():
-        score = ModelScore.objects.create(model=model)
-        async_task("evaluation.tasks.score_model", str(score.pk))
-    return score
-
-
-def score_model(score_id):
+def queue_scores(models):
     """
-    Task: score the model *score_id* was created for, and record the result.
+    Queue a score for each of *models*, to run one at a time.
+
+    Each finishes before the next is queued. All at once, they could take
+    every worker, each with a model of its own loaded, and hold up documents.
+    """
+    with transaction.atomic():
+        scores = [ModelScore.objects.create(model=model) for model in models]
+        _queue([str(score.pk) for score in scores])
+    return scores
+
+
+def _queue(score_ids):
+    if score_ids:
+        async_task("evaluation.tasks.score_model", *score_ids)
+
+
+def score_new_model(model):
+    """
+    Queue a score for the *model* a training run has just made, if there's a
+    control set to score it on.
+
+    A problem here is logged, not raised: the run succeeded, and the model can
+    still be scored from the models list.
+    """
+    try:
+        if ControlDocument.objects.exists():
+            queue_scores([model])
+    except Exception:
+        logger.exception("Could not queue a score for model %s.", model.pk)
+
+
+def score_model(score_id, *then):
+    """
+    Task: score the model *score_id* was created for, record the result, and
+    queue the scores in *then*.
 
     Runs SpanCat alone, loaded from that model's own folder: the manager
     documents are processed with holds the active model, which may be another.
     """
-    # Only a queued score starts. django-q delivers a task again if its worker
-    # was killed, and that score has already been reported as failed.
-    claimed = ModelScore.objects.filter(
-        pk=score_id, status=ModelScore.Status.QUEUED
-    ).update(status=ModelScore.Status.RUNNING, started_at=timezone.now())
-    if not claimed:
-        return
+    try:
+        # Only a queued score starts. django-q delivers a task again if its
+        # worker was killed, and that score has been reported as failed.
+        claimed = ModelScore.objects.filter(
+            pk=score_id, status=ModelScore.Status.QUEUED
+        ).update(status=ModelScore.Status.RUNNING, started_at=timezone.now())
+        if claimed:
+            _score_and_record(score_id)
+    finally:
+        _queue(then)
 
+
+def _score_and_record(score_id):
     try:
         result = _score(
             ModelScore.objects.select_related("model").get(pk=score_id)

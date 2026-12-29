@@ -6,6 +6,7 @@ from .views import (
     ModelListCreateView,
     ModelScoreView,
     ModelSetActiveView,
+    ScoreAllModelsView,
 )
 
 urlpatterns = [
@@ -22,6 +23,9 @@ urlpatterns = [
         name="control-document-detail",
     ),
     path("models", ModelListCreateView.as_view(), name="model-list-create"),
+    path(
+        "models/score", ScoreAllModelsView.as_view(), name="score-all-models"
+    ),
     path("models/<uuid:pk>", ModelDetailView.as_view(), name="model-detail"),
     path(
         "models/<uuid:pk>/set-active",
