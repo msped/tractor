@@ -2,6 +2,7 @@ import os
 
 from rest_framework import mixins, status, viewsets
 from rest_framework.generics import (
+    GenericAPIView,
     ListCreateAPIView,
     RetrieveUpdateDestroyAPIView,
 )
@@ -11,13 +12,14 @@ from rest_framework.views import APIView
 
 from detection.extraction import text_hash
 from detection.models import Model
-from detection.serializers import ModelSerializer
 from detection.uploads import check_docx_upload, refusal
+from training.models import TrainingControl
 
 from .documents import UnreadableDocument, read_control_document
-from .models import ControlDocument
+from .models import ControlDocument, ModelScore
 from .overlap import reason_not_to_control
-from .serializers import ControlDocumentSerializer
+from .serializers import ControlDocumentSerializer, ScoredModelSerializer
+from .tasks import EMPTY_SET, queue_score
 
 
 class ControlDocumentViewSet(
@@ -69,8 +71,10 @@ class ModelListCreateView(ListCreateAPIView):
     """
 
     permission_classes = [IsAdminUser]
-    queryset = Model.objects.all().order_by("-created_at")
-    serializer_class = ModelSerializer
+    queryset = Model.objects.prefetch_related("control_scores").order_by(
+        "-created_at"
+    )
+    serializer_class = ScoredModelSerializer
 
 
 class ModelDetailView(RetrieveUpdateDestroyAPIView):
@@ -80,7 +84,7 @@ class ModelDetailView(RetrieveUpdateDestroyAPIView):
 
     permission_classes = [IsAdminUser]
     queryset = Model.objects.all()
-    serializer_class = ModelSerializer
+    serializer_class = ScoredModelSerializer
     lookup_field = "pk"
 
     def destroy(self, request, *args, **kwargs):
@@ -119,3 +123,39 @@ class ModelSetActiveView(APIView):
         model.is_active = True
         model.save(update_fields=["is_active"])
         return Response(status=status.HTTP_200_OK)
+
+
+class ModelScoreView(GenericAPIView):
+    """Queue a score for a model on the control set."""
+
+    permission_classes = [IsAdminUser]
+    queryset = Model.objects.all()
+    serializer_class = ScoredModelSerializer
+
+    def post(self, request, pk, *args, **kwargs):
+        model = self.get_object()
+        if not ControlDocument.objects.exists():
+            return Response(
+                {"detail": EMPTY_SET}, status=status.HTTP_400_BAD_REQUEST
+            )
+        # Both need the server's memory.
+        if TrainingControl.get().is_running:
+            return self._conflict(
+                "A training run is in progress. Score the model once it "
+                "finishes."
+            )
+        latest = model.control_scores.first()
+        if latest and latest.outcome[0] in (
+            ModelScore.Status.QUEUED,
+            ModelScore.Status.RUNNING,
+        ):
+            return self._conflict("This model is already being scored.")
+
+        queue_score(model)
+        return Response(
+            self.get_serializer(model).data, status=status.HTTP_202_ACCEPTED
+        )
+
+    @staticmethod
+    def _conflict(reason):
+        return Response({"detail": reason}, status=status.HTTP_409_CONFLICT)
