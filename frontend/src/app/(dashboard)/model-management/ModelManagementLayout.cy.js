@@ -30,7 +30,7 @@ describe('Model Management <Layout />', () => {
         cy.get('@router:back').should('have.been.calledOnce');
     });
 
-    ['/model-management', '/model-management/manual', '/model-management/runs/1'].forEach((pathname) => {
+    ['/model-management', '/model-management/manual', '/model-management/control-set', '/model-management/runs/1'].forEach((pathname) => {
         it(`refuses anyone else on ${pathname}`, () => {
             mountLayout(pathname, false);
 
