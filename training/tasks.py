@@ -18,6 +18,7 @@ from detection.extraction import (
 )
 from detection.models import Model
 from evaluation.overlap import control_text_hashes
+from evaluation.tasks import score_new_model
 
 from . import worker_memory
 from .models import (
@@ -334,6 +335,7 @@ def train_model(source="redactions", user=None):
     if _claim_run() is None:
         return
 
+    run = None
     try:
         run = TrainingRun.objects.create(
             source=source, status=TrainingRun.Status.RUNNING
@@ -356,6 +358,10 @@ def train_model(source="redactions", user=None):
         # precisely the case the stale heartbeat is there to reveal.
         _release_run()
         _release_held_documents()
+        # After the release, or the score would find a run in progress, and
+        # after the documents, which people are waiting for.
+        if run is not None and run.status == TrainingRun.Status.SUCCEEDED:
+            score_new_model(run.model)
         # This worker restarts once the task returns, handing back what is
         # left of the training peak instead of holding it until a redeploy.
         worker_memory.recycle_this_worker()
