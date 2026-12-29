@@ -72,8 +72,15 @@ A control set is a fixed group of documents with every correct redaction highlig
 
 To change a control document, delete it and upload the new version.
 
-!!! warning
-    Keep control documents out of training: don't upload them as training documents, and don't complete them as case documents. A model does well on documents it has learned from, so it would look better than it is.
+### Keeping control documents out of training
+
+A model does well on documents it has learned from, so scoring it on one would make it look better than it is. Tractor keeps the two apart:
+
+- A control document is refused if it was uploaded as a training document, or if a training run has already used it from a case.
+- A training document is refused if it's in the control set.
+- Every training run leaves out any training document or case document that's in the control set.
+
+Tractor compares the text, ignoring spacing and capital letters. It can't recognise an edited copy, or a PDF of the same document, so keep those out of training yourself. It also can't tell that a model learned from a training document that has since been deleted.
 
 ## Using a new model
 
