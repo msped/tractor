@@ -490,3 +490,63 @@ class ScoreAllTests(ScoringTestCase):
         self.client.force_authenticate(self.reviewer)
         self.assertEqual(self.score_all().status_code, 403)
         self.assertFalse(ModelScore.objects.exists())
+
+
+class FiguresByDocumentTests(ScoringTestCase):
+    def by_document(self):
+        return self.client.get(reverse("model-score", args=[self.model.pk]))
+
+    def named(self, name, *args):
+        document = self.control_document(*args)
+        document.name = name
+        document.save()
+        return document
+
+    def test_each_document_is_listed_the_most_missed_first(self):
+        self.named("found", "On Beat 14.", ["Beat 14"])
+        self.named("nothing to find", "Nothing to withhold.")
+        missed = self.named("missed", "Log MP-88 closed.", ["MP-88"])
+        self.named("partly", f"{PASSAGE}. MP-90.", [PASSAGE, "MP-90"])
+        self.scored("Beat 14", PASSAGE, "Nothing")
+        # Still listed by the name it had.
+        missed.delete()
+
+        response = self.by_document()
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        listed = response.data["documents"]
+        self.assertEqual(
+            [document["name"] for document in listed],
+            ["missed", "partly", "found", "nothing to find"],
+        )
+        self.assertFigures(listed[0], missed=1, highlights=(1, 1), wrong=None)
+        self.assertEqual(listed[1]["highlights_missed"], 1)
+        self.assertFigures(listed[2], missed=0, highlights=(0, 1), wrong=0)
+        self.assertFigures(listed[3], missed=None, highlights=(0, 0), wrong=1)
+        self.assertTrue(response.data["out_of_date"])
+        self.assertIsNotNone(response.data["scored_at"])
+        for text in ("MP-88", "Beat 14", "withhold"):
+            self.assertNotIn(text, response.content.decode())
+
+    def test_an_earlier_score_is_shown_when_the_latest_failed(self):
+        self.control_document("On Beat 14.", ["Beat 14"])
+        self.scored("Beat 14")
+        shutil.rmtree(self.model.path)
+        self.request_score()
+
+        response = self.by_document()
+
+        self.assertFalse(response.data["out_of_date"])
+        self.assertEqual(response.data["documents"][0]["missed"], 0)
+
+    def test_a_model_that_has_not_been_scored(self):
+        self.assertEqual(
+            self.by_document().status_code, status.HTTP_404_NOT_FOUND
+        )
+
+    def test_administrators_only(self):
+        self.control_document("On Beat 14.")
+        self.scored()
+        self.client.force_authenticate(self.reviewer)
+
+        self.assertEqual(self.by_document().status_code, 403)

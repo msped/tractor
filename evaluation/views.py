@@ -165,11 +165,28 @@ def _conflict(reason):
 
 
 class ModelScoreView(GenericAPIView):
-    """Queue a score for a model on the control set."""
+    """
+    A model's latest figures for each control document, or a new score for it.
+    """
 
     permission_classes = [IsAdminUser]
     queryset = Model.objects.all()
     serializer_class = ScoredModelSerializer
+
+    def get(self, request, pk, *args, **kwargs):
+        _, scored = ModelScore.latest_for(self.get_object())
+        if scored is None:
+            return Response(
+                {"detail": "This model hasn't been scored."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(
+            {
+                **scored.summary(ControlDocument.current_fingerprint()),
+                # In place of how many there are.
+                "documents": scored.by_document(),
+            }
+        )
 
     def post(self, request, pk, *args, **kwargs):
         model = self.get_object()

@@ -187,6 +187,25 @@ class ModelScore(models.Model):
     def is_unfinished(self):
         return self.status in (self.Status.QUEUED, self.Status.RUNNING)
 
+    def by_document(self):
+        """
+        The figures for each document, those with the largest share missed
+        first. Uses the names the documents had, so one deleted since is still
+        here.
+        """
+        return sorted(
+            (
+                {
+                    "id": document["id"],
+                    "name": document["name"],
+                    **figures([document]),
+                }
+                for document in self.documents
+            ),
+            # Nothing highlighted means nothing could be missed.
+            key=lambda d: (-(d["missed"] or 0), d["name"]),
+        )
+
     def summary(self, control_set):
         """The three figures, and what they were worked out from."""
         return {
