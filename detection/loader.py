@@ -102,7 +102,7 @@ def _load_gliner_model(path):
     return model.to(_get_device())
 
 
-def _load_spancat_model(path):
+def load_spancat_model(path):
     """Lazy spaCy import — same reason as GLiNER: avoids freezegun crash.
 
     Loads onto an NVIDIA GPU when cupy can reach one. Apple Silicon and
@@ -265,7 +265,7 @@ class SpanCatModelManager(_ModelManagerBase):
             self.load_model(active_model.path, active_model.name)
 
     def load_model(self, path, name=None):
-        self.model = _load_spancat_model(path)
+        self.model = load_spancat_model(path)
         self.model_name = name or path
         self.model_entry = Model.objects.filter(name=self.model_name).first()
 

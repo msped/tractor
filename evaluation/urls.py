@@ -1,6 +1,11 @@
 from django.urls import path
 
-from .views import ControlDocumentViewSet
+from .views import (
+    ControlDocumentViewSet,
+    ModelDetailView,
+    ModelListCreateView,
+    ModelSetActiveView,
+)
 
 urlpatterns = [
     path(
@@ -14,5 +19,12 @@ urlpatterns = [
             {"get": "retrieve", "delete": "destroy"}
         ),
         name="control-document-detail",
+    ),
+    path("models", ModelListCreateView.as_view(), name="model-list-create"),
+    path("models/<uuid:pk>", ModelDetailView.as_view(), name="model-detail"),
+    path(
+        "models/<uuid:pk>/set-active",
+        ModelSetActiveView.as_view(),
+        name="model-set-active",
     ),
 ]

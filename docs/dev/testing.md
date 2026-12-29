@@ -29,7 +29,7 @@ Patch a function at the module that defines it, not where it is imported:
 | To stub out | Patch |
 | --- | --- |
 | GLiNER model load | `detection.loader._load_gliner_model` (not `GLiNER.from_pretrained`) |
-| SpanCat model load | `detection.loader._load_spancat_model` |
+| SpanCat model load | `detection.loader.load_spancat_model` |
 | GLiNER extraction | `detection.extractors.gliner_extractor.extract_with_gliner` |
 | SpanCat extraction | `detection.extractors.spancat_extractor.extract_with_spancat` |
 | Presidio engines | `presidio_analyzer.AnalyzerEngine` and `presidio_analyzer.nlp_engine.NlpEngineProvider` |

@@ -9,9 +9,9 @@ from ..loader import (
     GLiNERModelManager,
     SpanCatModelManager,
     _get_device,
-    _load_spancat_model,
     _ModelManagerBase,
     gliner_local_path,
+    load_spancat_model,
     use_gpu_if_available,
 )
 from ..models import Model
@@ -154,7 +154,7 @@ class LoadSpanCatModelTests(TestCase):
             ),
             patch("spacy.load", side_effect=lambda path: calls.append("load")),
         ):
-            _load_spancat_model("/models/spancat")
+            load_spancat_model("/models/spancat")
 
         self.assertEqual(calls, ["device", "load"])
 
@@ -163,13 +163,13 @@ class SpanCatModelManagerTests(NetworkBlockerMixin, TestCase):
     def setUp(self):
         SpanCatModelManager._instance = None
 
-    @patch("detection.loader._load_spancat_model")
+    @patch("detection.loader.load_spancat_model")
     def test_get_instance_is_singleton(self, mock_load):
         instance1 = SpanCatModelManager.get_instance()
         instance2 = SpanCatModelManager.get_instance()
         self.assertIs(instance1, instance2)
 
-    @patch("detection.loader._load_spancat_model")
+    @patch("detection.loader.load_spancat_model")
     def test_initialization_loads_active_model(self, mock_load):
         """Manager loads the active SpanCat model on init."""
         mock_nlp = MagicMock()
@@ -185,7 +185,7 @@ class SpanCatModelManagerTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(manager.model_name, active_model.name)
         self.assertIs(manager.model, mock_nlp)
 
-    @patch("detection.loader._load_spancat_model")
+    @patch("detection.loader.load_spancat_model")
     def test_get_model_returns_none_when_no_model_trained(self, mock_load):
         """get_model() returns None gracefully if no SpanCat model exists."""
         Model.objects.all().delete()
@@ -196,7 +196,7 @@ class SpanCatModelManagerTests(NetworkBlockerMixin, TestCase):
         self.assertIsNone(result)
         mock_load.assert_not_called()
 
-    @patch("detection.loader._load_spancat_model")
+    @patch("detection.loader.load_spancat_model")
     def test_get_model_returns_cached_model(self, mock_load):
         """get_model() returns cached model without reloading."""
         Model.objects.create(
@@ -209,7 +209,7 @@ class SpanCatModelManagerTests(NetworkBlockerMixin, TestCase):
         manager.get_model()
         self.assertEqual(mock_load.call_count, 1)
 
-    @patch("detection.loader._load_spancat_model")
+    @patch("detection.loader.load_spancat_model")
     def test_switch_model(self, mock_load):
         """Test switching to a different SpanCat model."""
         active_model = Model.objects.create(
@@ -233,7 +233,7 @@ class SpanCatModelManagerTests(NetworkBlockerMixin, TestCase):
         self.assertFalse(active_model.is_active)
         self.assertTrue(inactive_model.is_active)
 
-    @patch("detection.loader._load_spancat_model")
+    @patch("detection.loader.load_spancat_model")
     def test_get_model_follows_model_activated_in_another_process(
         self, mock_load
     ):
@@ -254,7 +254,7 @@ class SpanCatModelManagerTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(worker_manager.get_model(), "nlp</m/v2>")
         self.assertEqual(worker_manager.get_model_entry(), v2)
 
-    @patch("detection.loader._load_spancat_model")
+    @patch("detection.loader.load_spancat_model")
     def test_get_model_returns_none_once_no_model_is_active(self, mock_load):
         v1 = Model.objects.create(
             name="spancat_v1", path="/m/v1", is_active=True
@@ -267,7 +267,7 @@ class SpanCatModelManagerTests(NetworkBlockerMixin, TestCase):
         self.assertIsNone(manager.get_model())
         self.assertIsNone(manager.get_model_entry())
 
-    @patch("detection.loader._load_spancat_model")
+    @patch("detection.loader.load_spancat_model")
     def test_failed_reload_keeps_the_model_already_loaded(self, mock_load):
         mock_load.side_effect = lambda path: f"nlp<{path}>"
         Model.objects.create(name="spancat_v1", path="/m/v1", is_active=True)
@@ -282,7 +282,7 @@ class SpanCatModelManagerTests(NetworkBlockerMixin, TestCase):
         with self.assertLogs("detection.loader", level="WARNING"):
             self.assertEqual(manager.get_model(), "nlp</m/v1>")
 
-    @patch("detection.loader._load_spancat_model")
+    @patch("detection.loader.load_spancat_model")
     def test_no_active_model_on_init(self, mock_load):
         """No model loaded during init if no active SpanCat model."""
         Model.objects.all().delete()
@@ -294,7 +294,7 @@ class SpanCatModelManagerTests(NetworkBlockerMixin, TestCase):
         self.assertIsNone(manager.model_entry)
         mock_load.assert_not_called()
 
-    @patch("detection.loader._load_spancat_model")
+    @patch("detection.loader.load_spancat_model")
     def test_db_failure_at_init_degrades_gracefully(self, mock_load):
         """A DB error during startup leaves model=None instead of crashing."""
         Model.objects.create(

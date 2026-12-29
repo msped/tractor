@@ -4,9 +4,6 @@ from .views import (
     CustomRecognizerDetailView,
     CustomRecognizerListCreateView,
     LLMPromptSettingsView,
-    ModelDetailView,
-    ModelListCreateView,
-    ModelSetActiveView,
     ValidateRegexView,
 )
 
@@ -30,12 +27,5 @@ urlpatterns = [
         "llm-prompt-settings",
         LLMPromptSettingsView.as_view(),
         name="llm-prompt-settings",
-    ),
-    path("models", ModelListCreateView.as_view(), name="model-list-create"),
-    path("models/<uuid:pk>", ModelDetailView.as_view(), name="model-detail"),
-    path(
-        "models/<uuid:pk>/set-active",
-        ModelSetActiveView.as_view(),
-        name="model-set-active",
     ),
 ]

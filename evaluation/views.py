@@ -1,7 +1,17 @@
-from rest_framework import mixins, viewsets
+import os
+
+from rest_framework import mixins, status, viewsets
+from rest_framework.generics import (
+    ListCreateAPIView,
+    RetrieveUpdateDestroyAPIView,
+)
 from rest_framework.permissions import IsAdminUser
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from detection.extraction import text_hash
+from detection.models import Model
+from detection.serializers import ModelSerializer
 from detection.uploads import check_docx_upload, refusal
 
 from .documents import UnreadableDocument, read_control_document
@@ -49,3 +59,63 @@ class ControlDocumentViewSet(
             extracted_text=text,
             highlights=highlights,
         )
+
+
+class ModelListCreateView(ListCreateAPIView):
+    """
+    API view to list SpanCat models or create a new model entry.
+    GLiNER is always active and system-managed — excluded from this list.
+    SpanCat models always have an associated TrainingRun; GLiNER never does.
+    """
+
+    permission_classes = [IsAdminUser]
+    queryset = Model.objects.all().order_by("-created_at")
+    serializer_class = ModelSerializer
+
+
+class ModelDetailView(RetrieveUpdateDestroyAPIView):
+    """
+    API view to retrieve, update, or delete a specific model.
+    """
+
+    permission_classes = [IsAdminUser]
+    queryset = Model.objects.all()
+    serializer_class = ModelSerializer
+    lookup_field = "pk"
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        if instance.document_set.exists():
+            return Response(
+                {
+                    "detail": "Cannot delete a model that has been used to process documents."
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        return super().destroy(request, *args, **kwargs)
+
+
+class ModelSetActiveView(APIView):
+    """API view to set a model as active."""
+
+    permission_classes = [IsAdminUser]
+
+    def post(self, request, pk, *args, **kwargs):
+        try:
+            model = Model.objects.get(id=pk)
+        except Model.DoesNotExist:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        # Fail here rather than on the next document if the files are gone.
+        if not os.path.isdir(model.path):
+            return Response(
+                {"detail": "This model's files are missing on the server."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Only the flag changes. Documents are processed in the worker, whose
+        # model manager reads the active model from the database on each use
+        # (detection/loader.py), so nothing needs loading in this process.
+        model.is_active = True
+        model.save(update_fields=["is_active"])
+        return Response(status=status.HTTP_200_OK)
