@@ -866,6 +866,8 @@ class MediaFileUrlTests(NetworkBlockerMixin, TestCase):
         self.assertIsNone(data["export_file"])
 
     def test_every_api_file_field_is_a_path(self):
+        from evaluation.models import ControlDocument
+        from evaluation.serializers import ControlDocumentSerializer
         from training.models import TrainingDocument
         from training.serializers import (
             TrainingDocumentSerializer,
@@ -889,6 +891,11 @@ class MediaFileUrlTests(NetworkBlockerMixin, TestCase):
             original_file="training_docs/doc.docx",
             extracted_text="x",
             created_by=self.user,
+        )
+        control_doc = ControlDocument.objects.create(
+            name="Doc",
+            original_file="control_docs/doc.docx",
+            extracted_text="x",
         )
         cases = [
             (
@@ -914,6 +921,12 @@ class MediaFileUrlTests(NetworkBlockerMixin, TestCase):
                 training_doc,
                 "original_file",
                 "/media/training_docs/doc.docx",
+            ),
+            (
+                ControlDocumentSerializer,
+                control_doc,
+                "original_file",
+                "/media/control_docs/doc.docx",
             ),
         ]
         for serializer_class, instance, field, expected in cases:

@@ -51,7 +51,7 @@ banned-module-level-imports = [
 ]
 
 [lint.isort]
-known-first-party = ["authentication", "cases", "detection", "training", "backend"]
+known-first-party = ["authentication", "cases", "detection", "training", "evaluation", "backend"]
 
 [format]
 # Use double quotes for strings
