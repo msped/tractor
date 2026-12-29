@@ -312,6 +312,84 @@ describe('<ModelManagementCard />', () => {
         });
     });
 
+    context('Set Active, when the server asks for confirmation', () => {
+        const figures = (overrides) => ({
+            missed: 0.3659, highlights_missed: 135, highlights: 1504, wrongly_marked: 0.2363,
+            documents: 20, out_of_date: false, ...overrides,
+        });
+        const askFor = (comparison) => {
+            cy.intercept('GET', '**/models', { body: mockModels }).as('getModels');
+            cy.intercept('POST', '**/models/model-2/set-active', (req) => {
+                req.reply(req.body.confirm
+                    ? { statusCode: 200, body: {} }
+                    : { statusCode: 409, body: { detail: 'Needs confirming.', comparison } });
+            }).as('setActive');
+            cy.viewport(1100, 800);
+            cy.fullMount(<ModelManagementCard />, mountOpts);
+            cy.wait('@getModels');
+            cy.contains('tr', 'Redaction Model v2').contains('button', 'Set Active').click();
+            cy.wait('@setActive').its('request.body').should('deep.equal', {});
+        };
+        const worse = {
+            model: { name: 'model_training_docs_20260621_173224', figures: figures({ missed: 0.4953, highlights_missed: 175, wrongly_marked: 0.2052 }) },
+            active: { name: 'sweep_ceiling40_20261025', figures: figures() },
+            worse: ['missed', 'highlights_missed'],
+            not_comparable: '',
+        };
+
+        it('shows both models and which figures are worse', () => {
+            askFor(worse);
+
+            cy.get('[role="dialog"]').within(() => {
+                cy.contains('This model does worse on the control set').should('be.visible');
+                cy.contains('model_training_docs_20260621_173224').should('be.visible');
+                cy.contains('sweep_ceiling40_20261025').should('be.visible');
+                cy.contains('tr', /^Missed/).should('contain', '49.53%').and('contain', '36.59%').and('contain', 'Worse');
+                cy.contains('tr', 'Highlights missed').should('contain', '175 of 1504').and('contain', 'Worse');
+                cy.contains('tr', 'Wrongly marked').should('contain', '20.52%').and('not.contain', 'Worse');
+                cy.contains('From 20 document(s) with 1504 highlight(s).').should('be.visible');
+            });
+        });
+
+        it('says why the models cannot be compared', () => {
+            askFor({
+                model: { name: 'new', figures: null },
+                active: { name: 'old', figures: figures({ out_of_date: true }) },
+                worse: [],
+                not_comparable: 'Neither model has an up-to-date score.',
+            });
+
+            cy.get('[role="dialog"]').within(() => {
+                cy.contains("These models can't be compared").should('be.visible');
+                cy.contains('Neither model has an up-to-date score.').should('be.visible');
+                cy.contains('tr', /^Missed/).should('contain', 'Not scored').and('contain', '36.59%');
+                cy.contains('Out of date').should('be.visible');
+                cy.contains('Worse').should('not.exist');
+            });
+        });
+
+        it('activates the model once confirmed', () => {
+            askFor(worse);
+
+            cy.get('[role="dialog"]').contains('button', 'Activate anyway').click();
+
+            cy.wait('@setActive').its('request.body').should('deep.equal', { confirm: true });
+            cy.contains('Model activated successfully!').should('be.visible');
+            cy.get('[role="dialog"]').should('not.exist');
+        });
+
+        it('changes nothing when cancelled', () => {
+            askFor(worse);
+
+            cy.get('[role="dialog"]').contains('button', 'Cancel').click();
+
+            cy.get('[role="dialog"]').should('not.exist');
+            cy.get('@setActive.all').should('have.length', 1);
+            cy.contains('Model activated successfully!').should('not.exist');
+            cy.contains('tr', 'Redaction Model v2').contains('button', 'Set Active').should('not.be.disabled');
+        });
+    });
+
     context('Delete Model', () => {
         beforeEach(() => {
             cy.intercept('GET', '**/models', { body: mockModels }).as('getModels');

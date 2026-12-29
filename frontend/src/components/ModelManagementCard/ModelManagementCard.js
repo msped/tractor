@@ -21,6 +21,7 @@ import {
 import DeleteIcon from '@mui/icons-material/Delete';
 import { useSession } from "@/contexts/SessionContext";
 import { getModels, setActiveModel, scoreModel, scoreAllModels, deleteModel } from '@/services/trainingService';
+import { ActivateModelDialog } from '@/components/ActivateModelDialog';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import {
     CONTROL_SCORE_HEADINGS,
@@ -55,15 +56,22 @@ export const ModelManagementCard = () => {
     const [requestingScore, setRequestingScore] = useState(null);
     const [isRequestingAll, setIsRequestingAll] = useState(false);
     const [confirmDeleteModel, setConfirmDeleteModel] = useState(null);
+    const [confirmActivation, setConfirmActivation] = useState(null);
     const [showAll, setShowAll] = useState(false);
 
-    const handleSetActive = async (modelId) => {
+    const handleSetActive = async (modelId, options) => {
         setIsSubmitting(modelId);
         try {
-            await setActiveModel(modelId);
+            const comparison = await setActiveModel(modelId, options);
+            if (comparison) {
+                setConfirmActivation({ modelId, comparison });
+                return;
+            }
+            setConfirmActivation(null);
             toast.success('Model activated successfully!');
             await mutate();
         } catch (e) {
+            setConfirmActivation(null);
             toastError(e, 'Failed to activate model.');
         } finally {
             setIsSubmitting(null);
@@ -127,6 +135,12 @@ export const ModelManagementCard = () => {
             description={`Are you sure you want to delete "${confirmDeleteModel?.name}"? This will also remove the model files from disk and cannot be undone.`}
             confirmLabel="Delete"
             confirmColor="error"
+        />
+        <ActivateModelDialog
+            comparison={confirmActivation?.comparison}
+            onClose={() => setConfirmActivation(null)}
+            onConfirm={() => handleSetActive(confirmActivation.modelId, { confirm: true })}
+            loading={isSubmitting !== null}
         />
         <Card>
             <CardContent>

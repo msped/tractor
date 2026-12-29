@@ -18,11 +18,13 @@ export const ConfirmationDialog = ({
     confirmLabel = 'Confirm',
     confirmColor = 'primary',
     loading = false,
+    children,
 }) => (
     <Dialog open={open} onClose={loading ? undefined : onClose}>
         <DialogTitle>{title}</DialogTitle>
         <DialogContent>
             <DialogContentText>{description}</DialogContentText>
+            {children}
         </DialogContent>
         <DialogActions>
             <Button onClick={onClose} disabled={loading}>Cancel</Button>
