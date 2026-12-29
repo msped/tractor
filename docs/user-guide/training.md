@@ -109,6 +109,8 @@ A new model isn't used until you activate it.
 1. In the models list on the Model Management page, find the new model. If there's a control set, compare its figures with the active model's.
 2. Click **Set Active**. The previous model stops being used.
 
+If there's a control set, Tractor compares the two models first. It asks you to confirm when the new model is worse on any of the three figures, however small the difference, or when the two can't be compared because one has no up-to-date score. The message shows both models' figures and marks the ones that are worse. It's a warning, not a block: click **Activate anyway** to go ahead.
+
 Documents uploaded from then on use the new model. Documents already processed aren't processed again.
 
 A model from scheduled training learns only from accepted Operational Data, not from your training documents. If your active model was trained on training documents, activating a scheduled model in its place loses everything those documents taught it, including which text is third-party information. If you only want models trained on training documents, don't create a schedule.

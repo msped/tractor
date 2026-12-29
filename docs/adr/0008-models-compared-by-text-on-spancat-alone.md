@@ -11,3 +11,5 @@ SpanCat runs alone. It is the only detector that changes between one trained mod
 Only Operational Data is scored, because it is all SpanCat is trained to find. Third-party information it marks as Operational Data counts as wrongly marked.
 
 A score is tied to a fingerprint of the control set it was made on. When the set changes, earlier scores are shown as out of date rather than removed, and scores are only comparable when both are current.
+
+Activating a model that is worse on any figure, or that can't be compared with the active one, asks for confirmation and never blocks. Blocking was rejected because the control set is small and made by people: a few highlights either way may mean nothing, and an organisation may have good reason to accept more wrong marks for fewer misses. No threshold is applied for the same reason. Choosing one would hide small drops, so every drop is shown with the number of documents and highlights behind it.
