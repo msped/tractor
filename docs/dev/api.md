@@ -76,6 +76,8 @@ The backend's REST API is served under `/api/`, except `/api/auth/`, which belon
 | POST | `/models/<id>/set-active` | Make a model the active one |
 | GET, POST | `/training-docs` | List or upload training documents |
 | GET, PUT, PATCH, DELETE | `/training-docs/<id>` | A training document |
+| GET, POST | `/control-docs` | List or upload control documents, each with its number of `operational_highlights` and `third_party_highlights`. A file that can't be read as a Word file returns 400 |
+| GET, DELETE | `/control-docs/<id>` | A control document |
 | GET, POST | `/schedules` | List or create training schedules |
 | GET, PUT, PATCH, DELETE | `/schedules/<id>` | A training schedule |
 | GET | `/training-runs`, `/training-runs/<id>` | Training run history: every run's `status`, `error` (the reason a run didn't succeed), `created_at` (its start) and `finished_at`. `model_name` and the scores are `null` for a run without a model |

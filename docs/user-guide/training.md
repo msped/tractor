@@ -61,6 +61,20 @@ A run that didn't succeed has no model or scores, and the model you had active s
 
 Each run scores itself on a random fifth of its own examples, so scores from different runs aren't measured on the same documents. A higher score doesn't prove a better model.
 
+## Building a control set
+
+A control set is a fixed group of documents with every correct redaction highlighted, which no model is ever trained on. It gives you the same answers to check every model against.
+
+1. On the **Model Management** page, click **Go to Control Set**.
+2. Highlight each document in Word (`.docx`): **turquoise** for Operational Data and **bright green** for third-party information, the same as a training document. Highlight everything that should be redacted and nothing else.
+3. Upload them with **Upload Control Documents**. A file that can't be read is refused, with the reason.
+4. Check the number of highlights in the list is what you expect. A document marked **No highlights** is fine if nothing in it should be redacted.
+
+To change a control document, delete it and upload the new version.
+
+!!! warning
+    Keep control documents out of training: don't upload them as training documents, and don't complete them as case documents. A model does well on documents it has learned from, so it would look better than it is.
+
 ## Using a new model
 
 A new model isn't used until you activate it.
