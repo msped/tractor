@@ -45,8 +45,7 @@ class ModelSerializerTests(NetworkBlockerMixin, TestCase):
             data={"name": "new_name", "path": "new/path", "is_active": True},
         )
         serializer.is_valid(raise_exception=True)
-        # path is read-only and must not appear in validated_data
-        self.assertNotIn("path", serializer.validated_data)
+        self.assertEqual(serializer.validated_data, {"name": "new_name"})
 
 
 class CustomRecognizerSerializerTests(NetworkBlockerMixin, TestCase):

@@ -15,6 +15,7 @@ from detection.models import Model
 from detection.uploads import check_docx_upload, refusal
 from training.models import TrainingControl
 
+from .comparison import reason_to_confirm
 from .documents import UnreadableDocument, read_control_document
 from .models import ControlDocument, ModelScore
 from .overlap import reason_not_to_control
@@ -100,7 +101,13 @@ class ModelDetailView(RetrieveUpdateDestroyAPIView):
 
 
 class ModelSetActiveView(APIView):
-    """API view to set a model as active."""
+    """
+    Make a model the active one.
+
+    Returns 409 with a comparison when the model does worse than the active
+    one on the control set, or can't be compared with it. Sending ``confirm``
+    activates it anyway.
+    """
 
     permission_classes = [IsAdminUser]
 
@@ -116,6 +123,19 @@ class ModelSetActiveView(APIView):
                 {"detail": "This model's files are missing on the server."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        if request.data.get("confirm") is not True:
+            comparison = reason_to_confirm(model)
+            if comparison:
+                return Response(
+                    {
+                        "detail": comparison["not_comparable"]
+                        or "This model does worse than the active one on the "
+                        "control set.",
+                        "comparison": comparison,
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
 
         # Only the flag changes. Documents are processed in the worker, whose
         # model manager reads the active model from the database on each use

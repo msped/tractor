@@ -65,11 +65,5 @@ class ScoredModelSerializer(ModelSerializer):
         return {
             "status": status,
             "error": error,
-            "figures": scored
-            and {
-                **scored.figures,
-                "documents": len(scored.documents),
-                "scored_at": scored.finished_at,
-                "out_of_date": scored.fingerprint != control_set,
-            },
+            "figures": scored and scored.summary(control_set),
         }

@@ -187,9 +187,14 @@ class ModelScore(models.Model):
     def is_unfinished(self):
         return self.status in (self.Status.QUEUED, self.Status.RUNNING)
 
-    @property
-    def figures(self):
-        return figures(self.documents)
+    def summary(self, control_set):
+        """The three figures, and what they were worked out from."""
+        return {
+            **figures(self.documents),
+            "documents": len(self.documents),
+            "scored_at": self.finished_at,
+            "out_of_date": self.fingerprint != control_set,
+        }
 
     def __str__(self):
         return f"ModelScore: {self.model.name} ({self.status})"
