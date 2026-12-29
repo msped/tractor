@@ -20,23 +20,32 @@ import {
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { useSession } from "@/contexts/SessionContext";
-import { getModels, setActiveModel, deleteModel } from '@/services/trainingService';
+import { getModels, setActiveModel, scoreModel, deleteModel } from '@/services/trainingService';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
+import {
+    CONTROL_SCORE_HEADINGS,
+    ControlScoreCells,
+    ControlScoreStatus,
+    isScoring,
+} from '@/components/ControlScore';
+import { formatScore } from '@/utils/formatScore';
 import toast from 'react-hot-toast';
 import { toastError } from '@/api/toastError';
 
 const INITIAL_DISPLAY_COUNT = 5;
 
-const formatScore = (score) => {
-    if (score === null || score === undefined) return 'N/A';
-    return `${(score * 100).toFixed(2)}%`;
-};
+const SCORING_REFRESH_MS = 3000;
 
 export const ModelManagementCard = () => {
     const { session } = useSession();
     const { data: models, error, isLoading, mutate } = useSWR(
         session?.user?.id ? ['models'] : null,
-        () => getModels()
+        () => getModels(),
+        {
+            // Scoring happens on the server, so watch for it to finish.
+            refreshInterval: (latest) =>
+                latest?.some((model) => isScoring(model.control_score)) ? SCORING_REFRESH_MS : 0,
+        }
     );
     const [isSubmitting, setIsSubmitting] = useState(null);
     const [confirmDeleteModel, setConfirmDeleteModel] = useState(null);
@@ -55,6 +64,19 @@ export const ModelManagementCard = () => {
         }
     };
 
+    const handleScore = async (modelId) => {
+        setIsSubmitting(modelId);
+        try {
+            await scoreModel(modelId);
+            toast.success('Scoring started.');
+        } catch (e) {
+            toastError(e, 'Failed to score model.');
+        } finally {
+            await mutate();
+            setIsSubmitting(null);
+        }
+    };
+
     const handleDeleteConfirm = async () => {
         const modelId = confirmDeleteModel.id;
         setConfirmDeleteModel(null);
@@ -69,6 +91,10 @@ export const ModelManagementCard = () => {
             setIsSubmitting(null);
         }
     };
+
+    // The server sends a control score for every model once there's a control set.
+    const hasControlSet = !!models?.some((model) => model.control_score);
+    const scoreHeadings = hasControlSet ? CONTROL_SCORE_HEADINGS : ['Precision', 'Recall', 'F1 Score'];
 
     const displayedModels = models && !showAll ? models.slice(0, INITIAL_DISPLAY_COUNT) : models;
 
@@ -91,6 +117,14 @@ export const ModelManagementCard = () => {
                 <Typography color="text.secondary" variant='body2' sx={{ mb: 3 }}>
                     Select the trained SpanCat model to use for OPERATIONAL entity detection. GLiNER handles THIRD_PARTY entities automatically.
                 </Typography>
+                {hasControlSet && (
+                    <Typography color="text.secondary" variant="body2" sx={{ mb: 3 }}>
+                        The figures show how each model does on its own on the control set, for Operational
+                        Data. Missed is how much of the highlighted text it didn&apos;t mark. Highlights
+                        missed counts those where it marked nothing at all. Wrongly marked is how much of the
+                        text it marked isn&apos;t highlighted. Lower is better for all three.
+                    </Typography>
+                )}
                 {isLoading && <Box sx={{ display: 'flex', justifyContent: 'center', my: 3 }}><CircularProgress /></Box>}
                 {error && <Alert severity="error">{error.message}</Alert>}
                 {models && (
@@ -101,9 +135,9 @@ export const ModelManagementCard = () => {
                                     <TableRow>
                                         <TableCell>Name</TableCell>
                                         <TableCell>Created</TableCell>
-                                        <TableCell>Precision</TableCell>
-                                        <TableCell>Recall</TableCell>
-                                        <TableCell>F1 Score</TableCell>
+                                        {scoreHeadings.map((heading) => (
+                                            <TableCell key={heading}>{heading}</TableCell>
+                                        ))}
                                         <TableCell></TableCell>
                                     </TableRow>
                                 </TableHead>
@@ -111,17 +145,34 @@ export const ModelManagementCard = () => {
                                     {displayedModels.map((model) => (
                                         <TableRow key={model.id}>
                                             <TableCell>
-                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                                <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                                                     <Typography variant="subtitle2" component="span">{model.name}</Typography>
                                                     {model.is_active && <Chip label="Active" color="success" size="small" />}
+                                                    {model.control_score && <ControlScoreStatus score={model.control_score} />}
                                                 </Box>
                                             </TableCell>
                                             <TableCell>{new Date(model.created_at).toLocaleString('en-GB')}</TableCell>
-                                            <TableCell>{formatScore(model.precision)}</TableCell>
-                                            <TableCell>{formatScore(model.recall)}</TableCell>
-                                            <TableCell>{formatScore(model.f1_score)}</TableCell>
+                                            {hasControlSet ? (
+                                                <ControlScoreCells figures={model.control_score?.figures} />
+                                            ) : (
+                                                <>
+                                                    <TableCell>{formatScore(model.precision)}</TableCell>
+                                                    <TableCell>{formatScore(model.recall)}</TableCell>
+                                                    <TableCell>{formatScore(model.f1_score)}</TableCell>
+                                                </>
+                                            )}
                                             <TableCell>
                                                 <Box sx={{ display: 'flex', gap: 1 }}>
+                                                    {hasControlSet && (
+                                                        <Button
+                                                            variant="outlined"
+                                                            onClick={() => handleScore(model.id)}
+                                                            disabled={isScoring(model.control_score) || isSubmitting !== null}
+                                                            size="small"
+                                                        >
+                                                            Score
+                                                        </Button>
+                                                    )}
                                                     <Button
                                                         variant="contained"
                                                         onClick={() => handleSetActive(model.id)}
