@@ -22,7 +22,9 @@ This page lists what Tractor doesn't do, or doesn't do yet, so you can decide wh
 - **Tractor misses things.** Its suggestions are a first pass. Someone must still read every page of every document.
 - **The contextual AI needs a GPU.** Without one it takes minutes per document, so it's left off. The other detectors still run, but they find names, contact details, reference numbers and other recognisable items rather than passages that are sensitive only because of what they say.
 - **A trained model learns your reviewers' habits.** Training learns from accepted redactions, mistakes included. A redaction that a reviewer missed teaches the model that the text is safe to disclose.
-- **Training scores can't be compared between runs.** Each run is scored on a random fifth of the same redactions it learns from, so a higher score doesn't prove a better model. A new model isn't used until an administrator activates it.
+- **Training scores can't be compared between runs.** Each run is scored on a random fifth of the same redactions it learns from, so a higher score doesn't prove a better model. To compare models, score them on a [control set](user-guide/training.md#building-a-control-set). A new model isn't used until an administrator activates it.
+- **Control set figures describe the trained model, not Tractor as a whole.** They cover Operational Data only, and leave out what the other detectors and your reviewers find. A small set gives rough figures.
+- **Near-copies of a control document aren't kept out of training.** Tractor recognises a document only when its text is the same, apart from spacing and capital letters. An edited copy, or a PDF of the same document, isn't recognised, so a model could learn from it and score better than it should.
 - **No model import.** A model trained on another Tractor installation can't be loaded through the app.
 
 ## Processing

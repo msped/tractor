@@ -47,3 +47,13 @@ _Avoid_: DS data, requester data
 **Exemption**:
 The stated basis for withholding Operational Data, chosen from a list the organisation maintains. Other types never carry one: Third-Party PII is withheld by default and Data Subject Information is disclosed. A template can be excluded from training, so Operational Data withheld under it does not teach the model.
 _Avoid_: Rejection reason, justification
+
+## Models
+
+**Training Document**:
+A Word file with its redactions highlighted, uploaded for a model to learn from.
+_Avoid_: Labelled document, sample
+
+**Control Set**:
+A fixed group of documents with every correct redaction highlighted, used to compare models. No model is ever trained on them. Each one is a control document.
+_Avoid_: Golden set, golden dataset, test set, evaluation set

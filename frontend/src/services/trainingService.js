@@ -10,11 +10,46 @@ export const getModels = async () => {
     }
 };
 
-export const setActiveModel = async (modelId) => {
+/**
+ * Makes a model the active one. If the server wants that confirmed first,
+ * nothing changes and this returns its comparison of the two models; call
+ * again with `confirm` to go ahead. Returns null once the model is active.
+ */
+export const setActiveModel = async (modelId, { confirm = false } = {}) => {
     try {
-        await apiClient.post(`/models/${modelId}/set-active`, {});
+        await apiClient.post(`/models/${modelId}/set-active`, confirm ? { confirm } : {});
+        return null;
     } catch (error) {
+        const comparison = error.response?.status === 409 && error.response.data?.comparison;
+        if (comparison) return comparison;
         throwApiError(error, 'Failed to set active model. Please try again.');
+    }
+};
+
+export const getModelScore = async (modelId) => {
+    try {
+        const response = await apiClient.get(`/models/${modelId}/score`);
+        return response.data;
+    } catch (error) {
+        throwApiError(error, "Failed to fetch the model's figures. Please try again.");
+    }
+};
+
+export const scoreModel = async (modelId) => {
+    try {
+        const response = await apiClient.post(`/models/${modelId}/score`, {});
+        return response.data;
+    } catch (error) {
+        throwApiError(error, 'Failed to score model. Please try again.');
+    }
+};
+
+export const scoreAllModels = async () => {
+    try {
+        const response = await apiClient.post(`/models/score`, {});
+        return response.data;
+    } catch (error) {
+        throwApiError(error, 'Failed to score models. Please try again.');
     }
 };
 

@@ -164,8 +164,11 @@ class ModelSerializer(serializers.ModelSerializer):
             "recall",
             "f1_score",
         ]
+        # A model is made active through /models/<id>/set-active, which compares
+        # it with the active one first.
         read_only_fields = [
             "path",
+            "is_active",
             "created_at",
             "precision",
             "recall",

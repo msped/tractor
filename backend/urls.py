@@ -32,6 +32,7 @@ urlpatterns = [
     path("api/", include("cases.urls")),
     path("api/", include("detection.urls")),
     path("api/", include("training.urls")),
+    path("api/", include("evaluation.urls")),
 ]
 
 if settings.DEBUG:

@@ -221,7 +221,7 @@ class UnloadCachedModelsTests(NetworkBlockerMixin, TestCase):
         PdfLayoutModelManager._instance = None
         self.addCleanup(setattr, PdfLayoutModelManager, "_instance", None)
 
-    @patch("detection.loader._load_spancat_model")
+    @patch("detection.loader.load_spancat_model")
     @patch("detection.loader._load_gliner_model")
     def test_models_are_dropped_and_load_again_for_the_next_document(
         self, load_gliner, load_spancat
@@ -256,7 +256,7 @@ class UnloadCachedModelsTests(NetworkBlockerMixin, TestCase):
         self.assertIsNotNone(manager.get_model())
         self.assertEqual(load.call_count, 2)
 
-    @patch("detection.loader._load_spancat_model")
+    @patch("detection.loader.load_spancat_model")
     def test_a_worker_that_loaded_nothing_loads_nothing(self, load_spancat):
         """Building SpanCat's manager loads the active model, which is the
         opposite of unloading."""

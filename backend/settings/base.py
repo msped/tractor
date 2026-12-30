@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     "cases",
     "detection",
     "training",
+    "evaluation",
     "django_cleanup.apps.CleanupConfig",
 ]
 
@@ -326,11 +327,11 @@ Q_CLUSTER = {
 
 # Without an explicit LOGGING config, Django's default only wires the `django`
 # logger behind a require_debug_true filter. With DEBUG=False our own loggers
-# (cases.*, detection.*, training.*, authentication.*) fall through to
-# Python's lastResort handler: stderr, WARNING and above, no timestamp, no
-# logger name. Every logger.info in the export/retention/training paths is
-# dropped, and errors arrive with no context. Wire the app loggers explicitly
-# so container logs capture them.
+# (cases.*, detection.*, training.*, evaluation.*, authentication.*) fall
+# through to Python's lastResort handler: stderr, WARNING and above, no
+# timestamp, no logger name. Every logger.info in the export/retention/training
+# paths is dropped, and errors arrive with no context. Wire the app loggers
+# explicitly so container logs capture them.
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO").upper()
 
 LOGGING = {
@@ -378,6 +379,11 @@ LOGGING = {
             "propagate": False,
         },
         "training": {
+            "handlers": ["console"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
+        "evaluation": {
             "handlers": ["console"],
             "level": LOG_LEVEL,
             "propagate": False,

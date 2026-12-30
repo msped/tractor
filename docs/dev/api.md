@@ -71,11 +71,16 @@ The backend's REST API is served under `/api/`, except `/api/auth/`, which belon
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET, POST | `/models` | List or register models |
-| GET, PUT, PATCH, DELETE | `/models/<id>` | A model |
-| POST | `/models/<id>/set-active` | Make a model the active one |
-| GET, POST | `/training-docs` | List or upload training documents |
+| GET, POST | `/models` | List or register models. `control_score` is how each did on the control set, or null when there's no control set |
+| GET, PUT, PATCH, DELETE | `/models/<id>` | A model. `is_active` is read-only here |
+| POST | `/models/<id>/set-active` | Make a model the active one. When it does worse than the active model on the control set, or can't be compared with it, returns 409 with a `comparison` of the two and changes nothing. Send `{"confirm": true}` to go ahead |
+| POST | `/models/score` | Queue a score for every model without an up-to-date one, to run one at a time. Returns how many as `queued`, or refuses as below |
+| GET | `/models/<id>/score` | A model's latest figures for each control document, by name and without any document text. Returns 404 when it hasn't been scored |
+| POST | `/models/<id>/score` | Queue a score on the control set. Returns 400 when there are no control documents, and 409 while a training run is live or the model is already being scored |
+| GET, POST | `/training-docs` | List or upload training documents. One that's in the control set returns 400 |
 | GET, PUT, PATCH, DELETE | `/training-docs/<id>` | A training document |
+| GET, POST | `/control-docs` | List or upload control documents, each with its number of `operational_highlights` and `third_party_highlights`. A file that can't be read as a Word file, or whose text is already in the control set or has been used for training, returns 400 |
+| GET, DELETE | `/control-docs/<id>` | A control document |
 | GET, POST | `/schedules` | List or create training schedules |
 | GET, PUT, PATCH, DELETE | `/schedules/<id>` | A training schedule |
 | GET | `/training-runs`, `/training-runs/<id>` | Training run history: every run's `status`, `error` (the reason a run didn't succeed), `created_at` (its start) and `finished_at`. `model_name` and the scores are `null` for a run without a model |

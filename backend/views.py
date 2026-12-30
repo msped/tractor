@@ -3,11 +3,13 @@ import os
 from django.core.exceptions import SuspiciousOperation
 from django.core.files.storage import default_storage
 from django.http import FileResponse, Http404
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from cases.audit import log_access
 from cases.models import Case, Document, Export
+from evaluation.models import ControlDocument
 from training.models import TrainingDocument
 
 # Every model whose files this view serves, with the field holding the file.
@@ -16,7 +18,11 @@ _FILE_OWNERS = (
     (Export, "export_file"),
     (Case, "export_file"),
     (TrainingDocument, "original_file"),
+    (ControlDocument, "original_file"),
 )
+
+# Models whose files only administrators may download.
+_ADMIN_ONLY = (TrainingDocument, ControlDocument)
 
 
 def _file_owner(path):
@@ -31,7 +37,8 @@ def _file_owner(path):
 class MediaServeView(APIView):
     """
     Serve media files (uploaded originals, export packages) to
-    authenticated users.
+    authenticated users, and training and control documents to
+    administrators only.
 
     In production Django does not serve MEDIA_URL itself and nginx proxies
     /media/ through to the backend, so without this view every FileField
@@ -56,6 +63,9 @@ class MediaServeView(APIView):
         ):
             raise Http404
         owner = _file_owner(path)
+        if isinstance(owner, _ADMIN_ONLY) and not request.user.is_staff:
+            file_handle.close()
+            raise PermissionDenied()
         if owner is not None:
             log_access(owner, "download", request.user)
         return FileResponse(

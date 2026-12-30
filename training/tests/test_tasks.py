@@ -1,3 +1,4 @@
+import contextlib
 import errno
 import os
 import tempfile
@@ -17,6 +18,7 @@ from freezegun import freeze_time
 from cases.models import Case, ExemptionTemplate, Redaction
 from cases.models import Document as CaseDocument
 from detection.models import Model
+from evaluation.models import ControlDocument, ModelScore
 
 from ..models import (
     TrainingControl,
@@ -1164,6 +1166,70 @@ class TrainingRunOutcomeTests(TrainingRunMixin, NetworkBlockerMixin, TestCase):
         self.assertEqual(run.model, Model.objects.get())
         self.assertEqual(run.error, "")
         self.assertIsNotNone(run.finished_at)
+
+    def _add_control_document(self):
+        ControlDocument.objects.create(
+            name="log.docx",
+            original_file="control_docs/log.docx",
+            extracted_text="Seen on Beat 14.",
+        )
+
+    def test_a_new_model_is_scored_once_the_run_has_let_go(self):
+        self._add_control_document()
+        order = []
+
+        def queued(func, score_id):
+            self.assertFalse(TrainingControl.get().is_running)
+            score = ModelScore.objects.get(pk=score_id)
+            order.append((func, score.model.name))
+
+        with (
+            patch("evaluation.tasks.async_task", side_effect=queued),
+            patch(
+                "cases.services.release_waiting_documents",
+                side_effect=lambda: order.append("documents"),
+            ),
+        ):
+            train_model(source="redactions")
+
+        self.assertEqual(
+            order,
+            [
+                "documents",
+                ("evaluation.tasks.score_model", Model.objects.get().name),
+            ],
+        )
+
+    def test_nothing_is_scored_without_a_control_set_or_a_new_model(self):
+        with patch("evaluation.tasks.async_task") as queue:
+            train_model(source="redactions")
+
+            self._add_control_document()
+            self.collect.return_value = (self._data(3), [], [])
+            train_model(source="redactions")
+
+            self.collect.return_value = (self._data(75), [], [])
+            for exc in (TrainingStopped("during training"), ValueError()):
+                self.loop.side_effect = exc
+                with contextlib.suppress(ValueError):
+                    train_model(source="redactions")
+
+        queue.assert_not_called()
+        self.assertFalse(ModelScore.objects.exists())
+
+    def test_a_score_that_cannot_be_queued_leaves_the_run_succeeded(self):
+        self._add_control_document()
+
+        with (
+            patch("evaluation.tasks.async_task", side_effect=OSError),
+            self.assertLogs("evaluation", "ERROR"),
+        ):
+            train_model(source="redactions")
+
+        run = TrainingRun.objects.get()
+        self.assertEqual(run.status, TrainingRun.Status.SUCCEEDED)
+        self.assertEqual(run.model, Model.objects.get())
+        self.assertFalse(ModelScore.objects.exists())
 
     def test_too_little_data_is_recorded_as_skipped_with_the_counts(self):
         self.collect.return_value = (self._data(3), [], [])

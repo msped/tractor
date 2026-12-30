@@ -28,7 +28,10 @@ from dataclasses import dataclass, field
 from spacy.training import Example
 from spacy.util import compounding, minibatch
 
-from detection.extraction import extract_annotated_text
+from detection.extraction import (
+    HIGHLIGHT_COLOR_TO_LABEL,
+    extract_annotated_text,
+)
 from detection.extractors.spancat_extractor import DEFAULT_MAX_SPAN_TOKENS
 
 logger = logging.getLogger(__name__)
@@ -38,11 +41,6 @@ logger = logging.getLogger(__name__)
 # project, so an environment installed from the lockfile already has it;
 # ensure_base_model covers the one that was not.
 BASE_MODEL = "en_core_web_lg"
-
-HIGHLIGHT_COLOR_TO_LABEL = {
-    "BRIGHT_GREEN": "THIRD_PARTY",
-    "TURQUOISE": "OPERATIONAL",
-}
 
 CUSTOM_NER_LABELS = ["THIRD_PARTY", "OPERATIONAL"]
 

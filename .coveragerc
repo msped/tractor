@@ -4,6 +4,7 @@ source =
     authentication/
     detection/
     training/
+    evaluation/
 
 omit =
     */site-packages/*

@@ -10,6 +10,7 @@ from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from cases.models import Case, Document, Export
+from training.models import TrainingDocument
 
 from .exception_handler import api_exception_handler
 from .views import MediaServeView
@@ -135,6 +136,24 @@ class MediaDownloadAuditTests(TestCase):
         self._download(export.export_file.name)
 
         self.assertEqual(self._downloads(export).count(), 1)
+
+    def test_a_training_document_is_for_administrators_only(self):
+        document = TrainingDocument.objects.create(
+            name="highlighted.docx",
+            original_file=ContentFile(b"docx", name="highlighted.docx"),
+            created_by=self.user,
+        )
+
+        refused = self._download(document.original_file.name)
+
+        self.assertEqual(refused.status_code, 403)
+        self.assertFalse(self._downloads(document).exists())
+
+        self.user.is_staff = True
+        allowed = self._download(document.original_file.name)
+
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(self._downloads(document).count(), 1)
 
     def test_a_file_no_record_owns_logs_nothing(self):
         path = default_storage.save("stray/file.txt", ContentFile(b"x"))

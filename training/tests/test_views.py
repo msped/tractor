@@ -101,7 +101,9 @@ class TrainingDocumentViewTests(BaseTrainingAPITestCase):
         response = self.client.post(url, data, format="multipart")
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("Only .docx files are supported.", str(response.data))
+        self.assertEqual(
+            response.data["detail"], "Only .docx files are supported."
+        )
         self.assertEqual(TrainingDocument.objects.count(), 0)
 
 

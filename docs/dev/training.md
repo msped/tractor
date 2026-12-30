@@ -9,6 +9,8 @@ A run collects its corpus from two sources (`collect_training_data_detailed` in 
 - **Training documents**: Word files uploaded on the Training page, with the text to learn highlighted in colours that map to labels (`HIGHLIGHT_COLOR_TO_LABEL`). Every one is used on every run.
 - **Case redactions**: from up to 500 of the most recently uploaded completed documents. Only `Redaction.objects.trainable()` counts: redactions a person accepted, excluding Data Subject Information and anything withheld under an exemption template marked not trainable. Of those, only Operational Data becomes a label. Third-Party PII is left out because it starts as GLiNER's suggestions, and training on them would teach SpanCat GLiNER's mistakes.
 
+**Control documents are left out.** The collector skips any training document or case document whose text matches a control document, and logs how many. Texts match when `text_hash` (`detection/extraction.py`) is the same, which ignores case and spacing. This is the check that counts, because it runs on the text the model is about to learn from. `evaluation/overlap.py` also refuses matching uploads in both directions, so an administrator finds out early. A control document is compared with case documents only from runs that succeeded or are still running, since no other run left a model behind. Hashes are stored on `TrainingDocument` and `ControlDocument`, and rows from before they existed are hashed the first time they're needed.
+
 Text a run doesn't label stays in its document, where SpanCat reads it as a negative. So a redaction a reviewer missed teaches the model that the text is fine.
 
 Each run shuffles its examples and holds back a random fifth to score the model, so scores from different runs aren't measured on the same documents. A new model isn't used until an administrator activates it.
@@ -44,6 +46,18 @@ It locks the `TrainingControl` row while it checks and writes, so a new run can'
 `error` holds the reason for a run that didn't succeed. `failure_reason` writes it from the exception's type, never from its message: spaCy's alignment errors quote document text, and `TrainingRun` is registered with auditlog, so the message could put case data in both. A known failure (`MemoryError`, `OSError` with `ENOSPC`) gets a fixed message, and anything else gets the exception's class name and a pointer to the worker log. Add a case to `failure_reason` to give another failure its own message.
 
 The Training page's banner shows a toast when the run it was watching ends failed or abandoned. It reads `latest_run` from the status endpoint, and compares it with the latest run when it started watching. A queued run stopped before it starts gets no row, so without that comparison the banner would announce an older run's failure. An abandoned run usually isn't marked until after the banner has stopped watching, so it rarely gets a toast; its history row turns red when the job marks it.
+
+## Scoring on the control set
+
+Runs can't be compared by their own scores, because each is measured on a different fifth of its own examples. `evaluation.tasks.score_model` runs any model over the control set instead. ADR-0008 records what is counted and why; `evaluation/scoring.py` does the counting.
+
+- **When.** A successful run queues a score for its new model if there are control documents (`score_new_model`). It does so after releasing the training slot and the documents held by the training window, so they go first. Failing to queue it doesn't change the run's outcome. Administrators can also score one model, or every model without an up-to-date score.
+- **One at a time.** Several scores run as a chain: each task queues the next when it finishes, so they take one worker between them.
+- **Which model.** It loads the model it was given from its own folder, not through `SpanCatModelManager`, which holds the active one. It uses the same device as document processing.
+- **Memory.** The worker drops its cached models first and restarts afterwards (`training/worker_memory.py`). `POST /models/<id>/score` returns 409 while a training run is live, and a score that was already queued when a run started is recorded as failed.
+- **Activating.** `evaluation/comparison.py` decides whether `set-active` needs confirming. A model with nothing marked or highlighted has no figure for that share, which counts as 0 here. It warns and never blocks (ADR-0008).
+- **Recording.** Each attempt is a `ModelScore` row with the raw counts per document and the control set's fingerprint. The figures are worked out from the counts when read. A score is out of date when its fingerprint isn't `ControlDocument.current_fingerprint()`.
+- **Failures.** `failure_reason` writes the reason from the exception's type. The exception isn't raised again and its message isn't logged, because it could quote a control document. A killed worker can't record anything, so a score that has run for longer than the task time limit (`Q_CLUSTER["timeout"]`) is shown as failed. One that hasn't started is given until `Q_CLUSTER["retry"]`, because it may only be waiting behind documents or other scores. That is also when django-q delivers a killed worker's task again, which carries on with the rest of the chain.
 
 ## The training window
 

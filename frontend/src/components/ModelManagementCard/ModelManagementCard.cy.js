@@ -312,6 +312,84 @@ describe('<ModelManagementCard />', () => {
         });
     });
 
+    context('Set Active, when the server asks for confirmation', () => {
+        const figures = (overrides) => ({
+            missed: 0.3659, highlights_missed: 135, highlights: 1504, wrongly_marked: 0.2363,
+            documents: 20, out_of_date: false, ...overrides,
+        });
+        const askFor = (comparison) => {
+            cy.intercept('GET', '**/models', { body: mockModels }).as('getModels');
+            cy.intercept('POST', '**/models/model-2/set-active', (req) => {
+                req.reply(req.body.confirm
+                    ? { statusCode: 200, body: {} }
+                    : { statusCode: 409, body: { detail: 'Needs confirming.', comparison } });
+            }).as('setActive');
+            cy.viewport(1100, 800);
+            cy.fullMount(<ModelManagementCard />, mountOpts);
+            cy.wait('@getModels');
+            cy.contains('tr', 'Redaction Model v2').contains('button', 'Set Active').click();
+            cy.wait('@setActive').its('request.body').should('deep.equal', {});
+        };
+        const worse = {
+            model: { name: 'model_training_docs_20260621_173224', figures: figures({ missed: 0.4953, highlights_missed: 175, wrongly_marked: 0.2052 }) },
+            active: { name: 'sweep_ceiling40_20261025', figures: figures() },
+            worse: ['missed', 'highlights_missed'],
+            not_comparable: '',
+        };
+
+        it('shows both models and which figures are worse', () => {
+            askFor(worse);
+
+            cy.get('[role="dialog"]').within(() => {
+                cy.contains('This model does worse on the control set').should('be.visible');
+                cy.contains('model_training_docs_20260621_173224').should('be.visible');
+                cy.contains('sweep_ceiling40_20261025').should('be.visible');
+                cy.contains('tr', /^Missed/).should('contain', '49.53%').and('contain', '36.59%').and('contain', 'Worse');
+                cy.contains('tr', 'Highlights missed').should('contain', '175 of 1504').and('contain', 'Worse');
+                cy.contains('tr', 'Wrongly marked').should('contain', '20.52%').and('not.contain', 'Worse');
+                cy.contains('From 20 document(s) with 1504 highlight(s).').should('be.visible');
+            });
+        });
+
+        it('says why the models cannot be compared', () => {
+            askFor({
+                model: { name: 'new', figures: null },
+                active: { name: 'old', figures: figures({ out_of_date: true }) },
+                worse: [],
+                not_comparable: 'Neither model has an up-to-date score.',
+            });
+
+            cy.get('[role="dialog"]').within(() => {
+                cy.contains("These models can't be compared").should('be.visible');
+                cy.contains('Neither model has an up-to-date score.').should('be.visible');
+                cy.contains('tr', /^Missed/).should('contain', 'Not scored').and('contain', '36.59%');
+                cy.contains('Out of date').should('be.visible');
+                cy.contains('Worse').should('not.exist');
+            });
+        });
+
+        it('activates the model once confirmed', () => {
+            askFor(worse);
+
+            cy.get('[role="dialog"]').contains('button', 'Activate anyway').click();
+
+            cy.wait('@setActive').its('request.body').should('deep.equal', { confirm: true });
+            cy.contains('Model activated successfully!').should('be.visible');
+            cy.get('[role="dialog"]').should('not.exist');
+        });
+
+        it('changes nothing when cancelled', () => {
+            askFor(worse);
+
+            cy.get('[role="dialog"]').contains('button', 'Cancel').click();
+
+            cy.get('[role="dialog"]').should('not.exist');
+            cy.get('@setActive.all').should('have.length', 1);
+            cy.contains('Model activated successfully!').should('not.exist');
+            cy.contains('tr', 'Redaction Model v2').contains('button', 'Set Active').should('not.be.disabled');
+        });
+    });
+
     context('Delete Model', () => {
         beforeEach(() => {
             cy.intercept('GET', '**/models', { body: mockModels }).as('getModels');
@@ -425,5 +503,231 @@ describe('<ModelManagementCard />', () => {
             cy.wait('@getModels');
             cy.contains('button', 'Show more').should('not.exist');
         });
+    });
+
+    context('With a control set', () => {
+        const figures = (overrides) => ({
+            missed: 0.3659, highlights_missed: 135, highlights: 1504, wrongly_marked: 0.2363,
+            documents: 20, scored_at: '2024-04-01T09:00:00Z', out_of_date: false, ...overrides,
+        });
+        const withScores = (...scores) => mockModels.map((model, i) => ({
+            ...model,
+            control_score: { status: null, error: '', figures: null, ...scores[i] },
+        }));
+        const mountWith = (...scores) => {
+            cy.intercept('GET', '**/models', { body: withScores(...scores) }).as('getModels');
+            cy.fullMount(<ModelManagementCard />, mountOpts);
+            cy.wait('@getModels');
+        };
+
+        it('shows the three figures instead of precision, recall and F1', () => {
+            mountWith({ status: 'succeeded', figures: figures() });
+
+            cy.get('thead th').then(($th) => [...$th].map((th) => th.innerText))
+                .should('deep.equal', ['Name', 'Created', 'Missed', 'Highlights missed', 'Wrongly marked', '']);
+            cy.contains('tr', 'Redaction Model v1').within(() => {
+                cy.get('td').eq(2).should('have.text', '36.59%');
+                cy.get('td').eq(3).should('have.text', '135 of 1504');
+                cy.get('td').eq(4).should('have.text', '23.63%');
+            });
+            cy.contains('tr', 'Redaction Model v2').contains('Not scored').should('be.visible');
+        });
+
+        it('shows N/A when there is nothing to take a share of', () => {
+            mountWith({ status: 'succeeded', figures: figures({ missed: null, wrongly_marked: null }) });
+
+            cy.contains('tr', 'Redaction Model v1').within(() => {
+                cy.get('td').eq(2).should('have.text', 'N/A');
+                cy.get('td').eq(4).should('have.text', 'N/A');
+            });
+        });
+
+        it('offers no score when the figures are up to date', () => {
+            mountWith({ status: 'succeeded', figures: figures() });
+
+            cy.contains('tr', 'Redaction Model v1').within(() => {
+                cy.contains('36.59%').should('be.visible');
+                cy.contains('button', 'Score').should('not.exist');
+                cy.contains('button', 'Set Active').should('be.visible');
+            });
+        });
+
+        it('marks a score from an earlier control set as out of date, to score again', () => {
+            mountWith({ status: 'succeeded', figures: figures({ out_of_date: true }) });
+
+            cy.contains('tr', 'Redaction Model v1').within(() => {
+                cy.contains('Out of date').should('be.visible');
+                cy.contains('button', 'Score again').should('not.be.disabled');
+            });
+        });
+
+        it('shows why scoring failed, and offers to try again', () => {
+            mountWith({ status: 'failed', error: 'Ran out of memory.' });
+
+            cy.contains('tr', 'Redaction Model v1').within(() => {
+                cy.contains('Scoring failed').should('be.visible');
+                cy.contains('button', 'Score').should('not.be.disabled');
+                cy.get('button[aria-label="Why: Ran out of memory."]').trigger('mouseover');
+            });
+            cy.get('[role="tooltip"]').should('contain', 'Ran out of memory.');
+        });
+
+        it('keeps every row the same height, whatever its score', () => {
+            const outOfDate = { status: 'succeeded', figures: figures({ out_of_date: true }) };
+            const scores = [
+                outOfDate,
+                { ...outOfDate, status: 'running' },
+                { ...outOfDate, status: 'failed', error: 'Ran out of memory.' },
+                { status: 'succeeded', figures: figures() },
+                { status: 'running' },
+            ];
+            cy.viewport(1100, 800);
+            cy.intercept('GET', '**/models', scores.map((score, i) => ({
+                ...mockModels[0],
+                id: `model-${i}`,
+                name: `model_training_docs_20261019_17335${i}`,
+                is_active: i === 0,
+                control_score: { error: '', figures: null, ...score },
+            })));
+            cy.fullMount(<ModelManagementCard />, mountOpts);
+
+            cy.get('tbody tr').should('have.length', scores.length).then(($rows) => {
+                const heights = [...$rows].map((row) => Math.round(row.getBoundingClientRect().height));
+                expect(new Set(heights).size, heights.join(', ')).to.equal(1);
+            });
+        });
+
+        it('scores a model without moving the table, then shows its figures', () => {
+            const name = 'model_training_docs_20261019_173356';
+            const listing = (score) => withScores({}, score).map((model, i) => (i === 1 ? { ...model, name } : model));
+            const height = () => cy.contains('tr', name).then(($row) => $row[0].getBoundingClientRect().height);
+            cy.viewport(1280, 800);
+            let score = {};
+            cy.intercept('GET', '**/models', (req) => req.reply(listing(score)));
+            cy.intercept('POST', '**/models/model-2/score', (req) => {
+                score = { status: 'running' };
+                req.reply({ statusCode: 202, body: {} });
+            });
+            cy.fullMount(<ModelManagementCard />, mountOpts);
+
+            cy.contains('tr', name).contains('button', 'Score').should('be.visible');
+            height().then((before) => {
+                cy.contains('tr', name).contains('button', 'Score').click();
+                cy.contains('tr', name).contains('button', 'Scoring…').should('be.disabled');
+                // Only the model being scored is busy.
+                cy.contains('tr', name).contains('button', 'Set Active').should('not.be.disabled');
+                cy.contains('tr', 'Redaction Model v3').contains('button', 'Score').should('not.be.disabled');
+                height().should('equal', before);
+                cy.then(() => { score = { status: 'succeeded', figures: figures() }; });
+                cy.contains('tr', name).contains('36.59%', { timeout: 8000 }).should('be.visible');
+                cy.contains('tr', name).contains('button', /Scor/).should('not.exist');
+                height().should('equal', before);
+            });
+        });
+
+        it("shows a model's figures for each document", () => {
+            const long = 'model_training_docs_20261019_173356';
+            cy.viewport(1100, 800);
+            cy.intercept('GET', '**/models', withScores(
+                { status: 'succeeded', figures: figures({ out_of_date: true }) },
+            ).map((model) => ({ ...model, name: model.id === 'model-1' ? long : model.name })));
+            cy.intercept('GET', '**/models/model-1/score', {
+                ...figures({ out_of_date: true }),
+                scored_at: '2026-12-29T22:35:00Z',
+                documents: [
+                    { id: 'a', name: 'control-oel-07.docx', missed: 0.4812, highlights_missed: 12, highlights: 80, wrongly_marked: 0.31 },
+                    { id: 'b', name: 'control-oel-02.docx', missed: null, highlights_missed: 0, highlights: 0, wrongly_marked: 1 },
+                ],
+            });
+            cy.fullMount(<ModelManagementCard />, mountOpts);
+
+            cy.contains('tr', 'Redaction Model v2').find('button[aria-label="figures for each document"]').should('not.exist');
+            cy.contains('tr', long).find('button[aria-label="figures for each document"]').click();
+
+            cy.get('[role="dialog"]').within(() => {
+                cy.contains(long).should('be.visible');
+                cy.contains('Scored 29/12/2026').should('be.visible');
+                cy.contains('Out of date').should('be.visible');
+                cy.get('tbody tr').then(($rows) => [...$rows].map((row) => [...row.cells].map((cell) => cell.innerText)))
+                    .should('deep.equal', [
+                        ['control-oel-07.docx', '48.12%', '12 of 80', '31.00%'],
+                        ['control-oel-02.docx', 'N/A', '0 of 0', '100.00%'],
+                    ]);
+            });
+            cy.contains('button', 'Close').click();
+            cy.get('[role="dialog"]').should('not.exist');
+        });
+
+        it("says so when a model's figures can't be fetched", () => {
+            mountWith({ status: 'succeeded', figures: figures() });
+            cy.intercept('GET', '**/models/model-1/score', { statusCode: 500 });
+
+            cy.get('button[aria-label="figures for each document"]').click();
+
+            cy.get('[role="dialog"]').contains("Failed to fetch the model's figures.").should('be.visible');
+        });
+
+        it('scores every model that needs it with one click', () => {
+            const scored = { status: 'succeeded', figures: figures() };
+            const outOfDate = { status: 'succeeded', figures: figures({ out_of_date: true }) };
+            let scores = [scored, outOfDate, {}];
+            cy.intercept('GET', '**/models', (req) => req.reply(withScores(...scores)));
+            cy.intercept('POST', '**/models/score', (req) => {
+                scores = [scored, { ...outOfDate, status: 'queued' }, { status: 'queued' }];
+                req.reply({ statusCode: 202, body: { queued: 2 } });
+            }).as('scoreAll');
+            cy.viewport(1100, 800);
+            cy.fullMount(<ModelManagementCard />, mountOpts);
+
+            cy.contains('button', 'Score all (2)').should('be.visible');
+            cy.get('table').then(($table) => {
+                const { top } = $table[0].getBoundingClientRect();
+                cy.contains('button', 'Score all (2)').click();
+                cy.wait('@scoreAll');
+
+                cy.contains('button', 'Score all').should('not.exist');
+                cy.get('tbody').find('button:contains("Scoring…")').should('have.length', 2);
+                cy.get('table').should(($after) => {
+                    expect($after[0].getBoundingClientRect().top).to.equal(top);
+                });
+            });
+        });
+
+        it('counts models hidden behind Show more, and leaves out any being scored', () => {
+            const models = mockModels6.map((model, i) => ({
+                ...model,
+                control_score: { status: i === 0 ? 'running' : null, error: '', figures: null },
+            }));
+            cy.intercept('GET', '**/models', models);
+            cy.fullMount(<ModelManagementCard />, mountOpts);
+
+            cy.contains('button', 'Score all (5)').should('be.visible');
+        });
+
+        it('has no Score all button for a single model', () => {
+            const scored = { status: 'succeeded', figures: figures() };
+            mountWith(scored, scored, {});
+
+            cy.contains('tr', 'Redaction Model v3').contains('button', 'Score').should('be.visible');
+            cy.contains('button', 'Score all').should('not.exist');
+        });
+
+        it('says why a score was refused', () => {
+            mountWith();
+            const detail = 'A training run is in progress. Score the model once it finishes.';
+            cy.intercept('POST', '**/models/model-1/score', { statusCode: 409, body: { detail } });
+
+            cy.contains('tr', 'Redaction Model v1').contains('button', 'Score').click();
+
+            cy.contains(detail).should('be.visible');
+        });
+    });
+
+    it('has no Score button without a control set', () => {
+        cy.intercept('GET', '**/models', { body: mockModels.map((model) => ({ ...model, control_score: null })) });
+        cy.fullMount(<ModelManagementCard />, mountOpts);
+
+        cy.get('thead').contains('Precision').should('be.visible');
+        cy.contains('button', /^Score$/).should('not.exist');
     });
 });
