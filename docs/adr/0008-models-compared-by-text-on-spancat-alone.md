@@ -8,7 +8,7 @@ That gives two shares: how much highlighted text was **missed**, and how much ma
 
 SpanCat runs alone. It is the only detector that changes between one trained model and the next, so running the others too would hide differences between models, and with the contextual AI on it would make scoring slow and less repeatable. The price is that the figures don't say how accurate Tractor is as a whole: text a model misses may still be found by another detector. The documentation has to say so wherever the figures are explained.
 
-Only Operational Data is scored, because it is all SpanCat is trained to find. Third-party information it marks as Operational Data counts as wrongly marked.
+Only Operational Data is scored, because finding it is SpanCat's only job. Third-party highlights in training documents are there for contrast, and other detectors find third-party information. Third-party information it marks as Operational Data counts as wrongly marked.
 
 A score is tied to a fingerprint of the control set it was made on. When the set changes, earlier scores are shown as out of date rather than removed, and scores are only comparable when both are current.
 

@@ -8,10 +8,9 @@ Every document runs through four detectors. Presidio runs twice, once for admini
 
 ### SpanCat (trained model)
 
-A custom SpanCat (span categorisation) model, trained by Tractor (see [Model Training](training.md)). It finds:
+A custom SpanCat (span categorisation) model, trained by Tractor (see [Model Training](training.md)). Its job is to find **OPERATIONAL** text: reference numbers, case IDs and other organisation-specific operational markings, learned from accepted Operational Data redactions in cases and from training documents.
 
-- **OPERATIONAL**: reference numbers, case IDs and other organisation-specific operational markings, learned from accepted Operational Data redactions in cases.
-- **THIRD_PARTY**: personal data patterns, learned only from annotated training documents. Accepted Third-Party PII redactions from cases are left out, so SpanCat doesn't learn and reinforce GLiNER's mistakes.
+It also has a **THIRD_PARTY** label, for contrast: a model trained on OPERATIONAL alone learned to mark nothing. That label is learned only from highlights in training documents, and in practice trained models rarely if ever use it. Accepted Third-Party PII redactions from cases are left out, so SpanCat doesn't learn and reinforce GLiNER's mistakes. Third-party information is left to the detectors below.
 
 SpanCat is loaded as a singleton (`SpanCatModelManager`) and has the second-highest priority in deduplication, after custom recognizers. Until a model is trained and activated, this stage is skipped. Trained models are stored in `nlp_models/`.
 

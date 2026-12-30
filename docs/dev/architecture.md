@@ -34,7 +34,9 @@ tractor/
 └── scripts/                  # Container entrypoint, SpanCat ceiling sweep
 ```
 
-`detection` never imports from `training`: `cases`, `training` and `evaluation` all build on it. `evaluation` is separate from `training` so that a training run can't pick up control documents by accident. It also serves `/models`, because each model is listed with its score. The one thing it takes from `cases` is the data subject matching in `cases/identity.py`, which the span rules use.
+`detection` never imports from `training` or `evaluation`: `cases`, `training` and `evaluation` all build on it. The one thing it takes from `cases` is the data subject matching in `cases/identity.py`, which the span rules use.
+
+`evaluation` is separate from `training` so that a training run can't pick up control documents by accident. It also serves `/models`, because each model is listed with its score. See [Scoring on the control set](training.md#scoring-on-the-control-set).
 
 ## How a document moves through Tractor
 
@@ -44,7 +46,7 @@ tractor/
 4. **Whose information it is.** Each span becomes Third-Party PII, Operational Data, or the data subject's own information, accepted when it matches the case record and pending when it's inferred. See [Whose information it is](detection.md#whose-information-it-is).
 5. **Review.** Reviewers accept, reject or add redactions. Neighbouring spans of one type show as one item. See [Review and Export](review-and-export.md).
 6. **Export and lock.** WeasyPrint builds the disclosure PDFs, the case's redactions are snapshotted, and the case locks until an internal review opens it. See [Review and Export](review-and-export.md#export).
-7. **Training.** Accepted Operational Data feeds the next SpanCat training run. See [Model Training](training.md).
+7. **Training.** Accepted Operational Data feeds the next SpanCat training run, and the new model is scored on the control set if there is one. See [Model Training](training.md).
 8. **Retention.** Once its retention date passes, the case is deleted, automatically or by an administrator, with its documents and audit history. See [Recurring jobs](processing.md#recurring-jobs).
 
 ## The rest of the Developer Guide

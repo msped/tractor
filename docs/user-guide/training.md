@@ -59,18 +59,35 @@ Each run has one of these statuses:
 
 A run that didn't succeed has no model or scores, and the model you had active stays active. If you have the Model Management page open when a run fails, a message tells you why.
 
-Each run scores itself on a random fifth of its own examples, so scores from different runs aren't measured on the same documents. A higher score doesn't prove a better model.
+Each run scores itself on a random fifth of its own examples, so scores from different runs aren't measured on the same documents. A higher score doesn't prove a better model. To compare models, [build a control set](#building-a-control-set).
 
 ## Building a control set
 
 A control set is a fixed group of documents with every correct redaction highlighted, which no model is ever trained on. It gives you the same answers to check every model against.
 
-1. On the **Model Management** page, click **Go to Control Set**.
-2. Highlight each document in Word (`.docx`): **turquoise** for Operational Data and **bright green** for third-party information, the same as a training document. Highlight everything that should be redacted and nothing else.
-3. Upload them with **Upload Control Documents**. A file that can't be read is refused, with the reason.
+**Choose the documents:**
+
+- Aim for 20 to 30. Cover the kinds of document you handle most, with short reference numbers, long passages and tables.
+- Include a few with nothing to redact, to show whether a model marks text it should leave alone.
+- Use documents that are different from your training documents. Ones that share their layout and wording make every model look better than it is.
+
+**Add them:**
+
+1. Highlight each document in Word (`.docx`): **turquoise** for Operational Data and **bright green** for third-party information, the same as a training document. Highlight everything that should be redacted and nothing else.
+2. Ask someone else to check the highlights. A wrong one makes every model's figures wrong.
+3. On the **Model Management** page, click **Go to Control Set**, then upload the files. A file that can't be read is refused, with the reason.
 4. Check the number of highlights in the list is what you expect. A document marked **No highlights** is fine if nothing in it should be redacted.
 
 To change a control document, delete it and upload the new version.
+
+### Using real documents
+
+Made-up documents are the safest choice, because a control document isn't part of a case:
+
+- It has no retention date, so Tractor keeps it, and any personal data in it, until an administrator deletes it.
+- Every administrator can download the original file.
+
+If you do use real documents, take out personal data the test doesn't need, check that your organisation allows this use, and set a date to review or delete them. A deleted document's name stays in the figures of models scored on it, so don't put personal data in file names.
 
 ### Keeping control documents out of training
 
@@ -94,7 +111,7 @@ Once there's a control set, the models list shows how each model does on it, in 
 
 Lower is better for all three. Only letters and digits are counted, so spaces and punctuation at the edge of a highlight make no difference.
 
-- **The figures aren't how accurate Tractor is.** They describe the trained model on its own. Another detector or a reviewer may still find text it missed, so use the figures to compare models.
+- **The figures don't tell you how accurate Tractor is.** They describe the trained model on its own. Another detector or a reviewer may still find a highlight it missed. Use the figures to compare one model with another.
 - **They cover Operational Data only.** Other detectors find third-party information. If the model marks third-party information as Operational Data, that counts as wrongly marked.
 - **A small set gives rough figures.** With 20 or 30 documents, a difference of a few highlights may not mean much.
 
