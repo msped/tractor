@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from detection.models import Model
 
-from .scoring import figures, fingerprint
+from .scoring import figures, fingerprint, whole_process_figures
 
 
 class ControlDocument(models.Model):
@@ -90,7 +90,8 @@ auditlog.register(
 
 class ModelScore(models.Model):
     """
-    One attempt at scoring a model on the control set.
+    One attempt at scoring a model on the control set: the trained model on
+    its own, then the whole detection process with that model in it.
 
     Scoring again adds another, so earlier figures are kept. Holds counts and
     document names, never document text.
@@ -131,7 +132,26 @@ class ModelScore(models.Model):
         max_length=64,
         blank=True,
         default="",
-        help_text="Identifies the control set the model was scored on.",
+        help_text=(
+            "Identifies the control set the model was scored on. Set once "
+            "the trained model's figures are saved."
+        ),
+    )
+    whole_process_documents = models.JSONField(
+        default=list,
+        help_text=(
+            "Each control document's id, name and raw counts for the whole "
+            "detection process. The counts are null for one left out because "
+            "it has no data subject. Empty until they're worked out."
+        ),
+    )
+    whole_process_error = models.TextField(
+        blank=True,
+        default="",
+        help_text=(
+            "Why the whole process couldn't be scored, written by the app. "
+            "Never document text."
+        ),
     )
     created_at = models.DateTimeField(auto_now_add=True)
     started_at = models.DateTimeField(null=True, blank=True)
@@ -170,13 +190,16 @@ class ModelScore(models.Model):
     @classmethod
     def latest_for(cls, model):
         """
-        *model*'s latest attempt and its latest successful one, or None.
+        *model*'s latest attempt and its latest with the trained model's
+        figures, or None.
 
+        Those figures are saved before the whole process is scored, so an
+        attempt has them even if it's still running, or never finished.
         Filtered here, not in the query, so a prefetch is used.
         """
         scores = list(model.control_scores.all())
-        succeeded = (s for s in scores if s.status == cls.Status.SUCCEEDED)
-        return next(iter(scores), None), next(succeeded, None)
+        scored = (s for s in scores if s.fingerprint)
+        return next(iter(scores), None), next(scored, None)
 
     @classmethod
     def is_live_for(cls, model):
@@ -228,6 +251,24 @@ class ModelScore(models.Model):
             "documents": len(self.documents),
             "scored_at": self.finished_at,
             "out_of_date": self.fingerprint != control_set,
+        }
+
+    def whole_process_summary(self):
+        """
+        The whole process's figures for each kind of highlight, or None with
+        the reason there aren't any. The reason is empty if they're still
+        being worked out, or the model was scored before there were any.
+        """
+        counted = [
+            document["counts"]
+            for document in self.whole_process_documents
+            if document["counts"] is not None
+        ]
+        return {
+            "figures": whole_process_figures(counted) if counted else None,
+            "error": self.whole_process_error or self.outcome[1],
+            "documents": len(counted),
+            "left_out": len(self.whole_process_documents) - len(counted),
         }
 
     def __str__(self):

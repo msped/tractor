@@ -8,13 +8,15 @@ from django.db import transaction
 from django.utils import timezone
 from django_q.tasks import async_task
 
+from detection.extractors.presidio_provider import PresidioEngineProvider
 from detection.extractors.spancat_extractor import extract_with_spancat
 from detection.loader import load_spancat_model
 from training import worker_memory
 from training.models import TrainingControl
 
 from .models import ControlDocument, ModelScore
-from .scoring import count_document, fingerprint
+from .scoring import count_document, count_whole_process, fingerprint
+from .whole_process import TextChanged, suggest
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +25,11 @@ EMPTY_SET = "There are no control documents to score the model on."
 TRAINING_LIVE = (
     "A training run was in progress when scoring was due to start. Score the "
     "model again once it finishes."
+)
+
+TEXT_CHANGED = (
+    "The text of {} doesn't read the same as when it was uploaded. Delete it "
+    "and upload it again."
 )
 
 
@@ -68,8 +75,9 @@ def score_model(score_id, *then):
     Task: score the model *score_id* was created for, record the result, and
     queue the scores in *then*.
 
-    Runs SpanCat alone, loaded from that model's own folder: the manager
-    documents are processed with holds the active model, which may be another.
+    SpanCat is scored alone first, then in the whole detection process. It's
+    loaded from that model's own folder: the manager documents are processed
+    with holds the active model, which may be another.
     """
     try:
         # Only a queued score starts. django-q delivers a task again if its
@@ -85,21 +93,29 @@ def score_model(score_id, *then):
 
 def _score_and_record(score_id):
     try:
-        result = _score(
-            ModelScore.objects.select_related("model").get(pk=score_id)
-        )
+        score = ModelScore.objects.select_related("model").get(pk=score_id)
+        documents, nlp = _prepare(score)
+        # Saved straight away, so a problem in the rest doesn't lose them.
+        _save(score_id, **_score_trained_model(documents, nlp))
     except Exception as e:
-        _finish(
+        _save(
             score_id, status=ModelScore.Status.FAILED, error=failure_reason(e)
         )
     else:
-        _finish(score_id, status=ModelScore.Status.SUCCEEDED, **result)
+        try:
+            whole_process = {
+                "whole_process_documents": _score_whole_process(documents, nlp)
+            }
+        except Exception as e:
+            whole_process = {"whole_process_error": failure_reason(e)}
+        _save(score_id, status=ModelScore.Status.SUCCEEDED, **whole_process)
     finally:
         # Gives back the memory the scored model used.
         worker_memory.recycle_this_worker()
 
 
-def _score(score):
+def _prepare(score):
+    """The control documents to score *score*'s model on, and the model."""
     if TrainingControl.get().is_running:
         raise CannotScore(TRAINING_LIVE)
     # Read once, so the fingerprint is of exactly the documents scored even if
@@ -113,7 +129,10 @@ def _score(score):
     # This worker restarts afterwards, so the models it holds for processing
     # documents would only take up memory.
     worker_memory.unload_cached_models()
-    nlp = load_spancat_model(score.model.path)
+    return documents, load_spancat_model(score.model.path)
+
+
+def _score_trained_model(documents, nlp):
     return {
         "documents": [
             {
@@ -134,7 +153,34 @@ def _score(score):
     }
 
 
-def _finish(score_id, **fields):
+def _score_whole_process(documents, nlp):
+    # One snapshot, so every document is checked with the same custom
+    # recognizers even if one is changed meanwhile.
+    snapshot = PresidioEngineProvider.get_instance().acquire_snapshot()
+
+    def counts(document):
+        # Without a data subject, their details would count as mistakes.
+        if not document.data_subject_name:
+            return None
+        try:
+            suggested, disclosed = suggest(document, nlp, snapshot)
+        except TextChanged:
+            raise CannotScore(TEXT_CHANGED.format(document.name)) from None
+        return count_whole_process(
+            document.extracted_text, document.highlights, suggested, disclosed
+        )
+
+    return [
+        {
+            "id": str(document.pk),
+            "name": document.name,
+            "counts": counts(document),
+        }
+        for document in documents
+    ]
+
+
+def _save(score_id, **fields):
     # update(), so a score deleted with its model while it ran stays deleted.
     ModelScore.objects.filter(pk=score_id).update(
         finished_at=timezone.now(), **fields

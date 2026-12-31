@@ -177,7 +177,8 @@ def _conflict(reason):
 
 class ModelScoreView(GenericAPIView):
     """
-    A model's latest figures for each control document, or a new score for it.
+    A model's latest figures, for each control document and for the whole
+    detection process, or a new score for it.
     """
 
     permission_classes = [IsAdminUser]
@@ -196,6 +197,7 @@ class ModelScoreView(GenericAPIView):
                 **scored.summary(ControlDocument.current_fingerprint()),
                 # In place of how many there are.
                 "documents": scored.by_document(),
+                "whole_process": scored.whole_process_summary(),
             }
         )
 
