@@ -17,6 +17,8 @@ const docs = [
         created_by_username: 'user_one',
         operational_highlights: 44,
         third_party_highlights: 2,
+        data_subject_name: 'Dennis Yarrow',
+        data_subject_dob: '1800-01-01',
     },
     {
         id: 'doc-2',
@@ -26,6 +28,8 @@ const docs = [
         created_by_username: null,
         operational_highlights: 0,
         third_party_highlights: 0,
+        data_subject_name: '',
+        data_subject_dob: null,
     },
 ];
 
@@ -104,6 +108,70 @@ describe('<ControlSetPage />', () => {
 
         cy.wait('@download');
         cy.get('@anchorClick').should('have.been.calledOnce');
+    });
+
+    context('The data subject', () => {
+        const openDialog = (name) => {
+            cy.contains('tr', name).find('button[aria-label="Edit Data Subject"]').click();
+        };
+        const field = (label) => cy.contains('[role="dialog"] label', label).parent().find('input');
+
+        beforeEach(() => {
+            cy.intercept('GET', '/api/control-docs', docs).as('list');
+            cy.fullMount(<ControlSetPage />, mountOpts);
+            cy.wait('@list');
+        });
+
+        it('is shown for each document, with a chip on those without one', () => {
+            cy.contains('tr', 'incident-log.docx').within(() => {
+                cy.contains('Dennis Yarrow').should('be.visible');
+                cy.contains('Born 01/01/1800').should('be.visible');
+                cy.contains('No data subject').should('not.exist');
+            });
+            cy.contains('tr', 'online-report.docx').contains('No data subject').should('be.visible');
+        });
+
+        it('can be recorded without a date of birth', () => {
+            cy.intercept('PATCH', '/api/control-docs/doc-2', { statusCode: 200, body: {} }).as('save');
+            openDialog('online-report.docx');
+
+            field('Data Subject Name').type('Nadia Farrow');
+            cy.contains('[role="dialog"] button', 'Save').click();
+
+            cy.wait('@save').its('request.body').should('deep.equal', {
+                data_subject_name: 'Nadia Farrow',
+                data_subject_dob: null,
+            });
+            cy.wait('@list');
+            cy.contains('Data subject saved.').should('be.visible');
+            cy.get('[role="dialog"]').should('not.exist');
+        });
+
+        it('starts from what was recorded, and can be changed or cleared', () => {
+            cy.intercept('PATCH', '/api/control-docs/doc-1', { statusCode: 200, body: {} }).as('save');
+            openDialog('incident-log.docx');
+
+            field('Data Subject Name').should('have.value', 'Dennis Yarrow').clear();
+            field('Date of Birth').should('have.value', '1800-01-01').type('1979-05-22');
+            cy.contains('[role="dialog"] button', 'Save').click();
+
+            cy.wait('@save').its('request.body').should('deep.equal', {
+                data_subject_name: '',
+                data_subject_dob: '1979-05-22',
+            });
+        });
+
+        it('keeps what was typed when it cannot be saved', () => {
+            cy.intercept('PATCH', '/api/control-docs/doc-2', { statusCode: 500, body: {} });
+            openDialog('online-report.docx');
+
+            field('Data Subject Name').type('Nadia Farrow');
+            cy.contains('[role="dialog"] button', 'Save').click();
+
+            cy.contains('Failed to save the data subject. Please try again.').should('be.visible');
+            field('Data Subject Name').should('have.value', 'Nadia Farrow');
+            cy.contains('[role="dialog"] button', 'Save').should('be.enabled');
+        });
     });
 
     context('Deleting', () => {

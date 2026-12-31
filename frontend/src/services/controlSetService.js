@@ -24,6 +24,15 @@ export const uploadControlDoc = async (file) => {
     }
 };
 
+export const updateControlDocDataSubject = async (docId, dataSubject) => {
+    try {
+        const response = await apiClient.patch(`/control-docs/${docId}`, dataSubject);
+        return response.data;
+    } catch (error) {
+        throwApiError(error, 'Failed to save the data subject. Please try again.');
+    }
+};
+
 export const deleteControlDoc = async (docId) => {
     try {
         await apiClient.delete(`/control-docs/${docId}`);
