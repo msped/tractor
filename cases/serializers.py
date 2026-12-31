@@ -18,6 +18,7 @@ from .models import (
     ReviewWorkflowSettings,
 )
 from .processing_errors import processing_error
+from .processing_list import processing_state
 from .serializer_fields import MediaFileFieldsMixin
 from .span_merging import serialize_merge_structure
 
@@ -230,6 +231,41 @@ class DocumentSerializer(MediaFileFieldsMixin, serializers.ModelSerializer):
             file_type=os.path.splitext(original_file.name)[1],
             **validated_data,
         )
+
+
+class ProcessingDocumentSerializer(serializers.ModelSerializer):
+    """
+    A document's row on the Processing page. ``processing_errors`` in the
+    context holds the reasons for the rows in Error, looked up together.
+    """
+
+    case_id = serializers.UUIDField(read_only=True)
+    case_reference = serializers.CharField(
+        source="case.case_reference", read_only=True
+    )
+    state = serializers.SerializerMethodField()
+    processing_error = serializers.SerializerMethodField()
+
+    def get_state(self, obj):
+        return processing_state(obj)
+
+    def get_processing_error(self, obj):
+        return self.context["processing_errors"].get(obj.pk)
+
+    class Meta:
+        model = Document
+        fields = [
+            "id",
+            "filename",
+            "case_id",
+            "case_reference",
+            "state",
+            "processing_queued_at",
+            "processing_started_at",
+            "processing_finished_at",
+            "processing_error",
+        ]
+        read_only_fields = fields
 
 
 class InternalReviewSerializer(serializers.ModelSerializer):

@@ -54,6 +54,7 @@ nav:
           - Accounts and Access: user-guide/accounts.md
           - System Settings: user-guide/settings.md
           - Model Training: user-guide/training.md
+          - Processing: user-guide/processing.md
           - Retention Review: user-guide/retention.md
   - Running Tractor:
       - Deployment: running/deployment.md

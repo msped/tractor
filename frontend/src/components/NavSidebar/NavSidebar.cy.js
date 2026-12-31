@@ -69,6 +69,7 @@ describe('<NavSidebar />', () => {
             mountNavSidebar('/cases', { isAdmin: true });
             cy.contains('Settings').should('be.visible');
             cy.contains('Model Management').should('be.visible');
+            cy.contains('Processing').closest('a').should('have.attr', 'href', '/processing');
             cy.contains('Retention Review').should('be.visible');
         });
 
@@ -77,6 +78,7 @@ describe('<NavSidebar />', () => {
             cy.contains('Cases').should('be.visible');
             cy.contains('Settings').should('not.exist');
             cy.contains('Model Management').should('not.exist');
+            cy.contains('Processing').should('not.exist');
             cy.contains('Retention Review').should('not.exist');
         });
     });

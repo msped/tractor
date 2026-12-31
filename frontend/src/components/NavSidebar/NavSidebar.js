@@ -17,6 +17,7 @@ import {
 } from '@mui/material';
 import EventBusyIcon from '@mui/icons-material/EventBusy';
 import FolderIcon from '@mui/icons-material/Folder';
+import PendingActionsIcon from '@mui/icons-material/PendingActions';
 import PsychologyIcon from '@mui/icons-material/Psychology';
 import SettingsIcon from '@mui/icons-material/Settings';
 import AddIcon from '@mui/icons-material/Add';
@@ -60,6 +61,7 @@ export function NavSidebar() {
     const allNavItems = [
         { label: 'Cases', href: '/cases', icon: <FolderIcon /> },
         { label: 'Model Management', href: '/model-management', icon: <PsychologyIcon />, showWhen: isAdmin },
+        { label: 'Processing', href: '/processing', icon: <PendingActionsIcon />, showWhen: isAdmin },
         { label: 'Retention Review', href: '/retention', icon: <EventBusyIcon />, showWhen: isAdmin },
     ];
 

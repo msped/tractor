@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django_q.models import OrmQ
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.generics import (
     ListAPIView,
@@ -37,6 +38,12 @@ from .models import (
     RedactionContext,
     ReviewWorkflowSettings,
 )
+from .processing_errors import processing_errors
+from .processing_list import (
+    ENDED_STATES,
+    documents_in_progress,
+    ended_documents,
+)
 from .reviews import (
     ReviewError,
     abandon_review,
@@ -55,6 +62,7 @@ from .serializers import (
     ExemptionTemplateSerializer,
     ExportSerializer,
     InternalReviewSerializer,
+    ProcessingDocumentSerializer,
     RedactionContextSerializer,
     RedactionSerializer,
     ReviewWorkflowSettingsSerializer,
@@ -521,6 +529,61 @@ class DocumentCancelProcessingView(APIView):
             ]
         )
         return Response(status=status.HTTP_200_OK)
+
+
+class ProcessingInProgressView(ListAPIView):
+    """
+    Every document running, queued or waiting for a training run, across all
+    cases. Not paginated.
+    """
+
+    permission_classes = [IsAdminUser]
+    serializer_class = ProcessingDocumentSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        return documents_in_progress()
+
+    def get_serializer_context(self):
+        # Nothing in progress is in Error.
+        return {**super().get_serializer_context(), "processing_errors": {}}
+
+
+class ProcessingEndedPagination(PageNumberPagination):
+    page_size = 25
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
+class ProcessingEndedView(ListAPIView):
+    """
+    Documents whose latest processing run has ended, across all cases, newest
+    first. ``?state=finished`` or ``?state=error`` gives only those.
+    """
+
+    permission_classes = [IsAdminUser]
+    serializer_class = ProcessingDocumentSerializer
+    pagination_class = ProcessingEndedPagination
+
+    def get_queryset(self):
+        state = self.request.query_params.get("state") or None
+        if state is not None and state not in ENDED_STATES:
+            raise ValidationError(
+                {"state": f"Must be one of: {', '.join(ENDED_STATES)}."}
+            )
+        return ended_documents(state)
+
+    def list(self, request, *args, **kwargs):
+        page = self.paginate_queryset(self.get_queryset())
+        serializer = self.get_serializer_class()(
+            page,
+            many=True,
+            context={
+                **self.get_serializer_context(),
+                "processing_errors": processing_errors(page),
+            },
+        )
+        return self.get_paginated_response(serializer.data)
 
 
 class DocumentReviewView(RetrieveAPIView):
