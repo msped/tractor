@@ -228,9 +228,14 @@ class Document(models.Model):
     processing_task_id = models.CharField(
         max_length=255, null=True, blank=True
     )
-    # When the worker began and finished the latest processing run, kept on
-    # the document because django-q's own task history is trimmed. Time spent
-    # waiting in the queue is not included.
+    # When the latest processing run was queued, and when the worker began and
+    # finished it, kept on the document because django-q's own task history is
+    # trimmed. Queued to started is the wait, including any time held for a
+    # training run; started to finished is the time taken. The queued time is
+    # empty for runs from before it was recorded.
+    processing_queued_at = models.DateTimeField(
+        null=True, blank=True, editable=False
+    )
     processing_started_at = models.DateTimeField(
         null=True, blank=True, editable=False
     )
@@ -275,7 +280,15 @@ class Document(models.Model):
         ends (see cases.services.release_waiting_documents). The training
         row is locked for the check, so a run that is just ending can't
         release documents between this check and the WAITING write.
+
+        A document that was already WAITING keeps its queued time, so its
+        wait includes the time it was held.
         """
+        queued_at = (
+            self.processing_queued_at
+            if self.status == self.Status.WAITING
+            else timezone.now()
+        )
         with transaction.atomic():
             if TrainingControl.holds_processing(lock=True):
                 task_id = None
@@ -289,12 +302,14 @@ class Document(models.Model):
             Document.objects.filter(pk=self.pk).update(
                 status=new_status,
                 processing_task_id=task_id,
+                processing_queued_at=queued_at,
                 processing_started_at=None,
                 processing_finished_at=None,
             )
         # The upload response is built from this instance.
         self.status = new_status
         self.processing_task_id = task_id
+        self.processing_queued_at = queued_at
         return task_id
 
     @classmethod
