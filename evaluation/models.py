@@ -325,10 +325,39 @@ class ModelScore(models.Model):
         return {
             "figures": whole_process_figures(counted) if counted else None,
             "error": self.whole_process_error or self.outcome[1],
-            "documents": len(counted),
+            "documents": self._whole_process_by_document(),
             "out_of_date": self.whole_process_state(current) == "out_of_date",
             "left_out": len(self.whole_process_documents) - len(counted),
         }
+
+    def _whole_process_by_document(self):
+        """
+        The whole process's figures for each document, those with the largest
+        share of all their highlighted text missed first. The figures are None
+        for the documents left out, which come last.
+        """
+
+        def share_missed(document):
+            counts = document["counts"].values()
+            highlighted = sum(c["highlighted_characters"] for c in counts)
+            found = sum(c["found_characters"] for c in counts)
+            # Nothing highlighted means nothing could be missed.
+            return 1 - found / highlighted if highlighted else 0
+
+        def position(document):
+            if document["counts"] is None:
+                return (1, 0, document["name"])
+            return (0, -share_missed(document), document["name"])
+
+        return [
+            {
+                "id": document["id"],
+                "name": document["name"],
+                "figures": document["counts"]
+                and whole_process_figures([document["counts"]]),
+            }
+            for document in sorted(self.whole_process_documents, key=position)
+        ]
 
     def __str__(self):
         return f"ModelScore: {self.model.name} ({self.status})"

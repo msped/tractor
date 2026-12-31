@@ -198,7 +198,6 @@ class WholeProcessFiguresTests(WholeProcessTestCase):
 
         shown = self.shown()
         self.assertEqual(shown["highlights"], 2)
-        self.assertEqual(shown["whole_process"]["documents"], 1)
         self.assertEqual(shown["whole_process"]["left_out"], 1)
         self.assertFigures(
             shown["whole_process"]["figures"]["operational"],
@@ -212,6 +211,59 @@ class WholeProcessFiguresTests(WholeProcessTestCase):
 
         self.assertIsNone(self.whole_process("Beat 14"))
         self.assertEqual(self.shown()["whole_process"]["left_out"], 1)
+
+
+class WholeProcessByDocumentTests(WholeProcessTestCase):
+    def test_each_document_is_listed_the_most_missed_first(self):
+        self.add(("Beat 14", OPERATIONAL), name="found.docx")
+        # 5 of 11 letters and digits missed, then 10 of 14.
+        self.add(
+            ("Beat 15", OPERATIONAL),
+            " and ",
+            ("KZ-771", OPERATIONAL),
+            name="some.docx",
+        )
+        self.add(
+            ("MP-88", OPERATIONAL),
+            " and ",
+            ("Kyle Bexley", THIRD_PARTY),
+            name="most.docx",
+        )
+        self.add("Nothing here", name="a-nothing.docx")
+        self.add(("MP-99", OPERATIONAL), name="nobody.docx", subject="")
+        self.scored("Beat 14", "Beat 15", "MP-88", "Nothing")
+
+        response = self.client.get(
+            reverse("model-score", args=[self.model.pk])
+        )
+
+        listed = response.data["whole_process"]["documents"]
+        self.assertEqual(
+            [document["name"] for document in listed],
+            [
+                "most.docx",
+                "some.docx",
+                "a-nothing.docx",
+                "found.docx",
+                "nobody.docx",
+            ],
+        )
+        most = listed[0]["figures"]
+        self.assertFigures(
+            most["operational"], missed=0, highlights=(0, 1), wrong=0
+        )
+        self.assertFigures(
+            most["third_party"], missed=1, highlights=(1, 1), wrong=None
+        )
+        self.assertFigures(
+            listed[2]["figures"]["operational"],
+            missed=None,
+            highlights=(0, 0),
+            wrong=1,
+        )
+        self.assertIsNone(listed[-1]["figures"])
+        for text in ("Beat", "MP-", "Bexley", "Farrow"):
+            self.assertNotIn(text, response.content.decode())
 
 
 class WholeProcessRunTests(WholeProcessTestCase):
@@ -347,7 +399,7 @@ class WholeProcessRunTests(WholeProcessTestCase):
             {
                 "figures": None,
                 "error": "",
-                "documents": 0,
+                "documents": [],
                 "out_of_date": False,
                 "left_out": 0,
             },
