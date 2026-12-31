@@ -187,11 +187,14 @@ class DataSubjectTests(ControlDocumentTestCase):
         )
 
     def test_changing_it_leaves_the_models_scores_up_to_date(self):
-        before = ControlDocument.current_fingerprint()
+        before = ControlDocument.current_fingerprints()
 
         self.client.patch(self.url, {"data_subject_name": "Nadia Farrow"})
 
-        self.assertEqual(ControlDocument.current_fingerprint(), before)
+        after = ControlDocument.current_fingerprints()
+        self.assertEqual(after.control_set, before.control_set)
+        # Only the whole process uses it.
+        self.assertNotEqual(after.whole_process, before.whole_process)
 
 
 class RefusedUploadTests(ControlDocumentTestCase):

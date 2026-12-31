@@ -156,10 +156,26 @@ def fingerprint(contents):
     order, or an empty string for an empty set. Names don't matter, so
     deleting a document and uploading it again gives the same one.
     """
+    return _identify(contents)
+
+
+def whole_process_fingerprint(contents, recognizers, gliner_model):
+    """
+    Identifies everything the whole process's figures depend on besides the
+    model: the documents' (text, highlights, data subject's name and date of
+    birth), in any order, the custom recognizers and the GLiNER model. An
+    empty string for an empty set.
+    """
+    return _identify(contents, recognizers, gliner_model)
+
+
+def _identify(contents, *others):
     digests = sorted(
-        hashlib.sha256(json.dumps([text, highlights]).encode()).hexdigest()
-        for text, highlights in contents
+        hashlib.sha256(
+            json.dumps(list(content), default=str).encode()
+        ).hexdigest()
+        for content in contents
     )
     if not digests:
         return ""
-    return hashlib.sha256("".join(digests).encode()).hexdigest()
+    return hashlib.sha256("".join([*digests, *others]).encode()).hexdigest()

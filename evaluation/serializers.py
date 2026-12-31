@@ -58,19 +58,22 @@ class ScoredModelSerializer(ModelSerializer):
     class Meta(ModelSerializer.Meta):
         fields = [*ModelSerializer.Meta.fields, "control_score"]
 
-    def _control_set(self):
+    def _current(self):
         # Worked out from every control document, so once for a whole list.
-        if "control_set" not in self.context:
-            self.context["control_set"] = ControlDocument.current_fingerprint()
-        return self.context["control_set"]
+        if "fingerprints" not in self.context:
+            self.context["fingerprints"] = (
+                ControlDocument.current_fingerprints()
+            )
+        return self.context["fingerprints"]
 
     def get_control_score(self, obj) -> dict | None:
         """
         The latest attempt's status, with the latest figures there are, which
-        may be from an earlier attempt. None when there's no control set.
+        may be from an earlier attempt, and whether the whole process's are
+        current. None when there's no control set.
         """
-        control_set = self._control_set()
-        if not control_set:
+        current = self._current()
+        if not current.control_set:
             return None
 
         latest, scored = ModelScore.latest_for(obj)
@@ -78,5 +81,6 @@ class ScoredModelSerializer(ModelSerializer):
         return {
             "status": status,
             "error": error,
-            "figures": scored and scored.summary(control_set),
+            "figures": scored and scored.summary(current),
+            "whole_process": scored and scored.whole_process_state(current),
         }

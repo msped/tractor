@@ -361,7 +361,12 @@ class RequestingScoresTests(ScoringTestCase):
 
         self.assertEqual(
             self.control_score(),
-            {"status": None, "error": "", "figures": None},
+            {
+                "status": None,
+                "error": "",
+                "figures": None,
+                "whole_process": None,
+            },
         )
 
     def test_refused_while_training_is_live(self):
@@ -402,9 +407,9 @@ class RequestingScoresTests(ScoringTestCase):
 
     def test_the_list_takes_the_same_queries_for_any_number_of_models(self):
         self.control_document("On Beat 14.")
-        # Models, their scores and the control set.
+        # Models, their scores, the control set and the custom recognizers.
         for name in ("model-b", "model-c"):
-            with self.assertNumQueries(3):
+            with self.assertNumQueries(4):
                 self.client.get(LIST_URL)
             self.scored()
             self.make_model(name)

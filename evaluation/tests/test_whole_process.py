@@ -13,7 +13,9 @@ from docx.enum.text import WD_COLOR_INDEX
 
 from cases.models import Case, Document, Redaction
 from cases.services import process_document_and_create_redactions
+from detection.extractors.presidio_provider import recognizers_fingerprint
 from detection.loader import GLiNERModelManager, SpanCatModelManager
+from detection.models import CustomPattern, CustomRecognizer
 from evaluation.models import ControlDocument, ModelScore
 from evaluation.whole_process import suggest
 
@@ -52,7 +54,11 @@ class WholeProcessTestCase(ScoringTestCase):
             "detection.extractors.gliner_extractor.extract_with_gliner",
             side_effect=self.found_by_gliner,
         )
+        # The real one's fingerprint, but it finds nothing.
         nothing = MagicMock()
+        type(nothing).fingerprint = property(
+            lambda _: recognizers_fingerprint()
+        )
         nothing.extract_custom.return_value = []
         nothing.extract_third_party.return_value = []
         nothing.extract_operational.return_value = []
@@ -338,7 +344,13 @@ class WholeProcessRunTests(WholeProcessTestCase):
         self.assertIsNotNone(shown["scored_at"])
         self.assertEqual(
             shown["whole_process"],
-            {"figures": None, "error": "", "documents": 0, "left_out": 0},
+            {
+                "figures": None,
+                "error": "",
+                "documents": 0,
+                "out_of_date": False,
+                "left_out": 0,
+            },
         )
 
         ModelScore.objects.update(
@@ -391,3 +403,105 @@ class WholeProcessRunTests(WholeProcessTestCase):
         )
         for private in ("Beat 14", "Farrow", "1979"):
             self.assertNotIn(private, recorded)
+
+
+class OutOfDateTests(WholeProcessTestCase):
+    def setUp(self):
+        super().setUp()
+        self.document = self.add(("Beat 14", OPERATIONAL))
+        self.recognizer = CustomRecognizer.objects.create(
+            name="Beats", entity_type="OPERATIONAL"
+        )
+        CustomPattern.objects.create(
+            recognizer=self.recognizer, regex="Beat [0-9]+", score=0.9
+        )
+        self.whole_process("Beat 14")
+
+    def assertOutOfDate(self, *, trained, whole):
+        listed, shown = self.control_score(), self.shown()
+        for figures in (listed["figures"], shown):
+            self.assertEqual(figures["out_of_date"], trained)
+        self.assertEqual(
+            listed["whole_process"], "out_of_date" if whole else "current"
+        )
+        self.assertEqual(shown["whole_process"]["out_of_date"], whole)
+
+    def score_all(self):
+        return self.client.post(reverse("score-all-models")).data["queued"]
+
+    def set_pattern(self, regex):
+        # Not save(), which a bulk edit wouldn't call.
+        self.recognizer.patterns.update(regex=regex)
+
+    def set_subject(self, name, dob=None):
+        self.client.patch(
+            reverse("control-document-detail", args=[self.document.pk]),
+            {"data_subject_name": name, "data_subject_dob": dob},
+            format="json",
+        )
+
+    def test_only_the_whole_process_depends_on_these(self):
+        self.assertOutOfDate(trained=False, whole=False)
+        for description, change, undo in (
+            (
+                "a recognizer's pattern",
+                lambda: self.set_pattern("Beat"),
+                lambda: self.set_pattern("Beat [0-9]+"),
+            ),
+            (
+                "a recognizer turned off",
+                lambda: CustomRecognizer.objects.update(is_active=False),
+                lambda: CustomRecognizer.objects.update(is_active=True),
+            ),
+            (
+                "the data subject's name",
+                lambda: self.set_subject("Callum Reeve"),
+                lambda: self.set_subject("Nadia Farrow"),
+            ),
+            (
+                "their date of birth",
+                lambda: self.set_subject("Nadia Farrow", "1979-05-22"),
+                lambda: self.set_subject("Nadia Farrow"),
+            ),
+        ):
+            with self.subTest(description):
+                change()
+                self.assertOutOfDate(trained=False, whole=True)
+                undo()
+                self.assertOutOfDate(trained=False, whole=False)
+
+        with override_settings(GLINER_MODEL="another/model"):
+            self.assertOutOfDate(trained=False, whole=True)
+
+    def test_changing_the_control_set_puts_both_out_of_date(self):
+        added = self.add("Another one.", name="another.docx")
+        self.assertOutOfDate(trained=True, whole=True)
+
+        added.delete()
+        self.assertOutOfDate(trained=False, whole=False)
+
+    def test_score_all_covers_a_model_when_either_set_needs_it(self):
+        self.assertEqual(self.score_all(), 0)
+
+        self.set_pattern("Beat")
+        self.assertEqual(self.score_all(), 1)
+        self.assertOutOfDate(trained=False, whole=False)
+
+        # As a model scored before the whole process was, or whose failed.
+        ModelScore.objects.update(
+            whole_process_documents=[], whole_process_fingerprint=""
+        )
+        self.assertEqual(self.control_score()["whole_process"], "missing")
+        self.assertEqual(self.score_all(), 1)
+        self.assertEqual(self.control_score()["whole_process"], "current")
+
+    def test_activating_with_an_out_of_date_whole_process(self):
+        self.make_model("active", is_active=True)
+        self.client.post(reverse("score-all-models"))
+        self.set_pattern("Beat")
+
+        response = self.client.post(
+            reverse("model-set-active", args=[self.model.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)

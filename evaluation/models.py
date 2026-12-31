@@ -1,14 +1,53 @@
 import uuid
 from datetime import timedelta
+from typing import NamedTuple
 
 from auditlog.registry import auditlog
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from detection.extractors.presidio_provider import recognizers_fingerprint
 from detection.models import Model
 
-from .scoring import figures, fingerprint, whole_process_figures
+from .scoring import (
+    figures,
+    fingerprint,
+    whole_process_figures,
+    whole_process_fingerprint,
+)
+
+
+class Fingerprints(NamedTuple):
+    """What each set of figures depends on, besides the model being scored."""
+
+    control_set: str
+    whole_process: str
+
+    @classmethod
+    def of(cls, documents, recognizers):
+        """
+        For these control *documents*, with the custom recognizers that
+        *recognizers* identifies. Both are empty for an empty set.
+        """
+        return cls(
+            control_set=fingerprint(
+                (d.extracted_text, d.highlights) for d in documents
+            ),
+            whole_process=whole_process_fingerprint(
+                (
+                    (
+                        d.extracted_text,
+                        d.highlights,
+                        d.data_subject_name,
+                        d.data_subject_dob,
+                    )
+                    for d in documents
+                ),
+                recognizers,
+                settings.GLINER_MODEL,
+            ),
+        )
 
 
 class ControlDocument(models.Model):
@@ -60,11 +99,9 @@ class ControlDocument(models.Model):
     )
 
     @classmethod
-    def current_fingerprint(cls):
-        """Identifies the control set as it is now. Empty when there isn't one."""
-        return fingerprint(
-            cls.objects.values_list("extracted_text", "highlights")
-        )
+    def current_fingerprints(cls):
+        """What scores depend on, as it is now. Empty with no control set."""
+        return Fingerprints.of(cls.objects.all(), recognizers_fingerprint())
 
     def highlight_count(self, label):
         """How many highlights of *label* were read from the file."""
@@ -145,6 +182,16 @@ class ModelScore(models.Model):
             "it has no data subject. Empty until they're worked out."
         ),
     )
+    whole_process_fingerprint = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text=(
+            "Identifies what the whole process was scored with: the control "
+            "set, its data subjects, the custom recognizers and the GLiNER "
+            "model. Blank until it's scored."
+        ),
+    )
     whole_process_error = models.TextField(
         blank=True,
         default="",
@@ -211,14 +258,17 @@ class ModelScore(models.Model):
         )
 
     @classmethod
-    def is_needed_for(cls, model, control_set):
+    def is_needed_for(cls, model, current):
         """
-        Whether scoring *model* would tell us anything new. The same model on
-        the same control set always gets the same figures.
+        Whether scoring *model* would tell us anything new, with the *current*
+        fingerprints. The same model always gets the same figures when they
+        haven't changed.
         """
         _, scored = cls.latest_for(model)
         return not cls.is_live_for(model) and (
-            scored is None or scored.fingerprint != control_set
+            scored is None
+            or scored.fingerprint != current.control_set
+            or scored.whole_process_fingerprint != current.whole_process
         )
 
     @property
@@ -244,16 +294,24 @@ class ModelScore(models.Model):
             key=lambda d: (-(d["missed"] or 0), d["name"]),
         )
 
-    def summary(self, control_set):
+    def summary(self, current):
         """The three figures, and what they were worked out from."""
         return {
             **figures(self.documents),
             "documents": len(self.documents),
             "scored_at": self.finished_at,
-            "out_of_date": self.fingerprint != control_set,
+            "out_of_date": self.fingerprint != current.control_set,
         }
 
-    def whole_process_summary(self):
+    def whole_process_state(self, current):
+        """Whether the whole process's figures are current."""
+        if not self.whole_process_fingerprint:
+            return "missing"
+        if self.whole_process_fingerprint != current.whole_process:
+            return "out_of_date"
+        return "current"
+
+    def whole_process_summary(self, current):
         """
         The whole process's figures for each kind of highlight, or None with
         the reason there aren't any. The reason is empty if they're still
@@ -268,6 +326,7 @@ class ModelScore(models.Model):
             "figures": whole_process_figures(counted) if counted else None,
             "error": self.whole_process_error or self.outcome[1],
             "documents": len(counted),
+            "out_of_date": self.whole_process_state(current) == "out_of_date",
             "left_out": len(self.whole_process_documents) - len(counted),
         }
 

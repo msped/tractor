@@ -192,12 +192,13 @@ class ModelScoreView(GenericAPIView):
                 {"detail": "This model hasn't been scored."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        current = ControlDocument.current_fingerprints()
         return Response(
             {
-                **scored.summary(ControlDocument.current_fingerprint()),
+                **scored.summary(current),
                 # In place of how many there are.
                 "documents": scored.by_document(),
-                "whole_process": scored.whole_process_summary(),
+                "whole_process": scored.whole_process_summary(current),
             }
         )
 
@@ -216,7 +217,7 @@ class ModelScoreView(GenericAPIView):
 
 
 class ScoreAllModelsView(APIView):
-    """Queue a score for every model without an up-to-date one."""
+    """Queue a score for every model with figures missing or out of date."""
 
     permission_classes = [IsAdminUser]
 
@@ -224,7 +225,7 @@ class ScoreAllModelsView(APIView):
         refused = _reason_not_to_score()
         if refused:
             return refused
-        control_set = ControlDocument.current_fingerprint()
+        current = ControlDocument.current_fingerprints()
         # The active model first, since the others are compared with it.
         models = Model.objects.prefetch_related("control_scores").order_by(
             "-is_active", "-created_at"
@@ -232,7 +233,7 @@ class ScoreAllModelsView(APIView):
         needed = [
             model
             for model in models
-            if ModelScore.is_needed_for(model, control_set)
+            if ModelScore.is_needed_for(model, current)
         ]
         queue_scores(needed)
         return Response(

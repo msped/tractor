@@ -14,7 +14,7 @@ from detection.loader import load_spancat_model
 from training import worker_memory
 from training.models import TrainingControl
 
-from .models import ControlDocument, ModelScore
+from .models import ControlDocument, Fingerprints, ModelScore
 from .scoring import count_document, count_whole_process, fingerprint
 from .whole_process import TextChanged, suggest
 
@@ -103,9 +103,7 @@ def _score_and_record(score_id):
         )
     else:
         try:
-            whole_process = {
-                "whole_process_documents": _score_whole_process(documents, nlp)
-            }
+            whole_process = _score_whole_process(documents, nlp)
         except Exception as e:
             whole_process = {"whole_process_error": failure_reason(e)}
         _save(score_id, status=ModelScore.Status.SUCCEEDED, **whole_process)
@@ -170,14 +168,19 @@ def _score_whole_process(documents, nlp):
             document.extracted_text, document.highlights, suggested, disclosed
         )
 
-    return [
-        {
-            "id": str(document.pk),
-            "name": document.name,
-            "counts": counts(document),
-        }
-        for document in documents
-    ]
+    return {
+        "whole_process_documents": [
+            {
+                "id": str(document.pk),
+                "name": document.name,
+                "counts": counts(document),
+            }
+            for document in documents
+        ],
+        "whole_process_fingerprint": Fingerprints.of(
+            documents, snapshot.fingerprint
+        ).whole_process,
+    }
 
 
 def _save(score_id, **fields):
