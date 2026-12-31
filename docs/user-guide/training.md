@@ -115,12 +115,12 @@ Each new model is scored automatically after its training run. For models from b
 | --- | --- |
 | **Missed** | How much of the highlighted Operational Data the model didn't mark. |
 | **Highlights missed** | How many of the highlights it marked nothing in. This shows missed reference numbers that a long passage would otherwise hide. |
-| **Wrongly marked** | How much of what it marked isn't highlighted as Operational Data. This is extra work for reviewers. |
+| **Marked unnecessarily** | How much of what it marked isn't highlighted as Operational Data. This is extra work for reviewers. |
 
 Lower is better for all three. Only letters and digits are counted, so spaces and punctuation at the edge of a highlight make no difference.
 
 - **These figures don't tell you how accurate Tractor is.** Another detector or a reviewer may still find a highlight the model missed.
-- **They cover Operational Data only.** Other detectors find third-party information. If the model marks third-party information as Operational Data, that counts as wrongly marked.
+- **They cover Operational Data only.** Other detectors find third-party information. If the model marks third-party information as Operational Data, that counts as marked unnecessarily.
 - **A small set gives rough figures.** With 20 or 30 documents, a difference of a few highlights may not mean much.
 
 ### The whole process
@@ -131,14 +131,14 @@ The same three figures, given separately for Operational Data and Third-Party PI
 | --- | --- |
 | **Missed** | How much of the highlighted text Tractor doesn't suggest for redaction. |
 | **Highlights missed** | How many highlights it suggests nothing in. |
-| **Wrongly marked** | How much of what it suggests as that type isn't highlighted in either colour. |
+| **Marked unnecessarily** | How much of what it suggests as that type isn't highlighted in either colour. |
 
 - **The wrong type still counts as found.** Highlighted third-party information that Tractor suggests as Operational Data would be redacted all the same.
 - **Text put down as the data subject's counts as not suggested**, because it would be disclosed. If Tractor takes a third party's address for the data subject's, that address counts as missed.
 - **The contextual AI isn't included**, even if you use it. Its answers can vary between runs, and a control set has to give the same answer each time. If you use it, Tractor should find more than these figures show.
 - **Reviewers aren't included.** The figures describe Tractor's suggestions, not what would finally be disclosed.
 
-To check a new custom recognizer, note the whole process's figures, add the recognizer, then score the active model again. If **Missed** goes down and **Wrongly marked** doesn't go up much, it's helping.
+To check a new custom recognizer, note the whole process's figures, add the recognizer, then score the active model again. If **Missed** goes down and **Marked unnecessarily** doesn't go up much, it's helping.
 
 ### Each document
 
