@@ -345,7 +345,7 @@ describe('<ModelManagementCard />', () => {
                 cy.contains('model_training_docs_20260621_173224').should('be.visible');
                 cy.contains('sweep_ceiling40_20261025').should('be.visible');
                 cy.contains('tr', /^Missed/).should('contain', '49.53%').and('contain', '36.59%').and('contain', 'Worse');
-                cy.contains('tr', 'Highlights missed').should('contain', '175 of 1504').and('contain', 'Worse');
+                cy.contains('tr', 'Highlights missed').should('contain', '175/1504').and('contain', 'Worse');
                 cy.contains('tr', 'Marked unnecessarily').should('contain', '20.52%').and('not.contain', 'Worse');
                 cy.contains('From 20 document(s) with 1504 highlight(s).').should('be.visible');
             });
@@ -527,7 +527,7 @@ describe('<ModelManagementCard />', () => {
                 .should('deep.equal', ['Name', 'Created', 'Missed', 'Highlights missed', 'Marked unnecessarily', '']);
             cy.contains('tr', 'Redaction Model v1').within(() => {
                 cy.get('td').eq(2).should('have.text', '36.59%');
-                cy.get('td').eq(3).should('have.text', '135 of 1504');
+                cy.get('td').eq(3).should('have.text', '135/1504');
                 cy.get('td').eq(4).should('have.text', '23.63%');
             });
             cy.contains('tr', 'Redaction Model v2').contains('Not scored').should('be.visible');
@@ -694,9 +694,9 @@ describe('<ModelManagementCard />', () => {
             openFigures(wholeProcess());
 
             rows('Whole control set').should('deep.equal', [
-                ['Trained model: Operational Data', '36.59%', '135 of 1504', '23.63%'],
-                ['Whole process: Operational Data', '30.50%', '73 of 1504', '20.00%'],
-                ['Whole process: Third-Party PII', '58.00%', '1 of 159', '18.00%'],
+                ['Trained model: Operational Data', '36.59%', '135/1504', '23.63%'],
+                ['Whole process: Operational Data', '30.50%', '73/1504', '20.00%'],
+                ['Whole process: Third-Party PII', '58.00%', '1/159', '18.00%'],
             ]);
             cy.contains("doesn't include the contextual AI").should('be.visible');
             cy.contains('left out').should('not.exist');
@@ -735,7 +735,7 @@ describe('<ModelManagementCard />', () => {
 
             cy.get('table[aria-label="Trained model, for each document"]').should('not.exist');
             rows('Whole process, for each document').should('deep.equal', [
-                ['control-oel-07.docx', '40.00%', '5 of 80', '10.00%', 'N/A', '0 of 0', '100.00%'],
+                ['control-oel-07.docx', '40.00%', '5/80', '10.00%', 'N/A', '0/0', '100.00%'],
                 ['control-oel-02.docx', 'Left out: no data subject recorded'],
             ]);
         });
@@ -781,8 +781,8 @@ describe('<ModelManagementCard />', () => {
                 cy.contains('Out of date').should('be.visible');
                 cy.get('table[aria-label="Trained model, for each document"] tbody tr').then(($rows) => [...$rows].map((row) => [...row.cells].map((cell) => cell.innerText)))
                     .should('deep.equal', [
-                        ['control-oel-07.docx', '48.12%', '12 of 80', '31.00%'],
-                        ['control-oel-02.docx', 'N/A', '0 of 0', '100.00%'],
+                        ['control-oel-07.docx', '48.12%', '12/80', '31.00%'],
+                        ['control-oel-02.docx', 'N/A', '0/0', '100.00%'],
                     ]);
             });
             cy.contains('button', 'Close').click();

@@ -119,7 +119,7 @@ export const ControlScoreCells = ({ figures }) => {
     return (
         <>
             <TableCell>{formatScore(figures.missed)}</TableCell>
-            <TableCell>{figures.highlights_missed} of {figures.highlights}</TableCell>
+            <TableCell>{figures.highlights_missed}/{figures.highlights}</TableCell>
             <TableCell>{formatScore(figures.wrongly_marked)}</TableCell>
         </>
     );

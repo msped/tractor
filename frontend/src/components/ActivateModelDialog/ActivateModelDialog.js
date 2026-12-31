@@ -8,7 +8,7 @@ const ROWS = [
     { key: 'missed', format: (figures) => formatScore(figures.missed) },
     {
         key: 'highlights_missed',
-        format: (figures) => `${figures.highlights_missed} of ${figures.highlights}`,
+        format: (figures) => `${figures.highlights_missed}/${figures.highlights}`,
     },
     { key: 'wrongly_marked', format: (figures) => formatScore(figures.wrongly_marked) },
 ];
