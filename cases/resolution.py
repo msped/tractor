@@ -31,7 +31,12 @@ from dataclasses import dataclass
 
 from .attribution import attribute_spans
 from .blocks import BlockKind, build_blocks
-from .identity import IdentityMatch, match_person, matches_dob_text
+from .identity import (
+    IdentityMatch,
+    find_identity_occurrences,
+    match_person,
+    matches_dob_text,
+)
 from .models import Redaction
 
 # Mapping from detector labels to Redaction types.
@@ -115,6 +120,31 @@ def _inference_rationale(person_text, block):
         f'In the same {phrase} as "{person_text}", which matches the name '
         f"recorded on this case. Confirm this detail is the data subject's."
     )
+
+
+def find_buried_identity(text, case, withheld):
+    """
+    Where the data subject's own name or date of birth is inside a wider span
+    that would be withheld.
+
+    *withheld* is the (start, end) of each such span. One whose bounds are
+    exactly the name isn't wider: ``resolve_spans`` has already judged it.
+    Returns (start, end) pairs.
+    """
+    return [
+        (start, end)
+        for start, end in find_identity_occurrences(
+            text,
+            ds_name=case.data_subject_name,
+            ds_dob=case.data_subject_dob,
+        )
+        if any(
+            outer_start <= start
+            and outer_end >= end
+            and (outer_start, outer_end) != (start, end)
+            for outer_start, outer_end in withheld
+        )
+    ]
 
 
 def resolve_spans(

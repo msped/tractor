@@ -294,6 +294,8 @@ def build_default_pipeline(
     presidio_snapshot=None,
     is_cancelled=None,
     document_name=None,
+    spancat_nlp=None,
+    contextual_ai=True,
 ):
     """Build the standard four-extractor pipeline from singleton model managers.
 
@@ -314,6 +316,10 @@ def build_default_pipeline(
     ``is_cancelled`` is handed to the Gemma stage, the only one that runs
     long enough to be worth stopping part-way (see extract_with_gemma).
     ``document_name`` only labels the Gemma and gap-fill log lines.
+
+    ``spancat_nlp`` is a loaded SpanCat model to use instead of the active
+    one, and ``contextual_ai=False`` leaves Gemma out even when it's turned
+    on. Both are for scoring a model on the control set.
     """
     # Lazy imports — keep Django models and heavy extractor deps away from module load time
     from django.conf import settings
@@ -329,7 +335,8 @@ def build_default_pipeline(
     if not gliner_model:
         raise ValueError("No GLiNER model available.")
 
-    spancat_nlp = SpanCatModelManager.get_instance().get_model()
+    if spancat_nlp is None:
+        spancat_nlp = SpanCatModelManager.get_instance().get_model()
 
     snapshot = (
         presidio_snapshot
@@ -372,8 +379,10 @@ def build_default_pipeline(
             document_name=document_name,
         )
 
-    gemma_stage_index = len(stages)
-    stages.append(_non_fatal(_gemma_stage))
+    gap_fill_stage_indices = frozenset()
+    if contextual_ai:
+        gap_fill_stage_indices = frozenset({len(stages)})
+        stages.append(_non_fatal(_gemma_stage))
 
     superset_stage_indices = (
         frozenset({spancat_stage_index})
@@ -383,7 +392,7 @@ def build_default_pipeline(
     return ExtractionPipeline(
         stages=stages,
         superset_stage_indices=superset_stage_indices,
-        gap_fill_stage_indices=frozenset({gemma_stage_index}),
+        gap_fill_stage_indices=gap_fill_stage_indices,
         gap_fill_min_chars=settings.GEMMA_GAP_FILL_MIN_CHARS,
         span_rules=[
             build_occurrence_report_rule(data_subject_name, data_subject_dob)
