@@ -15,7 +15,33 @@ This page covers the background task that turns an uploaded document into sugges
 | `COMPLETED` | Review is finished |
 | `ERROR` | Processing failed. See [When processing dies](#when-processing-dies) |
 
-The worker records when each run started and finished (`processing_started_at`, `processing_finished_at`). Time spent queued isn't counted.
+A document keeps three times for its latest run. A resubmit starts them again.
+
+| Time | Set when |
+|------|----------|
+| `processing_queued_at` | `start_processing` queues the document, or holds it for a training run. A held document keeps this time when it's released, so its wait includes the time it was held |
+| `processing_started_at` | A worker starts the run |
+| `processing_finished_at` | The run ends, or its failure is noticed |
+
+Queued to started is the wait, and started to finished is the time taken. Documents queued before `processing_queued_at` was added have no value for it, so their wait isn't known.
+
+## What administrators can list
+
+Two administrator-only endpoints list documents across every case (`cases/processing_list.py`), one for those in progress and one for those whose latest run has ended. Each document has a state, worked out on the server:
+
+| State | Document |
+|-------|----------|
+| `running` | `PROCESSING` with a start time |
+| `queued` | `PROCESSING` without a start time |
+| `waiting` | `WAITING` |
+| `finished` | `READY` or `COMPLETED`, with a finish time |
+| `error` | `ERROR`, with a finish time |
+
+`UNPROCESSED` documents, which include cancelled ones, aren't listed. Nor are documents processed before the finish time was recorded.
+
+The lists come from `Document` rows, not django-q's tables. django-q writes a `Task` row only when a task ends, prunes the successful ones, and counts time in the queue as part of a task's duration. It also means a deleted case's documents leave the lists with it. The queries leave out the extracted text, tables and structure, which are large.
+
+An `interrupted` document's finish time is when the failure was noticed, not when its worker died, so it doesn't give the time taken.
 
 ## Text extraction
 
@@ -58,7 +84,7 @@ A processing run that can't finish leaves its document in `ERROR`, never stuck i
 - **A killed worker** (out of memory, restart, deploy) records nothing. The `mark_stalled_processing` sweep runs every 5 minutes. It marks `ERROR` any `PROCESSING` document whose run started more than the timeout plus 5 minutes ago. A document still queued has no start time and is left alone; the queue lives in Postgres and survives restarts. There's no sweep at worker start-up, because with more than one worker container it would mark live runs.
 - **A re-delivered task.** django-q re-delivers a task whose worker died without reporting a result after `retry` (7,500 s). A task that failed is acknowledged at once (`ack_failures`), so it isn't run again. `start_processing` clears `processing_started_at`, so a run that finds it already set is a re-delivery. It marks `ERROR` instead of processing again, because the first attempt may have saved its suggestions already.
 
-The reason is read back from django-q's `Task` row for the document's `processing_task_id` (`cases.processing_errors.processing_error`), so there's no column for it. django-q prunes successful `Task` rows but keeps failed ones, so each way a run ends in `ERROR` ends its task as a failure: the no-text and re-delivery paths raise `ProcessingFailed` after marking the document. A failure message starting with django-q's timeout wording is `timed_out`, our own messages are `no_text` or `interrupted`, any other failure is `failed`, and no row (or a successful one) is `interrupted`. The API gives the reason as `processing_error`; the failure text is never passed on, because its traceback can hold document text.
+The reason is read back from django-q's `Task` row for the document's `processing_task_id` (`cases.processing_errors.processing_error`, or `processing_errors` for several documents in one query), so there's no column for it. django-q prunes successful `Task` rows but keeps failed ones, so each way a run ends in `ERROR` ends its task as a failure: the no-text and re-delivery paths raise `ProcessingFailed` after marking the document. A failure message starting with django-q's timeout wording is `timed_out`, our own messages are `no_text` or `interrupted`, any other failure is `failed`, and no row (or a successful one) is `interrupted`. The API gives the reason as `processing_error`; the failure text is never passed on, because its traceback can hold document text.
 
 ## Recurring jobs
 

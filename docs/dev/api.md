@@ -40,6 +40,8 @@ The backend's REST API is served under `/api/`, except `/api/auth/`, which belon
 | GET, PUT, PATCH, DELETE | `/cases/documents/<document_id>` | A document |
 | POST | `/cases/documents/<document_id>/resubmit` | Process again |
 | POST | `/cases/documents/<document_id>/cancel` | Cancel processing |
+| GET | `/cases/documents/processing` | Every document running, queued or waiting for a training run, across all cases. Each has its case's id and reference, its `state`, when it was queued, started and finished, and `processing_error`. See [Document Processing](processing.md#what-administrators-can-list). Admin |
+| GET | `/cases/documents/processing/ended` | The same for documents whose latest run has ended, newest first and paginated (`page`, `page_size`). `?state=finished` or `?state=error` gives only those. Admin |
 | GET | `/cases/<case_id>/document/<document_id>/review` | A document with everything the review page needs |
 
 ### Redactions
