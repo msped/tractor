@@ -526,6 +526,7 @@ describe('<ModelManagementCard />', () => {
             cy.get('thead th').then(($th) => [...$th].map((th) => th.innerText))
                 .should('deep.equal', ['Name', 'Created', 'Missed', 'Highlights missed', 'Marked unnecessarily', '']);
             cy.contains('tr', 'Redaction Model v1').within(() => {
+                cy.get('td').eq(1).should('have.text', '15/01/2024');
                 cy.get('td').eq(2).should('have.text', '36.59%');
                 cy.get('td').eq(3).should('have.text', '135/1504');
                 cy.get('td').eq(4).should('have.text', '23.63%');

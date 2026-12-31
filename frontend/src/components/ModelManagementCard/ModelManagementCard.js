@@ -171,10 +171,7 @@ export const ModelManagementCard = () => {
                 </Typography>
                 {hasControlSet && (
                     <Typography color="text.secondary" variant="body2" sx={{ mb: 3 }}>
-                        The figures show how each model does on its own on the control set, for Operational
-                        Data. Missed is how much of the highlighted text it didn&apos;t mark. Highlights
-                        missed counts those where it marked nothing at all. Marked unnecessarily is how much of the
-                        text it marked isn&apos;t highlighted. Lower is better for all three.
+                        How each model does on its own on the control set, for Operational Data. Lower is better.
                     </Typography>
                 )}
                 {isLoading && <Box sx={{ display: 'flex', justifyContent: 'center', my: 3 }}><CircularProgress /></Box>}
@@ -205,7 +202,7 @@ export const ModelManagementCard = () => {
                                                     {model.control_score && <ControlScoreStatus score={model.control_score} />}
                                                 </Box>
                                             </TableCell>
-                                            <TableCell>{new Date(model.created_at).toLocaleString('en-GB')}</TableCell>
+                                            <TableCell>{new Date(model.created_at).toLocaleDateString('en-GB')}</TableCell>
                                             {hasControlSet ? (
                                                 <ControlScoreCells figures={model.control_score?.figures} />
                                             ) : (
