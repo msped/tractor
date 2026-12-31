@@ -34,27 +34,39 @@ _OUR_REASONS = (NO_TEXT, INTERRUPTED)
 
 def processing_error(document):
     """
-    Why *document* is in Error, read from its run's django-q Task row: one of
-    TIMED_OUT, NO_TEXT, INTERRUPTED or FAILED. None unless it is in Error.
+    Why *document* is in Error: one of TIMED_OUT, NO_TEXT, INTERRUPTED or
+    FAILED. None unless it is in Error.
+    """
+    return processing_errors([document]).get(document.pk)
 
-    django-q stores a failure as "<message> : <traceback>". Only the start of
-    the message is matched; the text is never passed on, because the
-    traceback can hold document text.
+
+def processing_errors(documents):
+    """
+    Why each of *documents* that is in Error ended there, by document id.
+    Their django-q Task rows are read in one query.
     """
     from django_q.models import Task
 
     from .models import Document
 
-    if document.status != Document.Status.ERROR:
-        return None
-
-    task = (
-        Task.objects.filter(id=document.processing_task_id)
-        .only("success", "result")
-        .first()
-        if document.processing_task_id
-        else None
+    failed = [d for d in documents if d.status == Document.Status.ERROR]
+    task_ids = [d.processing_task_id for d in failed if d.processing_task_id]
+    tasks = (
+        Task.objects.only("success", "result").in_bulk(task_ids)
+        if task_ids
+        else {}
     )
+    return {d.pk: _reason(tasks.get(d.processing_task_id)) for d in failed}
+
+
+def _reason(task):
+    """
+    The reason a run ended in Error, from its django-q Task row or None.
+
+    django-q stores a failure as "<message> : <traceback>". Only the start of
+    the message is matched; the text is never passed on, because the
+    traceback can hold document text.
+    """
     # No row: the worker was killed before recording anything (the sweep
     # then marked it). A successful row: a late re-delivery that found the
     # document already in Error and stopped.
