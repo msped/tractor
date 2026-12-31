@@ -78,6 +78,8 @@ nav:
       - "0005: Contextual AI fills gaps": adr/0005-gemma-fills-gaps.md
       - "0006: Audit history goes with its case": adr/0006-audit-history-goes-with-its-case.md
       - "0007: PDF layout from Docling": adr/0007-pdf-layout-from-docling-text-from-the-text-layer.md
+      - "0008: Models compared on SpanCat alone": adr/0008-models-compared-by-text-on-spancat-alone.md
+      - "0009: Whole process scored as well": adr/0009-whole-process-scored-beside-the-trained-model.md
   - Reference:
       - Glossary: reference/glossary.md
       - Changelog: reference/changelog.md
