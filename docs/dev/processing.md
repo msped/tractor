@@ -27,7 +27,7 @@ Queued to started is the wait, and started to finished is the time taken. Docume
 
 ## What administrators can list
 
-Two administrator-only endpoints list documents across every case (`cases/processing_list.py`), one for those in progress and one for those whose latest run has ended. Each document has a state, worked out on the server:
+Two administrator-only endpoints list documents across every case (`cases/processing_list.py`), one for those in progress and one for those whose latest run has ended. The [Processing page](../user-guide/processing.md) reads them in that order, so a document that finishes between the two is never missing from both. Each document has a state, worked out on the server:
 
 | State | Document |
 |-------|----------|

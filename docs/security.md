@@ -50,6 +50,7 @@ Access is currently flat. Every signed-in user can see and work on every case, a
 | | Turn automatic acceptance on or off |
 | | Change the retention date of a disclosed case |
 | | Train models, schedule training and choose the active model |
+| | See what's being processed across every case, and why documents failed, on the Processing page |
 
 The Django admin is for superusers only.
 
