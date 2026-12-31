@@ -21,6 +21,7 @@ import NextLink from 'next/link';
 import { useSession } from "@/contexts/SessionContext";
 
 import { getDocument } from '@/services/documentService';
+import { PROCESSING_ERROR_MESSAGES } from '@/utils/processingErrors';
 
 const getStatusChipColor = (status) => {
     switch (status) {
@@ -49,14 +50,6 @@ const getStatusChipIcon = (status) => {
     if (status === 'Processing') return <CircularProgress size={10} />;
     if (status === 'Waiting for training') return <HourglassEmptyIcon />;
     return undefined;
-};
-
-// Why a document is in Error, from the API's `processing_error`.
-const PROCESSING_ERROR_MESSAGES = {
-    timed_out: 'Processing took longer than the time limit. Re-submit to try again.',
-    no_text: 'No text could be read from this file.',
-    interrupted: 'Processing stopped before it finished. Re-submit to try again.',
-    failed: 'Processing failed. Re-submit to try again.',
 };
 
 export const DocumentListItem = ({
