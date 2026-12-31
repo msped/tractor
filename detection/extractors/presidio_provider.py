@@ -201,6 +201,12 @@ def _load_specs_and_fingerprint():
     return fingerprint, specs
 
 
+def recognizers_fingerprint():
+    """Identifies the active custom recognizers, as a snapshot's does."""
+    fingerprint, _ = _load_specs_and_fingerprint()
+    return fingerprint
+
+
 class PresidioSnapshot:
     """Immutable view of recognizer config + lazily-built engines.
 

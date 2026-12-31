@@ -96,6 +96,7 @@ Entries that aren't about a case, such as sign-ins and settings changes, are kep
 - Once the date has passed, the case is deleted, either automatically each day or by an administrator from the Retention Review page. Deleting a case removes its documents, redactions, exports and audit history.
 - A case that has been disclosed can't be deleted before its retention date, whatever its status, including while it's under review. One that was never disclosed can be deleted from its own page once its documents have been. It isn't listed on the Retention Review page. Only an administrator can change a disclosed case's retention date, and a case can't be disclosed for the first time unless that date is in the future. See [What can be deleted](user-guide/retention.md#what-can-be-deleted).
 - Original uploaded files can also be cleared a set number of days after a case finishes, while its review and exports keep working. This is off by default. See [Original file deletion](running/configuration.md#original-file-deletion).
+- Control documents aren't part of a case, so they have no retention date. Each one keeps its file, its text, and its data subject's name and date of birth until an administrator deletes it. The text, name and date of birth are left out of the audit log and of models' scores, but file names aren't. See [Using real documents](user-guide/training.md#using-real-documents).
 - Deleted cases stay in your database and file backups until those backups expire. Set your backup retention to match.
 
 ## Uploads

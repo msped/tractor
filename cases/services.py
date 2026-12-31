@@ -25,7 +25,6 @@ from .ds_info_propagation import (
     propagate_term_across_case,
     propagate_terms_to_document,
 )
-from .identity import find_identity_occurrences
 from .models import (
     Case,
     Document,
@@ -37,7 +36,7 @@ from .models import (
     ReviewWorkflowSettings,
 )
 from .processing_errors import INTERRUPTED, NO_TEXT, ProcessingFailed
-from .resolution import resolve_spans
+from .resolution import find_buried_identity, resolve_spans
 from .snapshots import snapshot_redactions
 from .span_merging import absorb_prefix_symbols, merge_spans_for_removal
 
@@ -479,61 +478,36 @@ def reclaim_data_subject_spans(document):
     in (see ``cases.resolution``).  Only a span that buried the name is
     reopened here.
     """
-    case = document.case
     text = document.extracted_text
     if not text:
         return
 
-    occurrences = find_identity_occurrences(
-        text,
-        ds_name=case.data_subject_name,
-        ds_dob=case.data_subject_dob,
-    )
-    if not occurrences:
-        return
+    withheld, already_claimed = [], set()
+    for redaction in document.redactions.all():
+        bounds = (redaction.start_char, redaction.end_char)
+        if redaction.redaction_type == Redaction.RedactionType.DS_INFORMATION:
+            already_claimed.add(bounds)
+        else:
+            withheld.append(bounds)
 
-    redactions = list(document.redactions.all())
-    burying = [
-        r
-        for r in redactions
-        if r.redaction_type != Redaction.RedactionType.DS_INFORMATION
+    to_create = [
+        Redaction(
+            document=document,
+            start_char=start,
+            end_char=end,
+            text=text[start:end],
+            redaction_type=Redaction.RedactionType.DS_INFORMATION,
+            is_suggestion=True,
+            is_accepted=True,
+            decided_by=Redaction.DecidedBy.DS_RECORD_MATCH,
+            rationale=(
+                "Matches the identity recorded on this case, found "
+                "inside a wider detected span."
+            ),
+        )
+        for start, end in find_buried_identity(text, document.case, withheld)
+        if (start, end) not in already_claimed
     ]
-    already_claimed = {
-        (r.start_char, r.end_char)
-        for r in redactions
-        if r.redaction_type == Redaction.RedactionType.DS_INFORMATION
-    }
-
-    to_create = []
-    for start, end in occurrences:
-        if (start, end) in already_claimed:
-            continue
-        buried = any(
-            r.start_char <= start
-            and r.end_char >= end
-            and (r.start_char < start or r.end_char > end)
-            for r in burying
-        )
-        if not buried:
-            continue
-
-        to_create.append(
-            Redaction(
-                document=document,
-                start_char=start,
-                end_char=end,
-                text=text[start:end],
-                redaction_type=Redaction.RedactionType.DS_INFORMATION,
-                is_suggestion=True,
-                is_accepted=True,
-                decided_by=Redaction.DecidedBy.DS_RECORD_MATCH,
-                rationale=(
-                    "Matches the identity recorded on this case, found "
-                    "inside a wider detected span."
-                ),
-            )
-        )
-
     if not to_create:
         return
 

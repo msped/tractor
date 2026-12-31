@@ -345,8 +345,8 @@ describe('<ModelManagementCard />', () => {
                 cy.contains('model_training_docs_20260621_173224').should('be.visible');
                 cy.contains('sweep_ceiling40_20261025').should('be.visible');
                 cy.contains('tr', /^Missed/).should('contain', '49.53%').and('contain', '36.59%').and('contain', 'Worse');
-                cy.contains('tr', 'Highlights missed').should('contain', '175 of 1504').and('contain', 'Worse');
-                cy.contains('tr', 'Wrongly marked').should('contain', '20.52%').and('not.contain', 'Worse');
+                cy.contains('tr', 'Highlights missed').should('contain', '175/1504').and('contain', 'Worse');
+                cy.contains('tr', 'Marked unnecessarily').should('contain', '20.52%').and('not.contain', 'Worse');
                 cy.contains('From 20 document(s) with 1504 highlight(s).').should('be.visible');
             });
         });
@@ -512,7 +512,7 @@ describe('<ModelManagementCard />', () => {
         });
         const withScores = (...scores) => mockModels.map((model, i) => ({
             ...model,
-            control_score: { status: null, error: '', figures: null, ...scores[i] },
+            control_score: { status: null, error: '', figures: null, whole_process: scores[i]?.figures ? 'current' : null, ...scores[i] },
         }));
         const mountWith = (...scores) => {
             cy.intercept('GET', '**/models', { body: withScores(...scores) }).as('getModels');
@@ -524,13 +524,38 @@ describe('<ModelManagementCard />', () => {
             mountWith({ status: 'succeeded', figures: figures() });
 
             cy.get('thead th').then(($th) => [...$th].map((th) => th.innerText))
-                .should('deep.equal', ['Name', 'Created', 'Missed', 'Highlights missed', 'Wrongly marked', '']);
+                .should('deep.equal', ['Name', 'Created', 'Missed', 'Highlights missed', 'Marked unnecessarily', '']);
             cy.contains('tr', 'Redaction Model v1').within(() => {
+                cy.get('td').eq(1).should('have.text', '15/01/2024');
                 cy.get('td').eq(2).should('have.text', '36.59%');
-                cy.get('td').eq(3).should('have.text', '135 of 1504');
+                cy.get('td').eq(3).should('have.text', '135/1504');
                 cy.get('td').eq(4).should('have.text', '23.63%');
             });
             cy.contains('tr', 'Redaction Model v2').contains('Not scored').should('be.visible');
+        });
+
+        it('explains each figure, by what it covers', () => {
+            const explains = (selector, name, meaning) => {
+                cy.get(selector).contains('span', name).focus();
+                cy.get('[role="tooltip"]').should('have.length', 1).and('contain', meaning);
+                cy.focused().blur();
+                cy.get('[role="tooltip"]').should('not.exist');
+            };
+            cy.intercept('GET', '**/models/model-1/score', {
+                ...figures(),
+                documents: [],
+                whole_process: {
+                    figures: null, error: '', out_of_date: false, left_out: 1,
+                    documents: [{ id: 'a', name: 'a.docx', figures: null }],
+                },
+            });
+            mountWith({ status: 'succeeded', figures: figures() });
+
+            explains('thead', 'Marked unnecessarily', "isn't highlighted as Operational Data");
+            cy.get('button[aria-label="all figures"]').click();
+            explains('[role="dialog"] thead', 'Missed', "wasn't picked up");
+            cy.contains('[role="tab"]', 'Whole process').click();
+            explains('table[aria-label="Whole process, for each document"]', 'Marked unnecessarily', "Suggesting the wrong type doesn't count");
         });
 
         it('shows N/A when there is nothing to take a share of', () => {
@@ -561,6 +586,27 @@ describe('<ModelManagementCard />', () => {
             });
         });
 
+        it('offers to score again when only the whole process needs it', () => {
+            const scored = { status: 'succeeded', figures: figures() };
+            mountWith({ ...scored, whole_process: 'out_of_date' }, { ...scored, whole_process: 'missing' }, {
+                ...scored, status: 'running', whole_process: 'missing',
+            });
+
+            cy.contains('tr', 'Redaction Model v1').within(() => {
+                cy.contains('Whole process out of date').should('be.visible');
+                cy.contains('button', 'Score again').should('not.be.disabled');
+            });
+            cy.contains('tr', 'Redaction Model v2').within(() => {
+                cy.contains('Whole process not scored').should('be.visible');
+                cy.contains('button', 'Score again').should('not.be.disabled');
+            });
+            cy.contains('tr', 'Redaction Model v3').within(() => {
+                cy.contains('button', 'Scoring…').should('be.disabled');
+                cy.contains('Whole process not scored').should('not.exist');
+            });
+            cy.contains('button', 'Score all (2)').should('be.visible');
+        });
+
         it('shows why scoring failed, and offers to try again', () => {
             mountWith({ status: 'failed', error: 'Ran out of memory.' });
 
@@ -580,6 +626,7 @@ describe('<ModelManagementCard />', () => {
                 { ...outOfDate, status: 'failed', error: 'Ran out of memory.' },
                 { status: 'succeeded', figures: figures() },
                 { status: 'running' },
+                { status: 'succeeded', figures: figures(), whole_process: 'out_of_date' },
             ];
             cy.viewport(1100, 800);
             cy.intercept('GET', '**/models', scores.map((score, i) => ({
@@ -587,9 +634,10 @@ describe('<ModelManagementCard />', () => {
                 id: `model-${i}`,
                 name: `model_training_docs_20261019_17335${i}`,
                 is_active: i === 0,
-                control_score: { error: '', figures: null, ...score },
+                control_score: { error: '', figures: null, whole_process: 'current', ...score },
             })));
             cy.fullMount(<ModelManagementCard />, mountOpts);
+            cy.contains('button', 'Show more').click();
 
             cy.get('tbody tr').should('have.length', scores.length).then(($rows) => {
                 const heights = [...$rows].map((row) => Math.round(row.getBoundingClientRect().height));
@@ -625,6 +673,89 @@ describe('<ModelManagementCard />', () => {
             });
         });
 
+        const third = { missed: 0.58, highlights_missed: 1, highlights: 159, wrongly_marked: 0.18 };
+        const wholeProcess = (overrides) => ({
+            figures: {
+                operational: { missed: 0.305, highlights_missed: 73, highlights: 1504, wrongly_marked: 0.2 },
+                third_party: third,
+            },
+            error: '', documents: [], out_of_date: false, left_out: 0, ...overrides,
+        });
+        const openFigures = (whole) => {
+            cy.intercept('GET', '**/models/model-1/score', {
+                ...figures(), documents: [], whole_process: whole,
+            });
+            mountWith({ status: 'succeeded', figures: figures() });
+            cy.get('button[aria-label="all figures"]').click();
+        };
+        const rows = (table) => cy.get(`table[aria-label="${table}"] tbody tr`)
+            .then(($rows) => [...$rows].map((row) => [...row.cells].map((cell) => cell.innerText)));
+
+        it('shows the trained model and the whole process side by side', () => {
+            openFigures(wholeProcess());
+
+            rows('Whole control set').should('deep.equal', [
+                ['Trained model: Operational Data', '36.59%', '135/1504', '23.63%'],
+                ['Whole process: Operational Data', '30.50%', '73/1504', '20.00%'],
+                ['Whole process: Third-Party PII', '58.00%', '1/159', '18.00%'],
+            ]);
+            cy.contains("doesn't include the contextual AI").should('be.visible');
+            cy.contains('left out').should('not.exist');
+        });
+
+        it('marks only the figures that are out of date', () => {
+            openFigures(wholeProcess({ out_of_date: true }));
+
+            rows('Whole control set').then((shown) => shown.map(([name]) => name.includes('Out of date')))
+                .should('deep.equal', [false, true, true]);
+        });
+
+        it('says how many documents the whole process left out', () => {
+            openFigures(wholeProcess({ left_out: 3 }));
+
+            cy.contains('3 document(s) left out of it for having no data subject.').should('be.visible');
+        });
+
+        it("shows the whole process's figures for each document", () => {
+            openFigures(wholeProcess({
+                left_out: 1,
+                documents: [
+                    {
+                        id: 'a',
+                        name: 'control-oel-07.docx',
+                        figures: {
+                            operational: { missed: 0.4, highlights_missed: 5, highlights: 80, wrongly_marked: 0.1 },
+                            third_party: { missed: null, highlights_missed: 0, highlights: 0, wrongly_marked: 1 },
+                        },
+                    },
+                    { id: 'b', name: 'control-oel-02.docx', figures: null },
+                ],
+            }));
+
+            cy.contains('[role="tab"]', 'Whole process').click();
+
+            cy.get('table[aria-label="Trained model, for each document"]').should('not.exist');
+            rows('Whole process, for each document').should('deep.equal', [
+                ['control-oel-07.docx', '40.00%', '5/80', '10.00%', 'N/A', '0/0', '100.00%'],
+                ['control-oel-02.docx', 'Left out: no data subject recorded'],
+            ]);
+        });
+
+        it('says why the whole process has no figures', () => {
+            openFigures(wholeProcess({ figures: null, error: 'Ran out of memory.' }));
+
+            rows('Whole control set').its(1).should('deep.equal', ['Whole process: Operational Data', 'Not scored']);
+            cy.contains("The whole process couldn't be scored. Ran out of memory.").should('be.visible');
+        });
+
+        it('says when the whole process has yet to be scored', () => {
+            openFigures(wholeProcess({ figures: null }));
+
+            cy.contains("It hasn't been scored yet.").should('be.visible');
+            cy.contains('[role="tab"]', 'Whole process').click();
+            cy.get('table[aria-label="Whole process, for each document"]').should('not.exist');
+        });
+
         it("shows a model's figures for each document", () => {
             const long = 'model_training_docs_20261019_173356';
             cy.viewport(1100, 800);
@@ -638,20 +769,21 @@ describe('<ModelManagementCard />', () => {
                     { id: 'a', name: 'control-oel-07.docx', missed: 0.4812, highlights_missed: 12, highlights: 80, wrongly_marked: 0.31 },
                     { id: 'b', name: 'control-oel-02.docx', missed: null, highlights_missed: 0, highlights: 0, wrongly_marked: 1 },
                 ],
+                whole_process: wholeProcess(),
             });
             cy.fullMount(<ModelManagementCard />, mountOpts);
 
-            cy.contains('tr', 'Redaction Model v2').find('button[aria-label="figures for each document"]').should('not.exist');
-            cy.contains('tr', long).find('button[aria-label="figures for each document"]').click();
+            cy.contains('tr', 'Redaction Model v2').find('button[aria-label="all figures"]').should('not.exist');
+            cy.contains('tr', long).find('button[aria-label="all figures"]').click();
 
             cy.get('[role="dialog"]').within(() => {
                 cy.contains(long).should('be.visible');
                 cy.contains('Scored 29/12/2026').should('be.visible');
                 cy.contains('Out of date').should('be.visible');
-                cy.get('tbody tr').then(($rows) => [...$rows].map((row) => [...row.cells].map((cell) => cell.innerText)))
+                cy.get('table[aria-label="Trained model, for each document"] tbody tr').then(($rows) => [...$rows].map((row) => [...row.cells].map((cell) => cell.innerText)))
                     .should('deep.equal', [
-                        ['control-oel-07.docx', '48.12%', '12 of 80', '31.00%'],
-                        ['control-oel-02.docx', 'N/A', '0 of 0', '100.00%'],
+                        ['control-oel-07.docx', '48.12%', '12/80', '31.00%'],
+                        ['control-oel-02.docx', 'N/A', '0/0', '100.00%'],
                     ]);
             });
             cy.contains('button', 'Close').click();
@@ -662,7 +794,7 @@ describe('<ModelManagementCard />', () => {
             mountWith({ status: 'succeeded', figures: figures() });
             cy.intercept('GET', '**/models/model-1/score', { statusCode: 500 });
 
-            cy.get('button[aria-label="figures for each document"]').click();
+            cy.get('button[aria-label="all figures"]').click();
 
             cy.get('[role="dialog"]').contains("Failed to fetch the model's figures.").should('be.visible');
         });

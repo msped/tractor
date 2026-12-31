@@ -19,22 +19,28 @@ from .comparison import reason_to_confirm
 from .documents import UnreadableDocument, read_control_document
 from .models import ControlDocument, ModelScore
 from .overlap import reason_not_to_control
-from .serializers import ControlDocumentSerializer, ScoredModelSerializer
+from .serializers import (
+    ControlDocumentSerializer,
+    ControlDocumentUpdateSerializer,
+    ScoredModelSerializer,
+)
 from .tasks import EMPTY_SET, queue_scores
 
 
 class ControlDocumentViewSet(
     mixins.CreateModelMixin,
     mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
     mixins.DestroyModelMixin,
     mixins.ListModelMixin,
     viewsets.GenericViewSet,
 ):
     """
-    Upload, list and delete the control set's documents.
+    Upload, list and delete the control set's documents, and record whose
+    each one is.
 
-    There's no update: the text and highlights are read from the file at
-    upload, so a changed document is deleted and uploaded again.
+    Nothing else can be updated: the text and highlights are read from the
+    file at upload, so a changed document is deleted and uploaded again.
     """
 
     permission_classes = [IsAdminUser]
@@ -44,6 +50,11 @@ class ControlDocumentViewSet(
         .order_by("-created_at")
     )
     serializer_class = ControlDocumentSerializer
+
+    def get_serializer_class(self):
+        if self.action == "partial_update":
+            return ControlDocumentUpdateSerializer
+        return super().get_serializer_class()
 
     def perform_create(self, serializer):
         uploaded_file = serializer.validated_data["original_file"]
@@ -166,7 +177,8 @@ def _conflict(reason):
 
 class ModelScoreView(GenericAPIView):
     """
-    A model's latest figures for each control document, or a new score for it.
+    A model's latest figures, for each control document and for the whole
+    detection process, or a new score for it.
     """
 
     permission_classes = [IsAdminUser]
@@ -180,11 +192,13 @@ class ModelScoreView(GenericAPIView):
                 {"detail": "This model hasn't been scored."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        current = ControlDocument.current_fingerprints()
         return Response(
             {
-                **scored.summary(ControlDocument.current_fingerprint()),
+                **scored.summary(current),
                 # In place of how many there are.
                 "documents": scored.by_document(),
+                "whole_process": scored.whole_process_summary(current),
             }
         )
 
@@ -203,7 +217,7 @@ class ModelScoreView(GenericAPIView):
 
 
 class ScoreAllModelsView(APIView):
-    """Queue a score for every model without an up-to-date one."""
+    """Queue a score for every model with figures missing or out of date."""
 
     permission_classes = [IsAdminUser]
 
@@ -211,7 +225,7 @@ class ScoreAllModelsView(APIView):
         refused = _reason_not_to_score()
         if refused:
             return refused
-        control_set = ControlDocument.current_fingerprint()
+        current = ControlDocument.current_fingerprints()
         # The active model first, since the others are compared with it.
         models = Model.objects.prefetch_related("control_scores").order_by(
             "-is_active", "-created_at"
@@ -219,7 +233,7 @@ class ScoreAllModelsView(APIView):
         needed = [
             model
             for model in models
-            if ModelScore.is_needed_for(model, control_set)
+            if ModelScore.is_needed_for(model, current)
         ]
         queue_scores(needed)
         return Response(

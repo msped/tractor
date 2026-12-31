@@ -18,11 +18,11 @@ def reason_to_confirm(model):
     nothing to compare. It's a warning: the decision is the administrator's.
     """
     active = Model.objects.filter(is_active=True).exclude(pk=model.pk).first()
-    control_set = ControlDocument.current_fingerprint()
-    if active is None or not control_set:
+    current = ControlDocument.current_fingerprints()
+    if active is None or not current.control_set:
         return None
 
-    compared = [_describe(m, control_set) for m in (model, active)]
+    compared = [_describe(m, current) for m in (model, active)]
     unscored = [m for m in compared if not _is_current(m["figures"])]
     worse = [] if unscored else _worse_figures(*compared)
     if not unscored and not worse:
@@ -35,12 +35,12 @@ def reason_to_confirm(model):
     }
 
 
-def _describe(model, control_set):
+def _describe(model, current):
     _, scored = ModelScore.latest_for(model)
     return {
         "name": model.name,
         "is_being_scored": ModelScore.is_live_for(model),
-        "figures": scored and scored.summary(control_set),
+        "figures": scored and scored.summary(current),
     }
 
 

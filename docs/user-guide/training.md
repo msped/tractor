@@ -77,15 +77,16 @@ A control set is a fixed group of documents with every correct redaction highlig
 2. Ask someone else to check the highlights. A wrong one makes every model's figures wrong.
 3. On the **Model Management** page, click **Go to Control Set**, then upload the files. A file that can't be read is refused, with the reason.
 4. Check the number of highlights in the list is what you expect. A document marked **No highlights** is fine if nothing in it should be redacted.
+5. Click the pencil icon next to each document and record its data subject's name, and their date of birth if the document has it. Tractor needs them to tell the data subject's own details from a third party's. A document marked **No data subject** is left out of the figures for the [whole process](#the-whole-process).
 
-To change a control document, delete it and upload the new version.
+You can change the data subject at any time. To change a control document's text or highlights, delete it and upload the new version.
 
 ### Using real documents
 
 Made-up documents are the safest choice, because a control document isn't part of a case:
 
 - It has no retention date, so Tractor keeps it, and any personal data in it, until an administrator deletes it.
-- Every administrator can download the original file.
+- Every administrator can download the original file, and see the data subject's name and date of birth.
 
 If you do use real documents, take out personal data the test doesn't need, check that your organisation allows this use, and set a date to review or delete them. A deleted document's name stays in the figures of models scored on it, so don't put personal data in file names.
 
@@ -101,25 +102,57 @@ Tractor compares the text, ignoring spacing and capital letters. It can't recogn
 
 ## Scoring a model
 
-Once there's a control set, the models list shows how each model does on it, in place of precision, recall and F1. Each new model is scored automatically after its training run. For models from before then, click **Score** next to one, or **Score all** to score every model without up-to-date figures, one after another. Scoring runs in the background, and the figures appear when it finishes.
+Each model gets two sets of figures from the control set:
+
+- **Trained model**: the model on its own. Use these to compare one model with another. They're in the models list, in place of precision, recall and F1.
+- **Whole process**: every detector together, with that model as one of them. Use these to see how much Tractor misses, and whether a change to a custom recognizer helped. Click the list icon in the model's row to see them.
+
+Each new model is scored automatically after its training run. For models from before then, click **Score** next to one, or **Score all** to score every model with figures missing or out of date, one after another. Scoring runs in the background, and the figures appear when it finishes.
+
+### The trained model
 
 | Figure | What it tells you |
 | --- | --- |
 | **Missed** | How much of the highlighted Operational Data the model didn't mark. |
 | **Highlights missed** | How many of the highlights it marked nothing in. This shows missed reference numbers that a long passage would otherwise hide. |
-| **Wrongly marked** | How much of what it marked isn't highlighted as Operational Data. This is extra work for reviewers. |
+| **Marked unnecessarily** | How much of what it marked isn't highlighted as Operational Data. This is extra work for reviewers. |
 
 Lower is better for all three. Only letters and digits are counted, so spaces and punctuation at the edge of a highlight make no difference.
 
-- **The figures don't tell you how accurate Tractor is.** They describe the trained model on its own. Another detector or a reviewer may still find a highlight it missed. Use the figures to compare one model with another.
-- **They cover Operational Data only.** Other detectors find third-party information. If the model marks third-party information as Operational Data, that counts as wrongly marked.
+- **These figures don't tell you how accurate Tractor is.** Another detector or a reviewer may still find a highlight the model missed.
+- **They cover Operational Data only.** Other detectors find third-party information. If the model marks third-party information as Operational Data, that counts as marked unnecessarily.
 - **A small set gives rough figures.** With 20 or 30 documents, a difference of a few highlights may not mean much.
 
-To see which documents a model struggles with, click the list icon in its row. It shows the three figures for each control document, those with the most missed first.
+### The whole process
 
-The **Score** button goes once a model has up-to-date figures, because scoring it again would give the same ones.
+The same three figures, given separately for Operational Data and Third-Party PII:
 
-**Out of date** means the control set has changed since the model was scored. Click **Score again**, or **Score all**, before comparing it with other models. **Scoring failed** has an info icon that says why. A model can't be scored while a training run is in progress.
+| Figure | What it tells you |
+| --- | --- |
+| **Missed** | How much of the highlighted text Tractor doesn't suggest for redaction. |
+| **Highlights missed** | How many highlights it suggests nothing in. |
+| **Marked unnecessarily** | How much of what it suggests as that type isn't highlighted in either colour. |
+
+- **The wrong type still counts as found.** Highlighted third-party information that Tractor suggests as Operational Data would be redacted all the same.
+- **Text put down as the data subject's counts as not suggested**, because it would be disclosed. If Tractor takes a third party's address for the data subject's, that address counts as missed.
+- **The contextual AI isn't included**, even if you use it. Its answers can vary between runs, and a control set has to give the same answer each time. If you use it, Tractor should find more than these figures show.
+- **Reviewers aren't included.** The figures describe Tractor's suggestions, not what would finally be disclosed.
+
+To check a new custom recognizer, note the whole process's figures, add the recognizer, then score the active model again. If **Missed** goes down and **Marked unnecessarily** doesn't go up much, it's helping.
+
+### Each document
+
+The list icon in a model's row also shows the figures for each control document, those with the most missed first. Switch between **Trained model** and **Whole process** to see what kind of document each one struggles with.
+
+### Out-of-date figures
+
+| Label | What it means |
+| --- | --- |
+| **Out of date** | The control set has changed since the model was scored. Score it again before comparing it with other models. |
+| **Whole process out of date** | A data subject, a custom recognizer or the GLiNER model has changed. The trained model's figures aren't affected. |
+| **Whole process not scored** | There are no figures for the whole process, because it couldn't be scored or the model was scored before Tractor did this. The list icon shows the reason if there is one. |
+
+Click **Score again**, or **Score all**. The button goes once both sets are up to date, because scoring again would give the same figures. **Scoring failed** has an info icon that says why. A model can't be scored while a training run is in progress.
 
 ## Using a new model
 
@@ -128,7 +161,7 @@ A new model isn't used until you activate it.
 1. In the models list on the Model Management page, find the new model. If there's a control set, compare its figures with the active model's.
 2. Click **Set Active**. The previous model stops being used.
 
-If there's a control set, Tractor compares the two models first. It asks you to confirm when the new model is worse on any of the three figures, however small the difference, or when the two can't be compared because one has no up-to-date score. The message shows both models' figures and marks the ones that are worse. It's a warning, not a block: click **Activate anyway** to go ahead.
+If there's a control set, Tractor compares the two trained models' own figures first. It asks you to confirm when the new model is worse on any of the three figures, however small the difference, or when the two can't be compared because one has no up-to-date score. The message shows both models' figures and marks the ones that are worse. It's a warning, not a block: click **Activate anyway** to go ahead.
 
 Documents uploaded from then on use the new model. Documents already processed aren't processed again.
 

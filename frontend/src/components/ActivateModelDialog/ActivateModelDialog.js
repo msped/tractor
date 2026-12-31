@@ -1,16 +1,16 @@
 import React from 'react';
 import { Box, Chip, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
+import { FigureName } from '@/components/ControlScore';
 import { formatScore } from '@/utils/formatScore';
 
 const ROWS = [
-    { key: 'missed', label: 'Missed', format: (figures) => formatScore(figures.missed) },
+    { key: 'missed', format: (figures) => formatScore(figures.missed) },
     {
         key: 'highlights_missed',
-        label: 'Highlights missed',
-        format: (figures) => `${figures.highlights_missed} of ${figures.highlights}`,
+        format: (figures) => `${figures.highlights_missed}/${figures.highlights}`,
     },
-    { key: 'wrongly_marked', label: 'Wrongly marked', format: (figures) => formatScore(figures.wrongly_marked) },
+    { key: 'wrongly_marked', format: (figures) => formatScore(figures.wrongly_marked) },
 ];
 
 const ModelHeading = ({ role, model }) => (
@@ -54,9 +54,9 @@ export const ActivateModelDialog = ({ comparison, onClose, onConfirm, loading })
                     </TableRow>
                 </TableHead>
                 <TableBody>
-                    {ROWS.map(({ key, label, format }) => (
+                    {ROWS.map(({ key, format }) => (
                         <TableRow key={key}>
-                            <TableCell component="th" scope="row">{label}</TableCell>
+                            <TableCell component="th" scope="row"><FigureName figure={key} of="trained" /></TableCell>
                             <TableCell>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, whiteSpace: 'nowrap' }}>
                                     {model.figures ? format(model.figures) : 'Not scored'}

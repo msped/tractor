@@ -26,8 +26,8 @@ import { getModels, setActiveModel, scoreModel, scoreAllModels, deleteModel } fr
 import { ActivateModelDialog } from '@/components/ActivateModelDialog';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import {
-    CONTROL_SCORE_HEADINGS,
     ControlScoreCells,
+    ControlScoreHeadings,
     ControlScoreStatus,
     ScoreButton,
     isScoreNeeded,
@@ -125,7 +125,6 @@ export const ModelManagementCard = () => {
     const hasControlSet = !!models?.some((model) => model.control_score);
     // Counts models hidden behind Show more too, since they're scored as well.
     const toScoreCount = models?.filter((model) => isScoreNeeded(model.control_score)).length ?? 0;
-    const scoreHeadings = hasControlSet ? CONTROL_SCORE_HEADINGS : ['Precision', 'Recall', 'F1 Score'];
 
     const displayedModels = models && !showAll ? models.slice(0, INITIAL_DISPLAY_COUNT) : models;
 
@@ -172,10 +171,7 @@ export const ModelManagementCard = () => {
                 </Typography>
                 {hasControlSet && (
                     <Typography color="text.secondary" variant="body2" sx={{ mb: 3 }}>
-                        The figures show how each model does on its own on the control set, for Operational
-                        Data. Missed is how much of the highlighted text it didn&apos;t mark. Highlights
-                        missed counts those where it marked nothing at all. Wrongly marked is how much of the
-                        text it marked isn&apos;t highlighted. Lower is better for all three.
+                        How each model does on its own on the control set, for Operational Data. Lower is better.
                     </Typography>
                 )}
                 {isLoading && <Box sx={{ display: 'flex', justifyContent: 'center', my: 3 }}><CircularProgress /></Box>}
@@ -188,9 +184,11 @@ export const ModelManagementCard = () => {
                                     <TableRow>
                                         <TableCell>Name</TableCell>
                                         <TableCell>Created</TableCell>
-                                        {scoreHeadings.map((heading) => (
-                                            <TableCell key={heading}>{heading}</TableCell>
-                                        ))}
+                                        {hasControlSet
+                                            ? <ControlScoreHeadings of="trained" />
+                                            : ['Precision', 'Recall', 'F1 Score'].map((heading) => (
+                                                <TableCell key={heading}>{heading}</TableCell>
+                                            ))}
                                         <TableCell></TableCell>
                                     </TableRow>
                                 </TableHead>
@@ -204,7 +202,7 @@ export const ModelManagementCard = () => {
                                                     {model.control_score && <ControlScoreStatus score={model.control_score} />}
                                                 </Box>
                                             </TableCell>
-                                            <TableCell>{new Date(model.created_at).toLocaleString('en-GB')}</TableCell>
+                                            <TableCell>{new Date(model.created_at).toLocaleDateString('en-GB')}</TableCell>
                                             {hasControlSet ? (
                                                 <ControlScoreCells figures={model.control_score?.figures} />
                                             ) : (
@@ -217,9 +215,9 @@ export const ModelManagementCard = () => {
                                             <TableCell>
                                                 <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1 }}>
                                                     {model.control_score?.figures && (
-                                                        <Tooltip title="Figures for each document">
+                                                        <Tooltip title="All figures">
                                                             <IconButton
-                                                                aria-label="figures for each document"
+                                                                aria-label="all figures"
                                                                 onClick={() => setShownScore(model)}
                                                                 size="small"
                                                             >

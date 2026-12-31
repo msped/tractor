@@ -47,7 +47,13 @@ export default function ControlSetPage() {
                         in the list is what you expect.
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-                        To change a control document, delete it and upload the new version.
+                        Once it&apos;s uploaded, record the data subject&apos;s name, and their date
+                        of birth if the document has it. Tractor needs them to tell the data
+                        subject&apos;s own details from a third party&apos;s.
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+                        To change a control document&apos;s text or highlights, delete it and upload
+                        the new version.
                     </Typography>
                     <Typography variant="h6" component="h3" sx={{ mt: 3 }}>
                         Keep these documents out of training

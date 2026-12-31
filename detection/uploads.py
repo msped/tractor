@@ -4,6 +4,7 @@ import io
 import logging
 import tempfile
 import zipfile
+from contextlib import contextmanager
 
 import filetype
 from rest_framework.exceptions import ValidationError
@@ -38,6 +39,20 @@ def check_docx_upload(uploaded_file):
         raise refusal("Only .docx files are supported.")
 
 
+@contextmanager
+def docx_on_disk(file):
+    """
+    The path of a temporary copy of *file*, a Django File: an upload, or one
+    open from any storage.
+    """
+    with tempfile.NamedTemporaryFile(suffix=".docx") as copy:
+        for chunk in file.chunks():
+            copy.write(chunk)
+        copy.flush()
+        file.seek(0)
+        yield copy.name
+
+
 def read_highlighted_docx(file):
     """
     The text of *file* and its highlighted (start, end, label) spans, or
@@ -45,13 +60,9 @@ def read_highlighted_docx(file):
 
     *file* is a Django File: an upload, or one open from any storage.
     """
-    with tempfile.NamedTemporaryFile(suffix=".docx") as copy:
-        for chunk in file.chunks():
-            copy.write(chunk)
-        copy.flush()
-        file.seek(0)
+    with docx_on_disk(file) as path:
         try:
-            return extract_annotated_text(copy.name, HIGHLIGHT_COLOR_TO_LABEL)
+            return extract_annotated_text(path, HIGHLIGHT_COLOR_TO_LABEL)
         except Exception as e:
             # The type only: the message could quote the document.
             logger.error(

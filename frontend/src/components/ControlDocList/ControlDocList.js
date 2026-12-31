@@ -21,18 +21,41 @@ import {
     Typography,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
+import EditIcon from '@mui/icons-material/Edit';
 import toast from 'react-hot-toast';
 import { toastError } from '@/api/toastError';
+import { ControlDocDataSubjectDialog } from '@/components/ControlDocDataSubjectDialog';
 import { DownloadTrainingDocButton } from '@/components/DownloadTrainingDocButton';
 import { deleteControlDoc } from '@/services/controlSetService';
 
 const hasNoHighlights = (doc) => doc.operational_highlights === 0 && doc.third_party_highlights === 0;
+
+// In UTC, because that's how a date without a time is read. In local time,
+// UK dates before 1847 come out a day early, and 01/01/1800 stands for "not
+// known".
+const formatDob = (dob) => new Date(dob).toLocaleDateString('en-GB', { timeZone: 'UTC' });
+
+const DataSubject = ({ doc }) => (
+    <>
+        {doc.data_subject_name || (
+            <Tooltip title="Record whose document this is, so their own details can be told from a third party's.">
+                <Chip label="No data subject" color="warning" size="small" variant="outlined" />
+            </Tooltip>
+        )}
+        {doc.data_subject_dob && (
+            <Typography variant="body2" color="text.secondary">
+                Born {formatDob(doc.data_subject_dob)}
+            </Typography>
+        )}
+    </>
+);
 
 export const ControlDocList = ({ docs, refreshDocs }) => {
     // The target outlives `dialogOpen`, so its name doesn't vanish from the
     // dialog while it closes.
     const [dialogOpen, setDialogOpen] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState(null);
+    const [editTarget, setEditTarget] = useState(null);
 
     const openDialog = (doc) => {
         setDeleteTarget(doc);
@@ -63,6 +86,7 @@ export const ControlDocList = ({ docs, refreshDocs }) => {
                             <TableHead>
                                 <TableRow>
                                     <TableCell>Filename</TableCell>
+                                    <TableCell>Data subject</TableCell>
                                     <TableCell align="right">Operational Data highlights</TableCell>
                                     <TableCell align="right">Third-party highlights</TableCell>
                                     <TableCell>Uploaded By</TableCell>
@@ -81,11 +105,19 @@ export const ControlDocList = ({ docs, refreshDocs }) => {
                                                 </Tooltip>
                                             )}
                                         </TableCell>
+                                        <TableCell sx={{ wordBreak: 'break-word' }}>
+                                            <DataSubject doc={doc} />
+                                        </TableCell>
                                         <TableCell align="right">{doc.operational_highlights}</TableCell>
                                         <TableCell align="right">{doc.third_party_highlights}</TableCell>
                                         <TableCell>{doc.created_by_username ?? '—'}</TableCell>
                                         <TableCell>{new Date(doc.created_at).toLocaleString()}</TableCell>
                                         <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                                            <Tooltip title="Edit Data Subject">
+                                                <IconButton onClick={() => setEditTarget(doc)} size="small">
+                                                    <EditIcon />
+                                                </IconButton>
+                                            </Tooltip>
                                             <DownloadTrainingDocButton fileUrl={doc.original_file} filename={doc.name} />
                                             <Tooltip title="Delete Document">
                                                 <IconButton onClick={() => openDialog(doc)} size="small">
@@ -100,6 +132,14 @@ export const ControlDocList = ({ docs, refreshDocs }) => {
                     </TableContainer>
                 )}
             </Paper>
+
+            {editTarget && (
+                <ControlDocDataSubjectDialog
+                    doc={editTarget}
+                    onClose={() => setEditTarget(null)}
+                    onSaved={refreshDocs}
+                />
+            )}
 
             <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)}>
                 <DialogTitle>Confirm Deletion</DialogTitle>
