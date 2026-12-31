@@ -20,6 +20,8 @@ from .views import (
     DocumentReviewView,
     ExemptionTemplateDetailView,
     ExemptionTemplateListView,
+    ProcessingEndedView,
+    ProcessingInProgressView,
     RedactionContextView,
     RedactionDetailView,
     RedactionListCreateView,
@@ -102,6 +104,16 @@ urlpatterns = [
         "cases/<uuid:case_id>/documents",
         DocumentListCreateView.as_view(),
         name="document-list-create",
+    ),
+    path(
+        "cases/documents/processing",
+        ProcessingInProgressView.as_view(),
+        name="processing-in-progress",
+    ),
+    path(
+        "cases/documents/processing/ended",
+        ProcessingEndedView.as_view(),
+        name="processing-ended",
     ),
     path(
         "cases/documents/<uuid:document_id>",
