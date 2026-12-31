@@ -7,11 +7,21 @@ export const CONTROL_SCORE_HEADINGS = ['Missed', 'Highlights missed', 'Wrongly m
 
 export const isScoring = (score) => ['queued', 'running'].includes(score?.status);
 
-/**
- * Whether scoring would tell us anything new. The same model on the same
- * control set always gets the same figures.
- */
-const needsScore = (score) => !score.figures || score.figures.out_of_date;
+const needsTrainedModelScore = (score) => !score.figures || score.figures.out_of_date;
+
+/** Whether scoring would tell us anything new, about the model or the whole process. */
+const needsScore = (score) => needsTrainedModelScore(score) || score.whole_process !== 'current';
+
+const WHOLE_PROCESS_CHIPS = {
+    out_of_date: {
+        label: 'Whole process out of date',
+        reason: "A data subject, a custom recognizer or the GLiNER model has changed since the whole process was scored. The figures in this row aren't affected.",
+    },
+    missing: {
+        label: 'Whole process not scored',
+        reason: "The figures in this row are up to date, but there are none for the whole process. Score this model again to add them.",
+    },
+};
 
 /** Whether a model should be scored, and isn't being already. */
 export const isScoreNeeded = (score) => !!score && needsScore(score) && !isScoring(score);
@@ -19,6 +29,10 @@ export const isScoreNeeded = (score) => !!score && needsScore(score) && !isScori
 /** What an administrator needs to know before trusting the figures. */
 export const ControlScoreStatus = ({ score }) => {
     if (!needsScore(score)) return null;
+    // Scoring it is already putting this right.
+    if (!needsTrainedModelScore(score)) {
+        return isScoring(score) ? null : <StatusChip color="warning" {...WHOLE_PROCESS_CHIPS[score.whole_process]} />;
+    }
     if (score.status === 'failed') {
         return <StatusChip label="Scoring failed" color="error" reason={score.error} />;
     }
@@ -32,7 +46,7 @@ export const ControlScoreStatus = ({ score }) => {
     );
 };
 
-/** Scores a model. Goes away once the model has an up-to-date score. */
+/** Scores a model. Goes away once both sets of its figures are up to date. */
 export const ScoreButton = ({ score, isRequesting, onClick }) => {
     const scoring = isRequesting || isScoring(score);
     if (!scoring && !needsScore(score)) return null;

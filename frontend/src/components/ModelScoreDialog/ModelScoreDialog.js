@@ -21,6 +21,14 @@ import {
 import { CONTROL_SCORE_HEADINGS, ControlScoreCells } from '@/components/ControlScore';
 import { getModelScore } from '@/services/trainingService';
 
+/** What a set of figures covers, with a chip when they're out of date. */
+const FiguresName = ({ children, outOfDate }) => (
+    <TableCell>
+        {children}
+        {outOfDate && <Chip label="Out of date" color="warning" size="small" sx={{ ml: 1 }} />}
+    </TableCell>
+);
+
 const FigureHeadings = ({ first }) => (
     <TableHead>
         <TableRow>
@@ -65,25 +73,22 @@ export const ModelScoreDialog = ({ model, onClose }) => {
                 {error && <Alert severity="error" sx={{ mt: 2 }}>{error.message}</Alert>}
                 {score && (
                     <>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-                            <DialogContentText variant="body2">
-                                Scored {new Date(score.scored_at).toLocaleString('en-GB')}
-                            </DialogContentText>
-                            {score.out_of_date && <Chip label="Out of date" color="warning" size="small" />}
-                        </Box>
+                        <DialogContentText variant="body2" sx={{ mb: 2 }}>
+                            Scored {new Date(score.scored_at).toLocaleString('en-GB')}
+                        </DialogContentText>
                         <Table size="small" aria-label="Whole control set">
                             <FigureHeadings first="Whole control set" />
                             <TableBody>
                                 <TableRow>
-                                    <TableCell>Trained model: Operational Data</TableCell>
+                                    <FiguresName outOfDate={score.out_of_date}>Trained model: Operational Data</FiguresName>
                                     <ControlScoreCells figures={score} />
                                 </TableRow>
                                 <TableRow>
-                                    <TableCell>Whole process: Operational Data</TableCell>
+                                    <FiguresName outOfDate={score.whole_process.out_of_date}>Whole process: Operational Data</FiguresName>
                                     <ControlScoreCells figures={score.whole_process.figures?.operational} />
                                 </TableRow>
                                 <TableRow>
-                                    <TableCell>Whole process: Third-Party PII</TableCell>
+                                    <FiguresName outOfDate={score.whole_process.out_of_date}>Whole process: Third-Party PII</FiguresName>
                                     <ControlScoreCells figures={score.whole_process.figures?.third_party} />
                                 </TableRow>
                             </TableBody>

@@ -512,7 +512,7 @@ describe('<ModelManagementCard />', () => {
         });
         const withScores = (...scores) => mockModels.map((model, i) => ({
             ...model,
-            control_score: { status: null, error: '', figures: null, ...scores[i] },
+            control_score: { status: null, error: '', figures: null, whole_process: scores[i]?.figures ? 'current' : null, ...scores[i] },
         }));
         const mountWith = (...scores) => {
             cy.intercept('GET', '**/models', { body: withScores(...scores) }).as('getModels');
@@ -561,6 +561,27 @@ describe('<ModelManagementCard />', () => {
             });
         });
 
+        it('offers to score again when only the whole process needs it', () => {
+            const scored = { status: 'succeeded', figures: figures() };
+            mountWith({ ...scored, whole_process: 'out_of_date' }, { ...scored, whole_process: 'missing' }, {
+                ...scored, status: 'running', whole_process: 'missing',
+            });
+
+            cy.contains('tr', 'Redaction Model v1').within(() => {
+                cy.contains('Whole process out of date').should('be.visible');
+                cy.contains('button', 'Score again').should('not.be.disabled');
+            });
+            cy.contains('tr', 'Redaction Model v2').within(() => {
+                cy.contains('Whole process not scored').should('be.visible');
+                cy.contains('button', 'Score again').should('not.be.disabled');
+            });
+            cy.contains('tr', 'Redaction Model v3').within(() => {
+                cy.contains('button', 'Scoring…').should('be.disabled');
+                cy.contains('Whole process not scored').should('not.exist');
+            });
+            cy.contains('button', 'Score all (2)').should('be.visible');
+        });
+
         it('shows why scoring failed, and offers to try again', () => {
             mountWith({ status: 'failed', error: 'Ran out of memory.' });
 
@@ -580,6 +601,7 @@ describe('<ModelManagementCard />', () => {
                 { ...outOfDate, status: 'failed', error: 'Ran out of memory.' },
                 { status: 'succeeded', figures: figures() },
                 { status: 'running' },
+                { status: 'succeeded', figures: figures(), whole_process: 'out_of_date' },
             ];
             cy.viewport(1100, 800);
             cy.intercept('GET', '**/models', scores.map((score, i) => ({
@@ -587,9 +609,10 @@ describe('<ModelManagementCard />', () => {
                 id: `model-${i}`,
                 name: `model_training_docs_20261019_17335${i}`,
                 is_active: i === 0,
-                control_score: { error: '', figures: null, ...score },
+                control_score: { error: '', figures: null, whole_process: 'current', ...score },
             })));
             cy.fullMount(<ModelManagementCard />, mountOpts);
+            cy.contains('button', 'Show more').click();
 
             cy.get('tbody tr').should('have.length', scores.length).then(($rows) => {
                 const heights = [...$rows].map((row) => Math.round(row.getBoundingClientRect().height));
@@ -631,7 +654,7 @@ describe('<ModelManagementCard />', () => {
                 operational: { missed: 0.305, highlights_missed: 73, highlights: 1504, wrongly_marked: 0.2 },
                 third_party: third,
             },
-            error: '', documents: 20, left_out: 0, ...overrides,
+            error: '', documents: 20, out_of_date: false, left_out: 0, ...overrides,
         });
         const openFigures = (whole) => {
             cy.intercept('GET', '**/models/model-1/score', {
@@ -653,6 +676,13 @@ describe('<ModelManagementCard />', () => {
             ]);
             cy.contains("doesn't include the contextual AI").should('be.visible');
             cy.contains('left out').should('not.exist');
+        });
+
+        it('marks only the figures that are out of date', () => {
+            openFigures(wholeProcess({ out_of_date: true }));
+
+            rows('Whole control set').then((shown) => shown.map(([name]) => name.includes('Out of date')))
+                .should('deep.equal', [false, true, true]);
         });
 
         it('says how many documents the whole process left out', () => {
