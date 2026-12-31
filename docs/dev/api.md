@@ -71,11 +71,11 @@ The backend's REST API is served under `/api/`, except `/api/auth/`, which belon
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET, POST | `/models` | List or register models. `control_score` is how each did on the control set, or null when there's no control set |
+| GET, POST | `/models` | List or register models. `control_score` is how each did on the control set, or null when there's no control set. Its `whole_process` says whether those figures are `current`, `out_of_date` or `missing` |
 | GET, PUT, PATCH, DELETE | `/models/<id>` | A model. `is_active` is read-only here |
 | POST | `/models/<id>/set-active` | Make a model the active one. When it does worse than the active model on the control set, or can't be compared with it, returns 409 with a `comparison` of the two and changes nothing. Send `{"confirm": true}` to go ahead |
-| POST | `/models/score` | Queue a score for every model without an up-to-date one, to run one at a time. Returns how many as `queued`, or refuses as below |
-| GET | `/models/<id>/score` | A model's latest figures for each control document, by name and without any document text. `whole_process` has the figures for the whole detection process, for each kind of highlight, how many documents were left out for having no data subject, and the reason when there are no figures. Returns 404 when it hasn't been scored |
+| POST | `/models/score` | Queue a score for every model with either set of figures missing or out of date, to run one at a time. Returns how many as `queued`, or refuses as below |
+| GET | `/models/<id>/score` | A model's latest figures for each control document, by name and without any document text. `whole_process` has the figures for the whole detection process, for each kind of highlight and each document, whether they're out of date, how many documents were left out for having no data subject, and the reason when there are no figures. Returns 404 when it hasn't been scored |
 | POST | `/models/<id>/score` | Queue a score on the control set. Returns 400 when there are no control documents, and 409 while a training run is live or the model is already being scored |
 | GET, POST | `/training-docs` | List or upload training documents. One that's in the control set returns 400 |
 | GET, PUT, PATCH, DELETE | `/training-docs/<id>` | A training document |

@@ -120,6 +120,10 @@ Operational markings are never reattributed, whatever block they're in: what mak
 
 **Propagation.** When a reviewer accepts a redaction as Data Subject Information, by highlighting text, changing a suggestion's type or confirming an inference, the same text can be marked across every document in the case (`cases/ds_info_propagation.py`, previewed and applied through `/api/cases/document/redaction/<id>/propagation`). It's never triggered by a machine-made label, which would spread an unconfirmed guess.
 
+## Scoring it on the control set
+
+A model is scored on the control set both on its own and as part of everything on this page. `evaluation/whole_process.py` runs the same code as a case document, with two arguments to `build_default_pipeline`: `spancat_nlp`, the model being scored, and `contextual_ai=False`, which leaves Gemma out. So a change to a detector, a span rule, deduplication or `cases/resolution.py` can change those figures. See [Scoring on the control set](training.md#scoring-on-the-control-set) and [ADR-0009](../adr/0009-whole-process-scored-beside-the-trained-model.md).
+
 ## GPU acceleration
 
 During document processing, GLiNER and SpanCat use the best available device. GLiNER picks it with `_get_device()` and SpanCat with `use_gpu_if_available()`, both in `detection/loader.py`:
