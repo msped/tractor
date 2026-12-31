@@ -21,7 +21,7 @@ import {
     Tabs,
     Typography,
 } from '@mui/material';
-import { CONTROL_SCORE_HEADINGS, ControlScoreCells } from '@/components/ControlScore';
+import { ControlScoreCells, ControlScoreHeadings, FIGURE_COUNT } from '@/components/ControlScore';
 import { getModelScore } from '@/services/trainingService';
 
 /** What a set of figures covers, with a chip when they're out of date. */
@@ -32,13 +32,11 @@ const FiguresName = ({ children, outOfDate }) => (
     </TableCell>
 );
 
-const FigureHeadings = ({ first }) => (
+const FigureHeadings = ({ first, of }) => (
     <TableHead>
         <TableRow>
             <TableCell>{first}</TableCell>
-            {CONTROL_SCORE_HEADINGS.map((heading) => (
-                <TableCell key={heading}>{heading}</TableCell>
-            ))}
+            <ControlScoreHeadings of={of} />
         </TableRow>
     </TableHead>
 );
@@ -59,7 +57,7 @@ const WholeProcessNote = ({ wholeProcess: { figures, error, left_out: leftOut } 
 
 const TrainedModelDocuments = ({ documents }) => (
     <Table size="small" aria-label="Trained model, for each document">
-        <FigureHeadings first="Document" />
+        <FigureHeadings first="Document" of="trained" />
         <TableBody>
             {documents.map((document) => (
                 <TableRow key={document.id}>
@@ -80,13 +78,12 @@ const WholeProcessDocuments = ({ documents }) => {
             <TableHead>
                 <TableRow>
                     <TableCell rowSpan={2}>Document</TableCell>
-                    <TableCell colSpan={CONTROL_SCORE_HEADINGS.length}>Operational Data</TableCell>
-                    <TableCell colSpan={CONTROL_SCORE_HEADINGS.length}>Third-Party PII</TableCell>
+                    <TableCell colSpan={FIGURE_COUNT}>Operational Data</TableCell>
+                    <TableCell colSpan={FIGURE_COUNT}>Third-Party PII</TableCell>
                 </TableRow>
                 <TableRow>
-                    {['operational', 'third_party'].flatMap((kind) => CONTROL_SCORE_HEADINGS.map((heading) => (
-                        <TableCell key={`${kind} ${heading}`}>{heading}</TableCell>
-                    )))}
+                    <ControlScoreHeadings of="whole" />
+                    <ControlScoreHeadings of="whole" />
                 </TableRow>
             </TableHead>
             <TableBody>
@@ -99,7 +96,7 @@ const WholeProcessDocuments = ({ documents }) => {
                                 <ControlScoreCells figures={figures.third_party} />
                             </>
                         ) : (
-                            <TableCell colSpan={2 * CONTROL_SCORE_HEADINGS.length}>
+                            <TableCell colSpan={2 * FIGURE_COUNT}>
                                 <Typography variant="body2" color="text.secondary">Left out: no data subject recorded</Typography>
                             </TableCell>
                         )}
@@ -134,7 +131,7 @@ export const ModelScoreDialog = ({ model, onClose }) => {
                             Scored {new Date(score.scored_at).toLocaleString('en-GB')}
                         </DialogContentText>
                         <Table size="small" aria-label="Whole control set">
-                            <FigureHeadings first="Whole control set" />
+                            <FigureHeadings first="Whole control set" of="both" />
                             <TableBody>
                                 <TableRow>
                                     <FiguresName outOfDate={score.out_of_date}>Trained model: Operational Data</FiguresName>

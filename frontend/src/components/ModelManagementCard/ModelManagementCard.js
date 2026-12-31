@@ -26,8 +26,8 @@ import { getModels, setActiveModel, scoreModel, scoreAllModels, deleteModel } fr
 import { ActivateModelDialog } from '@/components/ActivateModelDialog';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import {
-    CONTROL_SCORE_HEADINGS,
     ControlScoreCells,
+    ControlScoreHeadings,
     ControlScoreStatus,
     ScoreButton,
     isScoreNeeded,
@@ -125,7 +125,6 @@ export const ModelManagementCard = () => {
     const hasControlSet = !!models?.some((model) => model.control_score);
     // Counts models hidden behind Show more too, since they're scored as well.
     const toScoreCount = models?.filter((model) => isScoreNeeded(model.control_score)).length ?? 0;
-    const scoreHeadings = hasControlSet ? CONTROL_SCORE_HEADINGS : ['Precision', 'Recall', 'F1 Score'];
 
     const displayedModels = models && !showAll ? models.slice(0, INITIAL_DISPLAY_COUNT) : models;
 
@@ -174,7 +173,7 @@ export const ModelManagementCard = () => {
                     <Typography color="text.secondary" variant="body2" sx={{ mb: 3 }}>
                         The figures show how each model does on its own on the control set, for Operational
                         Data. Missed is how much of the highlighted text it didn&apos;t mark. Highlights
-                        missed counts those where it marked nothing at all. Wrongly marked is how much of the
+                        missed counts those where it marked nothing at all. Marked unnecessarily is how much of the
                         text it marked isn&apos;t highlighted. Lower is better for all three.
                     </Typography>
                 )}
@@ -188,9 +187,11 @@ export const ModelManagementCard = () => {
                                     <TableRow>
                                         <TableCell>Name</TableCell>
                                         <TableCell>Created</TableCell>
-                                        {scoreHeadings.map((heading) => (
-                                            <TableCell key={heading}>{heading}</TableCell>
-                                        ))}
+                                        {hasControlSet
+                                            ? <ControlScoreHeadings of="trained" />
+                                            : ['Precision', 'Recall', 'F1 Score'].map((heading) => (
+                                                <TableCell key={heading}>{heading}</TableCell>
+                                            ))}
                                         <TableCell></TableCell>
                                     </TableRow>
                                 </TableHead>

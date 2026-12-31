@@ -346,7 +346,7 @@ describe('<ModelManagementCard />', () => {
                 cy.contains('sweep_ceiling40_20261025').should('be.visible');
                 cy.contains('tr', /^Missed/).should('contain', '49.53%').and('contain', '36.59%').and('contain', 'Worse');
                 cy.contains('tr', 'Highlights missed').should('contain', '175 of 1504').and('contain', 'Worse');
-                cy.contains('tr', 'Wrongly marked').should('contain', '20.52%').and('not.contain', 'Worse');
+                cy.contains('tr', 'Marked unnecessarily').should('contain', '20.52%').and('not.contain', 'Worse');
                 cy.contains('From 20 document(s) with 1504 highlight(s).').should('be.visible');
             });
         });
@@ -524,13 +524,37 @@ describe('<ModelManagementCard />', () => {
             mountWith({ status: 'succeeded', figures: figures() });
 
             cy.get('thead th').then(($th) => [...$th].map((th) => th.innerText))
-                .should('deep.equal', ['Name', 'Created', 'Missed', 'Highlights missed', 'Wrongly marked', '']);
+                .should('deep.equal', ['Name', 'Created', 'Missed', 'Highlights missed', 'Marked unnecessarily', '']);
             cy.contains('tr', 'Redaction Model v1').within(() => {
                 cy.get('td').eq(2).should('have.text', '36.59%');
                 cy.get('td').eq(3).should('have.text', '135 of 1504');
                 cy.get('td').eq(4).should('have.text', '23.63%');
             });
             cy.contains('tr', 'Redaction Model v2').contains('Not scored').should('be.visible');
+        });
+
+        it('explains each figure, by what it covers', () => {
+            const explains = (selector, name, meaning) => {
+                cy.get(selector).contains('span', name).focus();
+                cy.get('[role="tooltip"]').should('have.length', 1).and('contain', meaning);
+                cy.focused().blur();
+                cy.get('[role="tooltip"]').should('not.exist');
+            };
+            cy.intercept('GET', '**/models/model-1/score', {
+                ...figures(),
+                documents: [],
+                whole_process: {
+                    figures: null, error: '', out_of_date: false, left_out: 1,
+                    documents: [{ id: 'a', name: 'a.docx', figures: null }],
+                },
+            });
+            mountWith({ status: 'succeeded', figures: figures() });
+
+            explains('thead', 'Marked unnecessarily', "isn't highlighted as Operational Data");
+            cy.get('button[aria-label="all figures"]').click();
+            explains('[role="dialog"] thead', 'Missed', "wasn't picked up");
+            cy.contains('[role="tab"]', 'Whole process').click();
+            explains('table[aria-label="Whole process, for each document"]', 'Marked unnecessarily', "Suggesting the wrong type doesn't count");
         });
 
         it('shows N/A when there is nothing to take a share of', () => {

@@ -1,9 +1,52 @@
 import React from 'react';
-import { Button, TableCell, Typography } from '@mui/material';
+import { Box, Button, TableCell, Tooltip, Typography } from '@mui/material';
 import { StatusChip } from '@/components/StatusChip';
 import { formatScore } from '@/utils/formatScore';
 
-export const CONTROL_SCORE_HEADINGS = ['Missed', 'Highlights missed', 'Wrongly marked'];
+const FIGURES = [
+    { key: 'missed', label: 'Missed' },
+    { key: 'highlights_missed', label: 'Highlights missed' },
+    { key: 'wrongly_marked', label: 'Marked unnecessarily' },
+];
+
+export const FIGURE_COUNT = FIGURES.length;
+
+/** What each figure means, for the figures in `of`. */
+const FIGURE_MEANINGS = {
+    trained: {
+        missed: "How much of the highlighted Operational Data the model didn't mark. Lower is better.",
+        highlights_missed: 'How many of the highlights the model marked nothing in. Lower is better.',
+        wrongly_marked: "How much of what the model marked isn't highlighted as Operational Data. Lower is better.",
+    },
+    whole: {
+        missed: "How much of the highlighted text Tractor doesn't suggest for redaction, so it could be disclosed by mistake. Lower is better.",
+        highlights_missed: 'How many of the highlights Tractor suggests nothing in. Lower is better.',
+        wrongly_marked: "How much of what Tractor suggests isn't highlighted in either colour, so a reviewer would have to reject it. Suggesting the wrong type doesn't count, because it would be redacted either way. Lower is better.",
+    },
+    both: {
+        missed: "How much of the highlighted text wasn't picked up. It should be redacted, so it could be disclosed by mistake. Lower is better.",
+        highlights_missed: 'How many of the highlights had nothing picked up in them. Lower is better.',
+        wrongly_marked: "How much of what was picked up isn't highlighted. It doesn't need redacting, so it's extra work for reviewers. Lower is better.",
+    },
+};
+
+/** A figure's name, which explains itself on hover, focus or a tap. */
+export const FigureName = ({ figure, of }) => (
+    <Tooltip title={FIGURE_MEANINGS[of][figure]} describeChild enterTouchDelay={0}>
+        <Box
+            component="span"
+            tabIndex={0}
+            sx={{ textDecoration: 'underline dotted', textUnderlineOffset: 4, cursor: 'help' }}
+        >
+            {FIGURES.find(({ key }) => key === figure).label}
+        </Box>
+    </Tooltip>
+);
+
+/** The headings above ControlScoreCells. `of` is 'trained', 'whole' or 'both'. */
+export const ControlScoreHeadings = ({ of }) => FIGURES.map(({ key }) => (
+    <TableCell key={key}><FigureName figure={key} of={of} /></TableCell>
+));
 
 export const isScoring = (score) => ['queued', 'running'].includes(score?.status);
 
@@ -19,7 +62,7 @@ const WHOLE_PROCESS_CHIPS = {
     },
     missing: {
         label: 'Whole process not scored',
-        reason: "The figures in this row are up to date, but there are not for the whole process. Score this model again to add them.",
+        reason: "The trained model's figures are up to date, but the whole process hasn't been scored. Score this model again to add its figures.",
     },
 };
 
@@ -64,11 +107,11 @@ export const ScoreButton = ({ score, isRequesting, onClick }) => {
     );
 };
 
-/** A model's three figures, under CONTROL_SCORE_HEADINGS. */
+/** A model's three figures, under ControlScoreHeadings. */
 export const ControlScoreCells = ({ figures }) => {
     if (!figures) {
         return (
-            <TableCell colSpan={CONTROL_SCORE_HEADINGS.length}>
+            <TableCell colSpan={FIGURE_COUNT}>
                 <Typography variant="body2" color="text.secondary">Not scored</Typography>
             </TableCell>
         );
