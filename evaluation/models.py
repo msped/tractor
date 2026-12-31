@@ -16,8 +16,9 @@ class ControlDocument(models.Model):
     A document in the control set: every correct redaction is highlighted, and
     no model is ever trained on it, so models can be compared on it.
 
-    The text and highlights are read once, at upload. To change a control
-    document, delete it and upload the new version.
+    The text and highlights are read once, at upload. To change them, delete
+    the document and upload the new version. Only the data subject can be
+    changed.
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -31,6 +32,13 @@ class ControlDocument(models.Model):
             "extracted text."
         ),
     )
+    data_subject_name = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Whose document it is. Blank until it's recorded.",
+    )
+    data_subject_dob = models.DateField(null=True, blank=True)
     text_hash = models.CharField(
         max_length=64,
         blank=True,
@@ -66,10 +74,17 @@ class ControlDocument(models.Model):
         return f"ControlDocument: {self.name}"
 
 
-# The text and highlights stay on the document itself, never in its history.
+# The text, highlights and data subject stay on the document itself, never in
+# its history.
 auditlog.register(
     ControlDocument,
-    exclude_fields=["extracted_text", "highlights", "text_hash"],
+    exclude_fields=[
+        "extracted_text",
+        "highlights",
+        "text_hash",
+        "data_subject_name",
+        "data_subject_dob",
+    ],
 )
 
 

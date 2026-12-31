@@ -27,6 +27,8 @@ class ControlDocumentSerializer(
             "created_by_username",
             "operational_highlights",
             "third_party_highlights",
+            "data_subject_name",
+            "data_subject_dob",
         ]
         read_only_fields = ["id", "created_at"]
 
@@ -35,6 +37,17 @@ class ControlDocumentSerializer(
 
     def get_third_party_highlights(self, obj) -> int:
         return obj.highlight_count("THIRD_PARTY")
+
+
+class ControlDocumentUpdateSerializer(ControlDocumentSerializer):
+    """The same, where only the data subject can be changed."""
+
+    class Meta(ControlDocumentSerializer.Meta):
+        read_only_fields = [
+            field
+            for field in ControlDocumentSerializer.Meta.fields
+            if not field.startswith("data_subject_")
+        ]
 
 
 class ScoredModelSerializer(ModelSerializer):

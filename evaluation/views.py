@@ -19,22 +19,28 @@ from .comparison import reason_to_confirm
 from .documents import UnreadableDocument, read_control_document
 from .models import ControlDocument, ModelScore
 from .overlap import reason_not_to_control
-from .serializers import ControlDocumentSerializer, ScoredModelSerializer
+from .serializers import (
+    ControlDocumentSerializer,
+    ControlDocumentUpdateSerializer,
+    ScoredModelSerializer,
+)
 from .tasks import EMPTY_SET, queue_scores
 
 
 class ControlDocumentViewSet(
     mixins.CreateModelMixin,
     mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
     mixins.DestroyModelMixin,
     mixins.ListModelMixin,
     viewsets.GenericViewSet,
 ):
     """
-    Upload, list and delete the control set's documents.
+    Upload, list and delete the control set's documents, and record whose
+    each one is.
 
-    There's no update: the text and highlights are read from the file at
-    upload, so a changed document is deleted and uploaded again.
+    Nothing else can be updated: the text and highlights are read from the
+    file at upload, so a changed document is deleted and uploaded again.
     """
 
     permission_classes = [IsAdminUser]
@@ -44,6 +50,11 @@ class ControlDocumentViewSet(
         .order_by("-created_at")
     )
     serializer_class = ControlDocumentSerializer
+
+    def get_serializer_class(self):
+        if self.action == "partial_update":
+            return ControlDocumentUpdateSerializer
+        return super().get_serializer_class()
 
     def perform_create(self, serializer):
         uploaded_file = serializer.validated_data["original_file"]

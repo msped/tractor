@@ -122,19 +122,6 @@ class ManageControlDocumentTests(ControlDocumentTestCase):
         self.assertFalse(ControlDocument.objects.exists())
         self.assertFalse(default_storage.exists(path))
 
-    def test_a_document_cannot_be_edited(self):
-        self.upload()
-        url = reverse(
-            "control-document-detail", args=[ControlDocument.objects.get().pk]
-        )
-
-        self.assertEqual(self.client.get(url).status_code, status.HTTP_200_OK)
-        for method in (self.client.put, self.client.patch):
-            self.assertEqual(
-                method(url, {"name": "new"}).status_code,
-                status.HTTP_405_METHOD_NOT_ALLOWED,
-            )
-
     def test_the_set_survives_its_uploaders_account(self):
         self.upload()
         self.admin.delete()
@@ -144,6 +131,67 @@ class ManageControlDocumentTests(ControlDocumentTestCase):
         (row,) = self.client.get(LIST_URL).data
 
         self.assertIsNone(row["created_by_username"])
+
+
+class DataSubjectTests(ControlDocumentTestCase):
+    def setUp(self):
+        super().setUp()
+        self.upload()
+        self.document = ControlDocument.objects.get()
+        self.url = reverse("control-document-detail", args=[self.document.pk])
+
+    def test_it_can_be_set_changed_and_cleared(self):
+        (row,) = self.client.get(LIST_URL).data
+        self.assertEqual(row["data_subject_name"], "")
+        self.assertIsNone(row["data_subject_dob"])
+
+        for name, dob in (
+            ("Nadia Farrow", "1979-05-22"),
+            ("Callum Reeve", None),
+            ("", None),
+        ):
+            with self.subTest(name=name):
+                sent = {"data_subject_name": name, "data_subject_dob": dob}
+                response = self.client.patch(self.url, sent, format="json")
+
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                (row,) = self.client.get(LIST_URL).data
+                self.assertEqual(response.data, row)
+                self.assertEqual({key: row[key] for key in sent}, sent)
+
+    def test_nothing_else_can_be_changed(self):
+        before = ControlDocument.objects.values().get()
+
+        for data, format in (
+            (
+                {
+                    "name": "new.docx",
+                    "extracted_text": "new",
+                    "highlights": [],
+                    "text_hash": "new",
+                },
+                "json",
+            ),
+            (
+                {"original_file": SimpleUploadedFile("new.docx", SAMPLE)},
+                "multipart",
+            ),
+        ):
+            self.client.patch(self.url, data, format=format)
+
+            self.assertEqual(ControlDocument.objects.values().get(), before)
+
+        self.assertEqual(
+            self.client.put(self.url, {"name": "new.docx"}).status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+    def test_changing_it_leaves_the_models_scores_up_to_date(self):
+        before = ControlDocument.current_fingerprint()
+
+        self.client.patch(self.url, {"data_subject_name": "Nadia Farrow"})
+
+        self.assertEqual(ControlDocument.current_fingerprint(), before)
 
 
 class RefusedUploadTests(ControlDocumentTestCase):
@@ -221,11 +269,14 @@ class ControlDocumentAccessTests(ControlDocumentTestCase):
                 "list": self.client.get(LIST_URL),
                 "upload": self.upload(),
                 "retrieve": self.client.get(self.detail_url),
+                "update": self.client.patch(
+                    self.detail_url, {"data_subject_name": "Someone"}
+                ),
                 "delete": self.client.delete(self.detail_url),
             }.items():
                 with self.subTest(description, user=user):
                     self.assertEqual(response.status_code, expected)
-        self.assertEqual(ControlDocument.objects.count(), 1)
+        self.assertEqual(ControlDocument.objects.get().data_subject_name, "")
 
     def test_an_administrators_download_is_logged(self):
         response = self.download(self.admin)
@@ -242,8 +293,15 @@ class ControlDocumentAccessTests(ControlDocumentTestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertFalse(self.downloads().exists())
 
-    def test_the_audit_log_never_holds_the_text_or_highlights(self):
+    def test_the_audit_log_never_holds_what_is_in_the_document(self):
         pk = str(self.document.pk)
+        self.client.patch(
+            self.detail_url,
+            {
+                "data_subject_name": "Nadia Farrow",
+                "data_subject_dob": "1979-05-22",
+            },
+        )
         self.client.delete(self.detail_url)
 
         entries = LogEntry.objects.filter(object_pk=pk)
@@ -255,5 +313,11 @@ class ControlDocumentAccessTests(ControlDocumentTestCase):
         for entry in entries:
             recorded = json.dumps([entry.changes, entry.serialized_data])
             self.assertIn("log.docx", recorded)
-            for private in ("Bexley", "4417", "OPERATIONAL"):
+            for private in (
+                "Bexley",
+                "4417",
+                "OPERATIONAL",
+                "Farrow",
+                "1979",
+            ):
                 self.assertNotIn(private, recorded)

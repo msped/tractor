@@ -18,7 +18,11 @@ urlpatterns = [
     path(
         "control-docs/<uuid:pk>",
         ControlDocumentViewSet.as_view(
-            {"get": "retrieve", "delete": "destroy"}
+            {
+                "get": "retrieve",
+                "patch": "partial_update",
+                "delete": "destroy",
+            }
         ),
         name="control-document-detail",
     ),
