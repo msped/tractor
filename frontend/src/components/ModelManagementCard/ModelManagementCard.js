@@ -217,9 +217,9 @@ export const ModelManagementCard = () => {
                                             <TableCell>
                                                 <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1 }}>
                                                     {model.control_score?.figures && (
-                                                        <Tooltip title="Figures for each document">
+                                                        <Tooltip title="All figures">
                                                             <IconButton
-                                                                aria-label="figures for each document"
+                                                                aria-label="all figures"
                                                                 onClick={() => setShownScore(model)}
                                                                 size="small"
                                                             >
