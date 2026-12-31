@@ -19,7 +19,7 @@ const WHOLE_PROCESS_CHIPS = {
     },
     missing: {
         label: 'Whole process not scored',
-        reason: "The figures in this row are up to date, but there are none for the whole process. Score this model again to add them.",
+        reason: "The figures in this row are up to date, but there are not for the whole process. Score this model again to add them.",
     },
 };
 
