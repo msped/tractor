@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import useSWR from 'swr';
 import {
     Alert,
@@ -11,11 +11,14 @@ import {
     DialogContent,
     DialogContentText,
     DialogTitle,
+    Tab,
     Table,
     TableBody,
     TableCell,
+    TableContainer,
     TableHead,
     TableRow,
+    Tabs,
     Typography,
 } from '@mui/material';
 import { CONTROL_SCORE_HEADINGS, ControlScoreCells } from '@/components/ControlScore';
@@ -54,18 +57,72 @@ const WholeProcessNote = ({ wholeProcess: { figures, error, left_out: leftOut } 
     );
 };
 
+const TrainedModelDocuments = ({ documents }) => (
+    <Table size="small" aria-label="Trained model, for each document">
+        <FigureHeadings first="Document" />
+        <TableBody>
+            {documents.map((document) => (
+                <TableRow key={document.id}>
+                    <TableCell sx={{ overflowWrap: 'anywhere' }}>{document.name}</TableCell>
+                    <ControlScoreCells figures={document} />
+                </TableRow>
+            ))}
+        </TableBody>
+    </Table>
+);
+
+const WholeProcessDocuments = ({ documents }) => {
+    if (documents.length === 0) {
+        return <Typography variant="body2" color="text.secondary">Not scored</Typography>;
+    }
+    return (
+        <Table size="small" aria-label="Whole process, for each document">
+            <TableHead>
+                <TableRow>
+                    <TableCell rowSpan={2}>Document</TableCell>
+                    <TableCell colSpan={CONTROL_SCORE_HEADINGS.length}>Operational Data</TableCell>
+                    <TableCell colSpan={CONTROL_SCORE_HEADINGS.length}>Third-Party PII</TableCell>
+                </TableRow>
+                <TableRow>
+                    {['operational', 'third_party'].flatMap((kind) => CONTROL_SCORE_HEADINGS.map((heading) => (
+                        <TableCell key={`${kind} ${heading}`}>{heading}</TableCell>
+                    )))}
+                </TableRow>
+            </TableHead>
+            <TableBody>
+                {documents.map(({ id, name, figures }) => (
+                    <TableRow key={id}>
+                        <TableCell sx={{ overflowWrap: 'anywhere', minWidth: 160 }}>{name}</TableCell>
+                        {figures ? (
+                            <>
+                                <ControlScoreCells figures={figures.operational} />
+                                <ControlScoreCells figures={figures.third_party} />
+                            </>
+                        ) : (
+                            <TableCell colSpan={2 * CONTROL_SCORE_HEADINGS.length}>
+                                <Typography variant="body2" color="text.secondary">Left out: no data subject recorded</Typography>
+                            </TableCell>
+                        )}
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
+    );
+};
+
 /**
  * A model's latest figures, on its own and as part of the whole process, then
  * for each control document. Open while `model` is set.
  */
 export const ModelScoreDialog = ({ model, onClose }) => {
+    const [shownSet, setShownSet] = useState('trained');
     const { data: score, error, isLoading } = useSWR(
         model ? ['model-score', model.id] : null,
         () => getModelScore(model.id)
     );
 
     return (
-        <Dialog open={!!model} onClose={onClose} maxWidth="md" fullWidth>
+        <Dialog open={!!model} onClose={onClose} maxWidth="lg" fullWidth>
             <DialogTitle>Control set figures</DialogTitle>
             <DialogContent>
                 <DialogContentText>{model?.name}</DialogContentText>
@@ -94,20 +151,18 @@ export const ModelScoreDialog = ({ model, onClose }) => {
                             </TableBody>
                         </Table>
                         <WholeProcessNote wholeProcess={score.whole_process} />
-                        <Typography variant="h6" component="h3" sx={{ mt: 4, mb: 1 }}>
-                            Trained model, for each document
+                        <Typography variant="h6" component="h3" sx={{ mt: 4 }}>
+                            Each document
                         </Typography>
-                        <Table size="small" aria-label="Trained model, for each document">
-                            <FigureHeadings first="Document" />
-                            <TableBody>
-                                {score.documents.map((document) => (
-                                    <TableRow key={document.id}>
-                                        <TableCell sx={{ overflowWrap: 'anywhere' }}>{document.name}</TableCell>
-                                        <ControlScoreCells figures={document} />
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                        <Tabs value={shownSet} onChange={(_, set) => setShownSet(set)} sx={{ mb: 1 }}>
+                            <Tab value="trained" label="Trained model" />
+                            <Tab value="whole" label="Whole process" />
+                        </Tabs>
+                        <TableContainer>
+                            {shownSet === 'trained'
+                                ? <TrainedModelDocuments documents={score.documents} />
+                                : <WholeProcessDocuments documents={score.whole_process.documents} />}
+                        </TableContainer>
                     </>
                 )}
             </DialogContent>

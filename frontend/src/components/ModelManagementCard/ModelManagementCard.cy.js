@@ -654,7 +654,7 @@ describe('<ModelManagementCard />', () => {
                 operational: { missed: 0.305, highlights_missed: 73, highlights: 1504, wrongly_marked: 0.2 },
                 third_party: third,
             },
-            error: '', documents: 20, out_of_date: false, left_out: 0, ...overrides,
+            error: '', documents: [], out_of_date: false, left_out: 0, ...overrides,
         });
         const openFigures = (whole) => {
             cy.intercept('GET', '**/models/model-1/score', {
@@ -686,22 +686,49 @@ describe('<ModelManagementCard />', () => {
         });
 
         it('says how many documents the whole process left out', () => {
-            openFigures(wholeProcess({ documents: 17, left_out: 3 }));
+            openFigures(wholeProcess({ left_out: 3 }));
 
             cy.contains('3 document(s) left out of it for having no data subject.').should('be.visible');
         });
 
+        it("shows the whole process's figures for each document", () => {
+            openFigures(wholeProcess({
+                left_out: 1,
+                documents: [
+                    {
+                        id: 'a',
+                        name: 'control-oel-07.docx',
+                        figures: {
+                            operational: { missed: 0.4, highlights_missed: 5, highlights: 80, wrongly_marked: 0.1 },
+                            third_party: { missed: null, highlights_missed: 0, highlights: 0, wrongly_marked: 1 },
+                        },
+                    },
+                    { id: 'b', name: 'control-oel-02.docx', figures: null },
+                ],
+            }));
+
+            cy.contains('[role="tab"]', 'Whole process').click();
+
+            cy.get('table[aria-label="Trained model, for each document"]').should('not.exist');
+            rows('Whole process, for each document').should('deep.equal', [
+                ['control-oel-07.docx', '40.00%', '5 of 80', '10.00%', 'N/A', '0 of 0', '100.00%'],
+                ['control-oel-02.docx', 'Left out: no data subject recorded'],
+            ]);
+        });
+
         it('says why the whole process has no figures', () => {
-            openFigures(wholeProcess({ figures: null, documents: 0, error: 'Ran out of memory.' }));
+            openFigures(wholeProcess({ figures: null, error: 'Ran out of memory.' }));
 
             rows('Whole control set').its(1).should('deep.equal', ['Whole process: Operational Data', 'Not scored']);
             cy.contains("The whole process couldn't be scored. Ran out of memory.").should('be.visible');
         });
 
         it('says when the whole process has yet to be scored', () => {
-            openFigures(wholeProcess({ figures: null, documents: 0 }));
+            openFigures(wholeProcess({ figures: null }));
 
             cy.contains("It hasn't been scored yet.").should('be.visible');
+            cy.contains('[role="tab"]', 'Whole process').click();
+            cy.get('table[aria-label="Whole process, for each document"]').should('not.exist');
         });
 
         it("shows a model's figures for each document", () => {
