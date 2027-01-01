@@ -71,6 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Users are no longer signed out while their session could still be refreshed.** Opening or reloading a case or document after an hour away signed the user out, because those pages didn't refresh the session as the rest of the app does. Two tabs refreshing at the same moment could also sign the user out of both. When a session does end, the sign-in page now says it has expired, which it was meant to do but never did
 
+- **An invalid forwarded address no longer stops a request being handled or logged.** The audit log stores the address and port from `X-Forwarded-For` and `X-Forwarded-Port`, which a client can set. One the database couldn't store made any audited request fail with a server error and left no entry, so a failed sign-in could be kept out of the log. The entry is now saved without it
+
 - **Signing out now cancels the refresh token.** It stayed in the browser and the backend still accepted it for up to 24 hours, so a copy could be used to get new access tokens after the user had signed out. An access token that has already been issued still works until it expires, up to 60 minutes
 
 - **The review page now knows when a document is complete.** The API didn't tell it, so a completed document opened from an internal review still offered Mark as Complete and a re-submit button that the server refuses. It now shows **Ready for Disclosure** instead. The review response has a new `status`
