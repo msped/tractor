@@ -28,6 +28,11 @@ USE_HTTPS = os.environ.get("USE_HTTPS", "true").lower() != "false"
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+# The login limit reads the client's address this many entries from the end of
+# X-Forwarded-For: nginx, plus the TLS terminator in front of it. Too high lets
+# a client make its address up; too low only makes clients share a limit.
+REST_FRAMEWORK["NUM_PROXIES"] = 2 if USE_HTTPS else 1  # noqa: F405
+
 SECURE_HSTS_SECONDS = 31536000 if USE_HTTPS else 0
 SECURE_HSTS_INCLUDE_SUBDOMAINS = USE_HTTPS
 SECURE_SSL_REDIRECT = USE_HTTPS

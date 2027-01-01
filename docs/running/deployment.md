@@ -131,7 +131,9 @@ nginx serves plain HTTP on port 80 and expects a TLS terminator in front of it. 
 
 If the TLS terminator runs on another machine, such as a cloud load balancer, set `NGINX_BIND_ADDRESS=0.0.0.0` in `.env` to publish the port on every interface. Then restrict who can reach it with a firewall outside the host, such as your cloud provider's network firewall or security group, and not with `ufw` or `firewalld`. On Linux, Docker publishes ports by writing its own firewall rules, which take effect before host firewalls see the traffic, so port 80 stays reachable from outside even when `ufw` says it is closed.
 
-The TLS terminator must pass on the `X-Forwarded-Proto` header, and accept uploads of at least 100MB, as one upload can be several documents of up to 100MB each.
+The TLS terminator must pass on the `X-Forwarded-Proto` header, add the client's address to the end of `X-Forwarded-For` (or replace the header with it) without a port number, and accept uploads of at least 100MB, as one upload can be several documents of up to 100MB each.
+
+The sign-in limit is counted per client address, and expects one TLS terminator in front of nginx. With more proxies than that, people signing in through the same one share a limit. Azure Application Gateway adds the port by default, which gives every new connection a fresh limit, so remove it with a rewrite rule.
 
 ---
 

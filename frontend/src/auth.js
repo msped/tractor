@@ -62,7 +62,7 @@ function classifyStatus(status) {
     return "upstream";
 }
 
-async function callDjango(path, body) {
+async function callDjango(path, body, headers = {}) {
     const url = `${getApiBase()}/${path}`;
 
     let res;
@@ -72,6 +72,7 @@ async function callDjango(path, body) {
             headers: {
                 "Content-Type": "application/json",
                 ...internalApiHeaders(),
+                ...headers,
             },
             body: JSON.stringify(body),
         });
@@ -180,13 +181,20 @@ function djangoCredentialsPlugin() {
                 },
                 async (ctx) => {
                     const { username, password } = ctx.body;
+                    // Django limits sign-ins by client address; without this
+                    // it sees only this server's, and everyone shares a limit.
+                    const forwardedFor =
+                        ctx.request.headers.get("x-forwarded-for");
 
                     let djangoData;
                     try {
-                        djangoData = await callDjango("account/login", {
-                            username,
-                            password,
-                        });
+                        djangoData = await callDjango(
+                            "account/login",
+                            { username, password },
+                            forwardedFor
+                                ? { "X-Forwarded-For": forwardedFor }
+                                : {}
+                        );
                     } catch (error) {
                         throw authFailure(error, "password sign-in");
                     }

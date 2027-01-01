@@ -32,7 +32,7 @@ Tractor contacts outside services only in these cases:
 ## Signing in and sessions
 
 - **Accounts.** An administrator creates local accounts, or users sign in with Microsoft Entra ID if it's configured.
-- **Failed sign-ins.** Repeated attempts are throttled to 10 a minute, to slow down password guessing.
+- **Failed sign-ins.** Repeated attempts are throttled to 10 a minute for each client address, to slow down password guessing.
 - **Sessions.** An access token lasts 60 minutes and is refreshed automatically. The refresh token lasts 24 hours, is held in an `httpOnly` cookie, and is replaced on every refresh, with the old one blocked.
 - **HTTPS.** In production, Tractor turns on the redirect from HTTP to HTTPS, HSTS for one year and secure-only cookies by default. `USE_HTTPS=false` turns all three off, for test deployments served over plain HTTP only.
 
