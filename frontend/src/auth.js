@@ -62,6 +62,15 @@ function classifyStatus(status) {
     return "upstream";
 }
 
+/**
+ * The headers that tell Django the user's address, for the sign-in limit and
+ * the audit log. Without them it sees only this server's.
+ */
+function clientAddress(headers) {
+    const forwardedFor = headers.get("x-forwarded-for");
+    return forwardedFor ? { "X-Forwarded-For": forwardedFor } : {};
+}
+
 async function callDjango(path, body, headers = {}) {
     const url = `${getApiBase()}/${path}`;
 
@@ -203,19 +212,13 @@ function djangoCredentialsPlugin() {
                 },
                 async (ctx) => {
                     const { username, password } = ctx.body;
-                    // Django limits sign-ins by client address; without this
-                    // it sees only this server's, and everyone shares a limit.
-                    const forwardedFor =
-                        ctx.request.headers.get("x-forwarded-for");
 
                     let djangoData;
                     try {
                         djangoData = await callDjango(
                             "account/login",
                             { username, password },
-                            forwardedFor
-                                ? { "X-Forwarded-For": forwardedFor }
-                                : {}
+                            clientAddress(ctx.request.headers)
                         );
                     } catch (error) {
                         throw authFailure(error, "password sign-in");
@@ -413,9 +416,13 @@ function buildMicrosoftProvider() {
                     // shape alongside the password and refresh paths.
                     let djangoData;
                     try {
-                        djangoData = await callDjango("account/microsoft", {
-                            access_token: accessToken,
-                        });
+                        // better-auth passes this function only the tokens.
+                        const { headers } = await import("next/headers");
+                        djangoData = await callDjango(
+                            "account/microsoft",
+                            { access_token: accessToken },
+                            clientAddress(await headers())
+                        );
                     } catch (error) {
                         throw authFailure(error, "Microsoft sign-in");
                     }
