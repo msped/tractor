@@ -8,6 +8,7 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import NextLink from 'next/link';
 import { RedactionSidebar } from '@/components/RedactionSidebar';
 import { ManualRedactionPopover } from '@/components/ManualRedactionPopover';
+import { ProcessingIssuesAlert } from '@/components/ProcessingIssues';
 import { ResubmitDialog } from '@/components/ResubmitDialog';
 import { PropagationConfirmDialog } from '@/components/PropagationConfirmDialog';
 import { getExemptionTemplates } from '@/services/redactionService';
@@ -121,6 +122,13 @@ export const RedactionComponent = ({ document: currentDocument, initialRedaction
                         )}
                     </Box>
                 </Box>
+                {currentDocument.status !== 'Completed' && (
+                    <ProcessingIssuesAlert
+                        issues={currentDocument.processing_issues}
+                        onResubmit={() => docState.setResubmitDialogOpen(true)}
+                        disabled={docState.isResubmitting}
+                    />
+                )}
                 {isAutoAcceptMode && (
                     <Alert severity="info" sx={{ mb: 2 }}>
                         All redactions have been pre-accepted. Review and reject any that should not apply.

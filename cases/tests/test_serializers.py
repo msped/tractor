@@ -422,6 +422,8 @@ class SerializerTests(NetworkBlockerMixin, TestCase):
         self.assertEqual(data["id"], str(self.document.id))
         self.assertEqual(data["case"], self.case.pk)
         self.assertEqual(data["filename"], self.document.filename)
+        # The review page shows a completed document differently.
+        self.assertEqual(data["status"], self.document.get_status_display())
         self.assertEqual(data["extracted_text"], self.document.extracted_text)
         self.assertIn("extracted_tables", data)
         self.assertIn("redactions", data)
@@ -431,7 +433,6 @@ class SerializerTests(NetworkBlockerMixin, TestCase):
         self.assertIsNone(data["active_review"])
 
         # Check that fields not in the serializer are absent
-        self.assertNotIn("status", data)
         self.assertNotIn("uploaded_at", data)
         self.assertNotIn("original_file", data)
 

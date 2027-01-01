@@ -1585,4 +1585,31 @@ describe('<RedactionComponent />', () => {
             cy.wait('@restoreR2').its('request.body').should('deep.include', { is_accepted: true });
         });
     });
+
+    context('Problems in processing that didn\'t stop it', () => {
+        const withIssue = {
+            ...mockDocument,
+            processing_issues: [{ kind: 'TRAINED_MODEL_NOT_LOADED', details: { model: 'v2', used_instead: 'v1' } }],
+        };
+
+        it('warns above the document, and re-submits through the usual dialog', () => {
+            mountRedactionComponent(withIssue);
+
+            cy.contains('[role="alert"]', 'Check this document closely')
+                .should('contain', 'the previous one (v1) was used')
+                .contains('button', 'Re-submit')
+                .click();
+            cy.contains('This will delete all current redactions').should('be.visible');
+        });
+
+        it('shows nothing when there were none, or once the document is complete', () => {
+            mountRedactionComponent({ ...mockDocument, processing_issues: [] });
+            cy.contains('button', 'Mark as Complete').should('be.visible');
+            cy.contains('Check this document closely').should('not.exist');
+
+            mountRedactionComponent({ ...withIssue, status: 'Completed' });
+            cy.contains('button', 'Ready for Disclosure').should('be.visible');
+            cy.contains('Check this document closely').should('not.exist');
+        });
+    });
 });

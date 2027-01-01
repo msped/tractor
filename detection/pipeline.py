@@ -296,6 +296,7 @@ def build_default_pipeline(
     document_name=None,
     spancat_nlp=None,
     contextual_ai=True,
+    on_issue=None,
 ):
     """Build the standard four-extractor pipeline from singleton model managers.
 
@@ -320,6 +321,9 @@ def build_default_pipeline(
     ``spancat_nlp`` is a loaded SpanCat model to use instead of the active
     one, and ``contextual_ai=False`` leaves Gemma out even when it's turned
     on. Both are for scoring a model on the control set.
+
+    ``on_issue`` is told when the active SpanCat model couldn't be loaded (see
+    detection.issues).
     """
     # Lazy imports — keep Django models and heavy extractor deps away from module load time
     from django.conf import settings
@@ -328,6 +332,7 @@ def build_default_pipeline(
     from .extractors.gliner_extractor import extract_with_gliner
     from .extractors.presidio_provider import PresidioEngineProvider
     from .extractors.spancat_extractor import extract_with_spancat
+    from .issues import IssueKind
     from .loader import GLiNERModelManager, SpanCatModelManager
     from .span_rules import build_occurrence_report_rule
 
@@ -336,7 +341,13 @@ def build_default_pipeline(
         raise ValueError("No GLiNER model available.")
 
     if spancat_nlp is None:
-        spancat_nlp = SpanCatModelManager.get_instance().get_model()
+        spancat = SpanCatModelManager.get_instance()
+        spancat_nlp = spancat.get_model()
+        if on_issue is not None and spancat.not_loaded:
+            details = {"model": spancat.not_loaded}
+            if spancat_nlp:
+                details["used_instead"] = spancat.model_name
+            on_issue(IssueKind.TRAINED_MODEL_NOT_LOADED, **details)
 
     snapshot = (
         presidio_snapshot

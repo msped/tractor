@@ -10,6 +10,7 @@ from .models import (
     Case,
     Document,
     DocumentExportSettings,
+    DocumentProcessingIssue,
     ExemptionTemplate,
     Export,
     InternalReview,
@@ -137,6 +138,13 @@ def _validate_docx_not_zip_bomb(file):
         )
 
 
+class DocumentProcessingIssueSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DocumentProcessingIssue
+        fields = ["kind", "details"]
+        read_only_fields = fields
+
+
 class DocumentSerializer(MediaFileFieldsMixin, serializers.ModelSerializer):
     case = serializers.PrimaryKeyRelatedField(
         queryset=Case.objects.all(), write_only=True
@@ -154,6 +162,9 @@ class DocumentSerializer(MediaFileFieldsMixin, serializers.ModelSerializer):
     )
     # Why the document is in Error (see cases.processing_errors), else null.
     processing_error = serializers.SerializerMethodField()
+    processing_issues = DocumentProcessingIssueSerializer(
+        many=True, read_only=True
+    )
 
     def get_processing_error(self, obj):
         return processing_error(obj)
@@ -208,6 +219,7 @@ class DocumentSerializer(MediaFileFieldsMixin, serializers.ModelSerializer):
             "uploaded_at",
             "redactions",
             "processing_error",
+            "processing_issues",
         ]
         read_only_fields = [
             "id",
@@ -245,6 +257,9 @@ class ProcessingDocumentSerializer(serializers.ModelSerializer):
     )
     state = serializers.SerializerMethodField()
     processing_error = serializers.SerializerMethodField()
+    processing_issues = DocumentProcessingIssueSerializer(
+        many=True, read_only=True
+    )
 
     def get_state(self, obj):
         return processing_state(obj)
@@ -264,6 +279,7 @@ class ProcessingDocumentSerializer(serializers.ModelSerializer):
             "processing_started_at",
             "processing_finished_at",
             "processing_error",
+            "processing_issues",
         ]
         read_only_fields = fields
 
@@ -550,10 +566,14 @@ class BulkCaseDeleteSerializer(serializers.Serializer):
 
 
 class DocumentReviewSerializer(serializers.ModelSerializer):
+    status = serializers.CharField(source="get_status_display", read_only=True)
     redactions = RedactionSerializer(many=True, read_only=True)
     merge_structure = serializers.SerializerMethodField()
     active_review = serializers.SerializerMethodField()
     auto_accept_mode = serializers.SerializerMethodField()
+    processing_issues = DocumentProcessingIssueSerializer(
+        many=True, read_only=True
+    )
 
     def get_merge_structure(self, obj):
         return serialize_merge_structure(obj.redactions.all())
@@ -589,6 +609,7 @@ class DocumentReviewSerializer(serializers.ModelSerializer):
             "case",
             "filename",
             "file_type",
+            "status",
             "extracted_text",
             "extracted_tables",
             "extracted_structure",
@@ -596,6 +617,7 @@ class DocumentReviewSerializer(serializers.ModelSerializer):
             "merge_structure",
             "active_review",
             "auto_accept_mode",
+            "processing_issues",
         ]
         read_only_fields = [
             "id",

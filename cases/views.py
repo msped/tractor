@@ -369,7 +369,8 @@ class CaseDetailView(RetrieveUpdateDestroyAPIView):
                         queryset=Redaction.objects.select_related(
                             "context", "exemption"
                         ),
-                    )
+                    ),
+                    "processing_issues",
                 ),
             )
         )
@@ -418,7 +419,8 @@ class DocumentListCreateView(ListCreateAPIView):
                 queryset=Redaction.objects.select_related(
                     "context", "exemption"
                 ),
-            )
+            ),
+            "processing_issues",
         )
 
     def create(self, request, *args, **kwargs):
@@ -514,6 +516,7 @@ class DocumentCancelProcessingView(APIView):
                     queued.delete()
                     break
         document.redactions.all().delete()
+        document.processing_issues.all().delete()
         document.extracted_text = None
         document.extracted_tables = []
         document.extracted_structure = None
@@ -604,7 +607,8 @@ class DocumentReviewView(RetrieveAPIView):
                 queryset=Redaction.objects.select_related(
                     "context", "exemption"
                 ),
-            )
+            ),
+            "processing_issues",
         )
 
     def retrieve(self, request, *args, **kwargs):

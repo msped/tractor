@@ -10,7 +10,7 @@ const NOW = Date.UTC(2026, 11, 31, 12, 0, 0);
 
 const secondsAgo = (seconds) => (seconds === null ? null : new Date(NOW - seconds * 1000).toISOString());
 
-const makeDoc = (filename, state, { queued = null, started = null, finished = null, error = null } = {}) => ({
+const makeDoc = (filename, state, { queued = null, started = null, finished = null, error = null, issues = [] } = {}) => ({
     id: `id-${filename}`,
     filename,
     case_id: 'case-1',
@@ -20,6 +20,7 @@ const makeDoc = (filename, state, { queued = null, started = null, finished = nu
     processing_started_at: secondsAgo(started),
     processing_finished_at: secondsAgo(finished),
     processing_error: error,
+    processing_issues: issues,
 });
 
 const endedBody = (results, count = results.length) => ({ count, next: null, previous: null, results });
@@ -124,6 +125,18 @@ describe('<ProcessingDocuments />', () => {
 
                 row('bad.pdf').should('contain', 'Error').and('contain', message);
             });
+        });
+
+        it('shows a problem that didn\'t stop a document finishing', () => {
+            const issues = [{ kind: 'TRAINED_MODEL_NOT_LOADED', details: { model: 'v2' } }];
+            interceptLists([], [
+                makeDoc('partial.pdf', 'finished', { queued: 9, started: 8, finished: 7, issues }),
+                makeDoc('fine.pdf', 'finished', { queued: 9, started: 8, finished: 7 }),
+            ]);
+            mountPage();
+
+            row('partial.pdf').should('contain', 'Finished').and('contain', "The trained model couldn't be loaded");
+            row('fine.pdf').should('not.contain', "couldn't be loaded");
         });
 
         it('can show only errors, and goes back to the first page to do it', () => {

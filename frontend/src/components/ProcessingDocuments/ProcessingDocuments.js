@@ -21,6 +21,7 @@ import {
     ToggleButtonGroup,
     Typography,
 } from '@mui/material';
+import { ProcessingIssueLines } from '@/components/ProcessingIssues';
 import { StatusChip } from '@/components/StatusChip';
 import { getProcessingEnded, getProcessingInProgress } from '@/services/processingService';
 import { formatDuration } from '@/utils/formatDuration';
@@ -73,6 +74,7 @@ const DocumentCells = ({ doc }) => {
                 {reason && (
                     <Typography variant="body2" color="error">{reason}</Typography>
                 )}
+                {doc.state === 'finished' && <ProcessingIssueLines issues={doc.processing_issues} />}
             </TableCell>
             <TableCell>
                 <Link component={NextLink} href={`/cases/${doc.case_id}`}>{doc.case_reference}</Link>

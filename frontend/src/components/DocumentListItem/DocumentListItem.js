@@ -20,6 +20,7 @@ import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
 import NextLink from 'next/link';
 import { useSession } from "@/contexts/SessionContext";
 
+import { ProcessingIssueLines } from '@/components/ProcessingIssues';
 import { getDocument } from '@/services/documentService';
 import { PROCESSING_ERROR_MESSAGES } from '@/utils/processingErrors';
 
@@ -167,6 +168,7 @@ export const DocumentListItem = ({
                                 {PROCESSING_ERROR_MESSAGES[doc.processing_error]}
                             </Typography>
                         )}
+                        {doc.status === 'Ready for Review' && <ProcessingIssueLines issues={doc.processing_issues} />}
                     </>
                 }
             />
