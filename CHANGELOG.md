@@ -71,6 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The review page now knows when a document is complete.** The API didn't tell it, so a completed document opened from an internal review still offered Mark as Complete and a re-submit button that the server refuses. It now shows **Ready for Disclosure** instead. The review response has a new `status`
 
+- **The sign-in limit can no longer be avoided, and is no longer shared by everyone.** A client that sent a made-up `X-Forwarded-For` header got a fresh limit with each new value. And sign-ins through the login page reached Django without the user's address, so everyone counted towards the same limit. Each client address now has its own. The TLS terminator in front of nginx must add the client's address to `X-Forwarded-For`, without a port number
+
 - **A refused training document now says why.** The reason, such as "Only .docx files are supported.", was sent in a form the page couldn't read, so it only said the upload had failed. Each refused file is now named on the page with its reason, and the list refreshes to show the files that did upload
 
 - **Training documents can now be downloaded only by administrators.** The pages that list them already were for administrators only, but any signed-in user with a file's exact link could download it

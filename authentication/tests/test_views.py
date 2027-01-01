@@ -2,8 +2,10 @@ import hashlib
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -288,3 +290,34 @@ class LoginThrottleTests(NetworkBlockerMixin, APITestCase):
             self.assertEqual(
                 resp.status_code, status.HTTP_429_TOO_MANY_REQUESTS
             )
+
+    def _statuses(self, *forwarded_for):
+        """Sign in once per X-Forwarded-For value, with a limit of one."""
+        rest_framework = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 2}
+        with (
+            override_settings(REST_FRAMEWORK=rest_framework),
+            patch.dict(SimpleRateThrottle.THROTTLE_RATES, {"login": "1/min"}),
+        ):
+            return [
+                self.client.post(
+                    self.url,
+                    {"username": "alice", "password": "wrong"},
+                    HTTP_X_FORWARDED_FOR=value,
+                ).status_code
+                for value in forwarded_for
+            ]
+
+    def test_a_made_up_address_does_not_get_a_fresh_limit(self):
+        self.assertEqual(
+            self._statuses(
+                "1.1.1.1, 10.0.0.9, 172.18.0.1",
+                "2.2.2.2, 10.0.0.9, 172.18.0.1",
+            ),
+            [400, 429],
+        )
+
+    def test_each_client_address_has_its_own_limit(self):
+        self.assertEqual(
+            self._statuses("10.0.0.8, 172.18.0.1", "10.0.0.9, 172.18.0.1"),
+            [400, 400],
+        )
