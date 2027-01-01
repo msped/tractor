@@ -2,6 +2,8 @@ from datetime import date
 
 from auditlog.models import LogEntry
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.db import transaction
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
@@ -75,3 +77,52 @@ class AuditlogActorTests(NetworkBlockerMixin, APITestCase):
         self.case.save()
 
         self.assertIsNone(self._latest_case_entry().actor)
+
+
+class AuditlogAddressTests(NetworkBlockerMixin, APITestCase):
+    """
+    The address and port come from headers a client can set. One that can't be
+    stored must not stop the request, or the entry, being recorded.
+    """
+
+    def _failed_sign_in(self, **headers):
+        cache.clear()  # sign-ins are limited by address
+        response = self.client.post(
+            reverse("rest_login"),
+            {"username": "nobody", "password": "wrong"},
+            headers=headers,
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        return LogEntry.objects.get(
+            additional_data__event="login_failed", object_repr="nobody"
+        )
+
+    def test_the_address_is_recorded(self):
+        for header, recorded in (
+            ("203.0.113.5, 10.0.0.1", "203.0.113.5"),
+            ("203.0.113.5:4711", "203.0.113.5"),
+            ("[2001:db8::1]:4711", "2001:db8::1"),
+            ("fe80::1%eth0", "fe80::1"),
+        ):
+            with self.subTest(header), transaction.atomic():
+                entry = self._failed_sign_in(x_forwarded_for=header)
+                self.assertEqual(entry.remote_addr, recorded)
+                entry.delete()
+
+    def test_an_address_that_is_not_one_is_left_out(self):
+        for header in ("not-an-address", "10.0.999.1", ", 10.0.0.1"):
+            with self.subTest(header), transaction.atomic():
+                entry = self._failed_sign_in(x_forwarded_for=header)
+                self.assertIsNone(entry.remote_addr)
+                entry.delete()
+
+    def test_a_port_that_is_not_one_is_left_out(self):
+        for header, recorded in (
+            ("443", 443),
+            ("-1", None),
+            ("99999999999", None),
+        ):
+            with self.subTest(header), transaction.atomic():
+                entry = self._failed_sign_in(x_forwarded_port=header)
+                self.assertEqual(entry.remote_port, recorded)
+                entry.delete()
