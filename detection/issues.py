@@ -17,3 +17,17 @@ class IssueKind(models.TextChoices):
         "TRAINED_MODEL_NOT_LOADED",
         "Trained model not loaded",
     )
+    # details: how many sections were ``lost``, of the ``total``. Empty if the
+    # whole stage failed.
+    CONTEXTUAL_AI_INCOMPLETE = (
+        "CONTEXTUAL_AI_INCOMPLETE",
+        "Contextual AI incomplete",
+    )
+    # details: ``reason``, a PlainTextReason.
+    PDF_READ_AS_TEXT = "PDF_READ_AS_TEXT", "PDF read as plain text"
+
+
+class PlainTextReason(models.TextChoices):
+    OVER_PAGE_LIMIT = "over_page_limit"
+    LAYOUT_FAILED = "layout_failed"
+    TEXT_MISSING = "text_missing"

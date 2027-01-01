@@ -8,6 +8,7 @@ import requests
 from django.conf import settings
 from django.db import OperationalError, connection, transaction
 
+from detection.issues import IssueKind
 from detection.models import LLMPromptSettings
 
 logger = logging.getLogger(__name__)
@@ -309,6 +310,7 @@ def extract_with_gemma(
     data_subject_dob=None,
     is_cancelled=None,
     document_name=None,
+    on_issue=None,
 ) -> list[dict]:
     """
     Calls Ollama with a structured output schema. Splits large documents into
@@ -326,6 +328,9 @@ def extract_with_gemma(
 
     Progress is logged at INFO, each line naming ``document_name``, since
     several workers' lines interleave in one log.
+
+    ``on_issue``, if given, is told how many chunks were lost, if any were
+    (see detection.issues).
 
     Returns an empty list if OLLAMA_ENABLED is falsy or if all requests fail.
     """
@@ -414,5 +419,9 @@ def extract_with_gemma(
             waited_total,
             lost,
         )
+        if lost and on_issue is not None:
+            on_issue(
+                IssueKind.CONTEXTUAL_AI_INCOMPLETE, lost=lost, total=total
+            )
 
     return results

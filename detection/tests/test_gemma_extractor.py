@@ -1,6 +1,6 @@
 import threading
 import time
-from unittest.mock import patch
+from unittest.mock import MagicMock, call, patch
 
 import requests
 from django.db import connection
@@ -14,6 +14,7 @@ from detection.extractors.gemma_extractor import (
     _release_slot,
     extract_with_gemma,
 )
+from detection.issues import IssueKind
 from detection.models import LLMPromptSettings
 from training.tests.base import NetworkBlockerMixin
 
@@ -538,6 +539,50 @@ class GemmaChunkingTests(NetworkBlockerMixin, TestCase):
             any("Gemma: document — chunk 2/3 lost after" in x for x in lines)
         )
         self.assertTrue(lines[-1].endswith(", 1 lost"))
+
+    def _reported(self, replies, **kwargs):
+        """What a three-chunk document whose requests get *replies* reports."""
+        on_issue = MagicMock()
+        with patch(
+            "detection.extractors.gemma_extractor.requests.post",
+            side_effect=replies,
+        ):
+            self._logged_three_chunks(on_issue=on_issue, **kwargs)
+        return on_issue.mock_calls
+
+    def test_lost_chunks_are_reported_with_how_many(self):
+        fine = self._ollama_response([])
+        timed_out = requests.exceptions.ReadTimeout()
+        failed = RuntimeError("secret")
+
+        for label, replies, lost in (
+            ("one", [fine, timed_out, fine], 1),
+            ("every one", [failed, timed_out, failed], 3),
+        ):
+            with self.subTest(label):
+                self.assertEqual(
+                    self._reported(replies),
+                    [
+                        call(
+                            IssueKind.CONTEXTUAL_AI_INCOMPLETE,
+                            lost=lost,
+                            total=3,
+                        )
+                    ],
+                )
+
+    def test_nothing_is_reported_when_no_chunk_is_lost(self):
+        fine = self._ollama_response([])
+
+        self.assertEqual(self._reported([fine] * 3), [])
+
+    @override_settings(OLLAMA_ENABLED=False)
+    def test_nothing_is_reported_when_it_is_turned_off(self):
+        on_issue = MagicMock()
+
+        extract_with_gemma("x" * 60, "Jane Doe", on_issue=on_issue)
+
+        on_issue.assert_not_called()
 
     @patch("detection.extractors.gemma_extractor._release_slot")
     @patch(

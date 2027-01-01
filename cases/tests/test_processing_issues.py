@@ -164,6 +164,42 @@ class TrainedModelNotLoadedTests(ProcessingIssueTestCase):
         self.assertEqual(self._recorded(), {})
 
 
+@patch(
+    "detection.extractors.gemma_extractor.extract_with_gemma",
+    side_effect=RuntimeError("secret"),
+)
+class ContextualAiTests(ProcessingIssueTestCase):
+    def test_the_whole_stage_failing_is_recorded(self, _):
+        with self.assertLogs("detection.pipeline", level="WARNING"):
+            self._process()
+
+        self.assertEqual(
+            self.document.status, Document.Status.READY_FOR_REVIEW
+        )
+        self.assertEqual(
+            self._recorded(), {IssueKind.CONTEXTUAL_AI_INCOMPLETE: {}}
+        )
+
+    def test_it_is_recorded_beside_another_problem(self, _):
+        Model.objects.create(name="v2", path="/models/v2", is_active=True)
+
+        with (
+            patch(
+                "detection.loader.load_spancat_model", side_effect=ValueError
+            ),
+            self.assertLogs("detection", level="WARNING"),
+        ):
+            self._process()
+
+        self.assertEqual(
+            set(self._recorded()),
+            {
+                IssueKind.TRAINED_MODEL_NOT_LOADED,
+                IssueKind.CONTEXTUAL_AI_INCOMPLETE,
+            },
+        )
+
+
 class IssueLifecycleTests(ProcessingIssueTestCase):
     def setUp(self):
         super().setUp()
