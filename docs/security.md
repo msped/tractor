@@ -87,7 +87,7 @@ It doesn't record:
 - **Case deletions.** Deleting a case also deletes its audit history, including the record of the deletion. This keeps personal data from outliving its retention period. See [ADR-0006](adr/0006-audit-history-goes-with-its-case.md).
 - **Changes to a document's processing status.**
 
-The IP address on an entry comes from a request header that the client can set, so don't rely on it.
+The IP address on an entry comes from a request header that the client can set, so don't rely on it. If the header doesn't hold a valid address, the entry is kept without one.
 
 Entries that aren't about a case, such as sign-ins and settings changes, are kept indefinitely.
 
