@@ -77,7 +77,7 @@ def extract_entities_from_text(
         )
 
     # Try structure extraction for DOCX files first
-    structure_result = extract_document_structure(path, is_cancelled)
+    structure_result = extract_document_structure(path, is_cancelled, on_issue)
 
     if structure_result[0] is not None:
         # DOCX file - use python-docx extraction
