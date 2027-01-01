@@ -25,11 +25,19 @@ export const ProcessingIssuesAlert = ({ issues, onResubmit, disabled }) => {
         <Alert
             severity="warning"
             sx={{ mb: 2, flexShrink: 0 }}
-            action={
-                <Button color="inherit" size="small" variant="outlined" onClick={onResubmit} disabled={disabled}>
+            // Re-submitting deletes the redactions, so it's only offered when it could help.
+            action={described.some(({ canRetry }) => canRetry) && (
+                <Button
+                    color="inherit"
+                    size="small"
+                    variant="outlined"
+                    onClick={onResubmit}
+                    disabled={disabled}
+                    sx={{ whiteSpace: 'nowrap' }}
+                >
                     Re-submit
                 </Button>
-            }
+            )}
         >
             <AlertTitle>Check this document closely</AlertTitle>
             <Box component="ul" sx={{ m: 0, pl: 2.5 }}>

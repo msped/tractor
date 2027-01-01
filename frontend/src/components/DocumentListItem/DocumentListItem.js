@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import {
+    Box,
     ListItem, 
     ListItemIcon, 
     ListItemText, 
@@ -168,7 +169,12 @@ export const DocumentListItem = ({
                                 {PROCESSING_ERROR_MESSAGES[doc.processing_error]}
                             </Typography>
                         )}
-                        {doc.status === 'Ready for Review' && <ProcessingIssueLines issues={doc.processing_issues} />}
+                        {doc.status === 'Ready for Review' && (
+                            // Clear of the buttons, which are laid over the row.
+                            <Box component="span" sx={{ display: 'block', pr: 12 }}>
+                                <ProcessingIssueLines issues={doc.processing_issues} />
+                            </Box>
+                        )}
                     </>
                 }
             />

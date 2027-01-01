@@ -337,7 +337,12 @@ describe('<DocumentListItem />', () => {
         it('shows them on a document ready for review', () => {
             mountWith({ processing_issues });
             cy.contains("The trained model couldn't be loaded").should('be.visible');
-            cy.contains('a', 'Review').should('be.visible');
+            // The buttons are laid over the row, so text can run under them.
+            cy.contains('a', 'Review').then(([button]) => {
+                cy.contains('span', "The trained model couldn't be loaded").should(([line]) => {
+                    expect(line.getBoundingClientRect().right).to.be.at.most(button.getBoundingClientRect().left);
+                });
+            });
         });
 
         it('stops showing them once the document is complete', () => {
