@@ -97,6 +97,28 @@ async function callDjango(path, body, headers = {}) {
     return res.json();
 }
 
+const SHARED_REFRESH_MS = 10_000;
+// On globalThis because Next.js can load this file once per route.
+// shortcut: one process's memory, needs a shared store if the frontend ever
+// runs as more than one.
+const sharedRefreshes = (globalThis.djangoRefreshes ??= new Map());
+
+/**
+ * Exchange a refresh token. Django blocks each one as it's used, so requests
+ * sending the same one together (two tabs, or a page and its API calls) share
+ * the result. Otherwise every one after the first is signed out.
+ */
+function refreshDjangoTokens(refresh) {
+    let result = sharedRefreshes.get(refresh);
+    if (!result) {
+        result = callDjango("account/token/refresh", { refresh });
+        sharedRefreshes.set(refresh, result);
+        const forget = () => sharedRefreshes.delete(refresh);
+        result.then(() => setTimeout(forget, SHARED_REFRESH_MS), forget);
+    }
+    return result;
+}
+
 /**
  * Turn a failed Django call into the response the browser should see, and make
  * sure the real cause is written to the server log first.
@@ -245,7 +267,8 @@ function djangoCredentialsPlugin() {
                 "/refresh-django-token",
                 { method: "POST" },
                 async (ctx) => {
-                    const cookieHeader = ctx.request.headers.get("cookie");
+                    // Not ctx.request: refresh-session calls this in-process.
+                    const cookieHeader = ctx.headers?.get("cookie");
                     const refreshToken = parseRefreshCookie(cookieHeader);
                     if (!refreshToken) {
                         throw new APIError("UNAUTHORIZED", { message: "No refresh token" });
@@ -270,9 +293,7 @@ function djangoCredentialsPlugin() {
 
                     let djangoData;
                     try {
-                        djangoData = await callDjango("account/token/refresh", {
-                            refresh: refreshToken,
-                        });
+                        djangoData = await refreshDjangoTokens(refreshToken);
                     } catch (error) {
                         // The status matters to the caller: 401 means the
                         // refresh token really is spent and the session should

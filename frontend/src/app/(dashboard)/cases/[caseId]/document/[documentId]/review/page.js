@@ -16,7 +16,7 @@ export default async function page({ params }) {
         documentFile = await getDocumentForReview(caseId, documentId);
     } catch (error) {
         if (error.status === 401) {
-            redirect('/api/auth/force-logout');
+            redirect(`/api/auth/refresh-session?next=/cases/${caseId}/document/${documentId}/review`);
         }
         console.error("Failed to fetch document for review:", error);
         fetchError = "There was an issue retrieving the document for review. Please try again later.";
