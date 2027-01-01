@@ -24,7 +24,7 @@ export default async function page({ params }) {
 
     } catch (error) {
         if (error.status === 401) {
-            redirect('/api/auth/force-logout');
+            redirect(`/api/auth/refresh-session?next=/cases/${caseId}/document/${documentId}/view`);
         }
         console.error("Failed to fetch document for view:", error);
         fetchError = "There was an issue retrieving the document. Please try again later.";

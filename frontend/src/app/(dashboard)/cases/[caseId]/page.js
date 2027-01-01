@@ -17,7 +17,7 @@ export default async function page({ params }) {
         initialCaseData = caseResponse;
     } catch (error) {
         if (error.status === 401) {
-            redirect('/api/auth/force-logout');
+            redirect(`/api/auth/refresh-session?next=/cases/${caseId}`);
         }
         console.error("Failed to fetch case details:", error);
         fetchError = "There was an issue retrieving the case details. Please try again later.";
