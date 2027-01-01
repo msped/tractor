@@ -18,3 +18,5 @@ nlp_models/
 dev.spacy
 train.spacy
 .vscode
+
+graphify-out/

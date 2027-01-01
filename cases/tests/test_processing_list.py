@@ -264,6 +264,7 @@ class ProcessingApiTests(ProcessingListTestCase):
                 "processing_started_at": row["processing_started_at"],
                 "processing_finished_at": row["processing_finished_at"],
                 "processing_error": None,
+                "processing_issues": [],
             },
         )
         for field in ("queued", "started", "finished"):

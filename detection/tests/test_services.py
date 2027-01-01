@@ -1292,6 +1292,7 @@ class GemmaIntegrationTests(NetworkBlockerMixin, TestCase):
             "1990-01-01",
             is_cancelled=None,
             document_name=None,
+            on_issue=None,
         )
 
     @patch("detection.extractors.gemma_extractor.extract_with_gemma")

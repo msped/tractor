@@ -239,6 +239,9 @@ class SpanCatModelManager(_ModelManagerBase):
 
     def __init__(self):
         super().__init__()
+        # The name of the active model, when the last attempt to load it
+        # failed.
+        self.not_loaded = None
         try:
             self._sync_with_active_model()
         except Exception:
@@ -260,9 +263,13 @@ class SpanCatModelManager(_ModelManagerBase):
         active_model = Model.objects.filter(is_active=True).first()
         if active_model is None:
             self.model = self.model_name = self.model_entry = None
+            self.not_loaded = None
             return
         if self.model is None or self.model_name != active_model.name:
+            # Cleared below, so it stays set if loading raises.
+            self.not_loaded = active_model.name
             self.load_model(active_model.path, active_model.name)
+        self.not_loaded = None
 
     def load_model(self, path, name=None):
         self.model = load_spancat_model(path)

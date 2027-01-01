@@ -26,6 +26,7 @@ from statistics import median
 from django.conf import settings
 
 from .extraction import _PositionCursor
+from .issues import IssueKind, PlainTextReason
 from .loader import PdfLayoutModelManager
 
 logger = logging.getLogger(__name__)
@@ -1865,7 +1866,7 @@ def _fall_back(name, pages, reason):
     )
 
 
-def extract_pdf_structure(path, is_cancelled=None):
+def extract_pdf_structure(path, is_cancelled=None, on_issue=None):
     """Headings, paragraphs and tables of the PDF at *path*.
 
     Returns (elements, tables, full_text) in the shape the Word walker
@@ -1878,14 +1879,23 @@ def extract_pdf_structure(path, is_cancelled=None):
     Also returns None, without a warning, when *is_cancelled* (a no-argument
     callable) returns True between chunks of pages: the run's results are
     discarded, so the rest isn't converted.
+
+    *on_issue* is told why a PDF can't be read as structured (see
+    detection.issues), but not when it has no text layer, or when
+    PDF_STRUCTURE_MAX_PAGES is 0: that turns layout detection off.
     """
     import pypdfium2
+
+    def report(reason):
+        if on_issue is not None:
+            on_issue(IssueKind.PDF_READ_AS_TEXT, reason=reason.value)
 
     name = os.path.basename(path)
     try:
         pdf = pypdfium2.PdfDocument(path)
     except Exception as e:
         logger.warning("Couldn't open PDF %s (%s).", name, type(e).__name__)
+        report(PlainTextReason.LAYOUT_FAILED)
         return None
 
     pages = len(pdf)
@@ -1900,6 +1910,8 @@ def extract_pdf_structure(path, is_cancelled=None):
                 "it is over PDF_STRUCTURE_MAX_PAGES "
                 f"({settings.PDF_STRUCTURE_MAX_PAGES})",
             )
+            if settings.PDF_STRUCTURE_MAX_PAGES:
+                report(PlainTextReason.OVER_PAGE_LIMIT)
             return None
         layout = _detect_layout(path, pages, is_cancelled)
         if layout is None:
@@ -1913,6 +1925,7 @@ def extract_pdf_structure(path, is_cancelled=None):
         _fall_back(
             name, pages, f"layout detection failed ({type(e).__name__})"
         )
+        report(PlainTextReason.LAYOUT_FAILED)
         return None
     finally:
         pdf.close()
@@ -1924,6 +1937,7 @@ def extract_pdf_structure(path, is_cancelled=None):
             f"{missing} of its {total} characters were missing from the "
             "structured text",
         )
+        report(PlainTextReason.TEXT_MISSING)
         return None
     if not full_text.strip():
         return None

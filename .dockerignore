@@ -25,6 +25,9 @@ nlp_models/
 postgres_data/
 corpora/
 
+# Local knowledge graph
+graphify-out/
+
 # Frontend (not needed in backend image)
 frontend/
 

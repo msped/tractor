@@ -176,14 +176,19 @@ def _fill_gaps(primary_entities, secondary_entities, text, min_chars):
     return combined
 
 
-def _non_fatal(stage):
-    """Wrap a stage so exceptions log a warning and return [] instead of propagating."""
+def _non_fatal(stage, on_failure=None):
+    """
+    Wrap a stage so exceptions log a warning and return [] instead of
+    propagating. ``on_failure`` is called as well, with nothing.
+    """
 
     def wrapper(text):
         try:
             return stage(text)
         except Exception as exc:
             logger.warning("Non-fatal extractor raised unexpectedly: %s", exc)
+            if on_failure is not None:
+                on_failure()
             return []
 
     return wrapper
@@ -296,6 +301,7 @@ def build_default_pipeline(
     document_name=None,
     spancat_nlp=None,
     contextual_ai=True,
+    on_issue=None,
 ):
     """Build the standard four-extractor pipeline from singleton model managers.
 
@@ -320,6 +326,9 @@ def build_default_pipeline(
     ``spancat_nlp`` is a loaded SpanCat model to use instead of the active
     one, and ``contextual_ai=False`` leaves Gemma out even when it's turned
     on. Both are for scoring a model on the control set.
+
+    ``on_issue`` is told when the active SpanCat model couldn't be loaded, and
+    when Gemma lost some of the document (see detection.issues).
     """
     # Lazy imports — keep Django models and heavy extractor deps away from module load time
     from django.conf import settings
@@ -328,6 +337,7 @@ def build_default_pipeline(
     from .extractors.gliner_extractor import extract_with_gliner
     from .extractors.presidio_provider import PresidioEngineProvider
     from .extractors.spancat_extractor import extract_with_spancat
+    from .issues import IssueKind
     from .loader import GLiNERModelManager, SpanCatModelManager
     from .span_rules import build_occurrence_report_rule
 
@@ -336,7 +346,13 @@ def build_default_pipeline(
         raise ValueError("No GLiNER model available.")
 
     if spancat_nlp is None:
-        spancat_nlp = SpanCatModelManager.get_instance().get_model()
+        spancat = SpanCatModelManager.get_instance()
+        spancat_nlp = spancat.get_model()
+        if on_issue is not None and spancat.not_loaded:
+            details = {"model": spancat.not_loaded}
+            if spancat_nlp:
+                details["used_instead"] = spancat.model_name
+            on_issue(IssueKind.TRAINED_MODEL_NOT_LOADED, **details)
 
     snapshot = (
         presidio_snapshot
@@ -377,12 +393,17 @@ def build_default_pipeline(
             data_subject_dob,
             is_cancelled=is_cancelled,
             document_name=document_name,
+            on_issue=on_issue,
         )
+
+    def _gemma_failed():
+        if on_issue is not None:
+            on_issue(IssueKind.CONTEXTUAL_AI_INCOMPLETE)
 
     gap_fill_stage_indices = frozenset()
     if contextual_ai:
         gap_fill_stage_indices = frozenset({len(stages)})
-        stages.append(_non_fatal(_gemma_stage))
+        stages.append(_non_fatal(_gemma_stage, _gemma_failed))
 
     superset_stage_indices = (
         frozenset({spancat_stage_index})

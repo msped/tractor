@@ -163,6 +163,7 @@ class ServiceTests(NetworkBlockerMixin, TestCase):
             data_subject_dob=date(1990, 1, 1),
             is_cancelled=ANY,
             document_name=self.document.filename,
+            on_issue=ANY,
         )
 
     @patch("cases.services.extract_entities_from_text")

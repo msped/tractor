@@ -2,7 +2,7 @@ import os
 import tempfile
 from types import SimpleNamespace
 from unittest import skipUnless
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase, override_settings
 
@@ -11,6 +11,7 @@ from detection.extraction import (
     extract_document,
     extract_document_structure,
 )
+from detection.issues import IssueKind
 from detection.loader import PDF_LAYOUT_MODELS_PATH, PdfLayoutModelManager
 from detection.pdf_structure import (
     _drawn_lines,
@@ -1178,6 +1179,71 @@ class PdfFallbackTests(NetworkBlockerMixin, SimpleTestCase):
 
         self.assertEqual(result, (None, None))
         load.assert_not_called()
+
+
+class PlainTextReportTests(NetworkBlockerMixin, SimpleTestCase):
+    """Why a PDF is read as plain text is reported, unless it's expected."""
+
+    def _reported(self, path, converter=None, is_cancelled=None):
+        on_issue = MagicMock()
+        with replayed_layouts(*([converter] if converter else [])):
+            extract_document_structure(path, is_cancelled, on_issue)
+        return [(args[0], kwargs) for _, args, kwargs in on_issue.mock_calls]
+
+    def _reason(self, reason):
+        return [(IssueKind.PDF_READ_AS_TEXT, {"reason": reason})]
+
+    @override_settings(PDF_STRUCTURE_MAX_PAGES=2)
+    def test_over_the_page_limit(self):
+        self.assertEqual(
+            self._reported(fixture_pdf("page_split_table")),
+            self._reason("over_page_limit"),
+        )
+
+    def test_layout_detection_failing(self):
+        self.assertEqual(
+            self._reported(
+                fixture_pdf("bordered"),
+                _FailingConverter(RuntimeError("secret")),
+            ),
+            self._reason("layout_failed"),
+        )
+
+    def test_text_missing_from_the_layout(self):
+        def drop_table(layout):
+            layout.delete_items(node_items=[layout.tables[0]])
+
+        self.assertEqual(
+            self._reported(
+                fixture_pdf("bordered"), _EditedLayoutConverter(drop_table)
+            ),
+            self._reason("text_missing"),
+        )
+
+    def test_nothing_is_reported_when_it_is_read_with_its_layout(self):
+        self.assertEqual(self._reported(fixture_pdf("bordered")), [])
+
+    @override_settings(PDF_STRUCTURE_MAX_PAGES=0)
+    def test_nothing_is_reported_when_layout_detection_is_off(self):
+        self.assertEqual(self._reported(fixture_pdf("bordered")), [])
+
+    def test_nothing_is_reported_for_a_cancelled_run(self):
+        self.assertEqual(
+            self._reported(fixture_pdf("bordered"), is_cancelled=lambda: True),
+            [],
+        )
+
+    def test_nothing_is_reported_without_a_text_layer(self):
+        import pypdfium2
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "scan.pdf")
+            pdf = pypdfium2.PdfDocument.new()
+            pdf.new_page(595, 842)
+            pdf.save(path)
+            pdf.close()
+
+            self.assertEqual(self._reported(path), [])
 
 
 class LoadPdfLayoutModelTests(SimpleTestCase):

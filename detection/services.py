@@ -35,6 +35,7 @@ def extract_entities_from_text(
     pipeline=None,
     is_cancelled=None,
     document_name=None,
+    on_issue=None,
 ):
     """Run the full NLP pipeline (SpanCat → GLiNER → Presidio → Gemma) on a document file.
 
@@ -47,6 +48,10 @@ def extract_entities_from_text(
 
     ``document_name`` only labels the Gemma and gap-fill log lines.
 
+    ``on_issue`` is called with each problem that doesn't stop the document
+    being processed (see detection.issues). Any the detectors have are only
+    reported when ``pipeline`` is left out.
+
     Returns:
         Tuple of (extracted_text, entity_suggestions, tables, spacy_model_entry).
     """
@@ -56,6 +61,7 @@ def extract_entities_from_text(
             data_subject_dob,
             is_cancelled=is_cancelled,
             document_name=document_name,
+            on_issue=on_issue,
         )
 
     if path.lower().endswith(".txt"):
@@ -71,7 +77,7 @@ def extract_entities_from_text(
         )
 
     # Try structure extraction for DOCX files first
-    structure_result = extract_document_structure(path, is_cancelled)
+    structure_result = extract_document_structure(path, is_cancelled, on_issue)
 
     if structure_result[0] is not None:
         # DOCX file - use python-docx extraction

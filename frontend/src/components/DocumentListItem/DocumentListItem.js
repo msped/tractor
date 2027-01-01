@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import {
+    Box,
     ListItem, 
     ListItemIcon, 
     ListItemText, 
@@ -20,6 +21,7 @@ import HourglassEmptyIcon from '@mui/icons-material/HourglassEmpty';
 import NextLink from 'next/link';
 import { useSession } from "@/contexts/SessionContext";
 
+import { ProcessingIssueLines } from '@/components/ProcessingIssues';
 import { getDocument } from '@/services/documentService';
 import { PROCESSING_ERROR_MESSAGES } from '@/utils/processingErrors';
 
@@ -166,6 +168,12 @@ export const DocumentListItem = ({
                             <Typography component="span" variant="body2" color="error" display="block">
                                 {PROCESSING_ERROR_MESSAGES[doc.processing_error]}
                             </Typography>
+                        )}
+                        {doc.status === 'Ready for Review' && (
+                            // Clear of the buttons, which are laid over the row.
+                            <Box component="span" sx={{ display: 'block', pr: 12 }}>
+                                <ProcessingIssueLines issues={doc.processing_issues} />
+                            </Box>
                         )}
                     </>
                 }

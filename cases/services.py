@@ -29,6 +29,7 @@ from .models import (
     Case,
     Document,
     DocumentExportSettings,
+    DocumentProcessingIssue,
     ExemptionTemplate,
     Export,
     InternalReview,
@@ -207,6 +208,12 @@ def process_document_and_create_redactions(document_id):
     )
 
     case = document.case
+    # By kind, so each is recorded once.
+    issues = {}
+
+    def on_issue(kind, **details):
+        issues[kind] = details
+
     extracted_text, ai_suggestions, tables, structure = (
         extract_entities_from_text(
             document.original_file.path,
@@ -214,6 +221,7 @@ def process_document_and_create_redactions(document_id):
             data_subject_dob=case.data_subject_dob,
             is_cancelled=run.is_lost,
             document_name=document.filename,
+            on_issue=on_issue,
         )
     )
 
@@ -275,6 +283,12 @@ def process_document_and_create_redactions(document_id):
             )
         ]
         Redaction.objects.bulk_create(redactions_to_create)
+        DocumentProcessingIssue.objects.bulk_create(
+            DocumentProcessingIssue(
+                document=document, kind=kind, details=details
+            )
+            for kind, details in issues.items()
+        )
 
     if ReviewWorkflowSettings.get().auto_accept_enabled:
         document.redactions.pending().accept(

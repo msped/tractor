@@ -11,6 +11,7 @@ from django.utils import timezone
 from django_cleanup import cleanup
 from django_q.tasks import async_task
 
+from detection.issues import IssueKind
 from detection.models import Model, SingletonModel
 from training.models import TrainingControl
 
@@ -283,6 +284,8 @@ class Document(models.Model):
 
         A document that was already WAITING keeps its queued time, so its
         wait includes the time it was held.
+
+        The previous run's problems go, as its times do.
         """
         queued_at = (
             self.processing_queued_at
@@ -306,6 +309,7 @@ class Document(models.Model):
                 processing_started_at=None,
                 processing_finished_at=None,
             )
+            self.processing_issues.all().delete()
         # The upload response is built from this instance.
         self.status = new_status
         self.processing_task_id = task_id
@@ -337,6 +341,41 @@ class Document(models.Model):
         ordering = ["uploaded_at"]
         indexes = [
             models.Index(fields=["status"], name="document_status_idx"),
+        ]
+
+
+class DocumentProcessingIssue(models.Model):
+    """
+    A problem in a document's latest processing run that didn't stop it
+    finishing. What each kind means, and what its details hold, is in
+    detection.issues.
+
+    Only the latest run's are kept: start_processing deletes them. No row
+    means no known problem. A run that ended in Error is explained by
+    cases.processing_errors instead.
+    """
+
+    document = models.ForeignKey(
+        Document, on_delete=models.CASCADE, related_name="processing_issues"
+    )
+    kind = models.CharField(max_length=40, choices=IssueKind.choices)
+    details = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Counts, names and reason codes. Never document text.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.get_kind_display()} ({self.document_id})"
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["document", "kind"],
+                name="unique_processing_issue_per_kind",
+            )
         ]
 
 

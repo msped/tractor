@@ -51,7 +51,11 @@ def processing_state(document):
 
 
 def _rows():
-    return Document.objects.select_related("case").only(*_ROW_FIELDS)
+    return (
+        Document.objects.select_related("case")
+        .prefetch_related("processing_issues")
+        .only(*_ROW_FIELDS)
+    )
 
 
 def documents_in_progress():

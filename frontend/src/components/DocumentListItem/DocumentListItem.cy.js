@@ -327,6 +327,31 @@ describe('<DocumentListItem />', () => {
         });
     });
 
+    context('Problems that didn\'t stop processing', () => {
+        const processing_issues = [{ kind: 'TRAINED_MODEL_NOT_LOADED', details: { model: 'v2' } }];
+        const mountWith = (doc) => cy.fullMount(
+            <DocumentListItem doc={{ ...baseDoc, ...doc }} caseId={caseId} onDelete={() => {}} handleDocumentUpdate={() => {}} isCaseFinalised={false} />,
+            mountOpts
+        );
+
+        it('shows them on a document ready for review', () => {
+            mountWith({ processing_issues });
+            cy.contains("The trained model couldn't be loaded").should('be.visible');
+            // The buttons are laid over the row, so text can run under them.
+            cy.contains('a', 'Review').then(([button]) => {
+                cy.contains('span', "The trained model couldn't be loaded").should(([line]) => {
+                    expect(line.getBoundingClientRect().right).to.be.at.most(button.getBoundingClientRect().left);
+                });
+            });
+        });
+
+        it('stops showing them once the document is complete', () => {
+            mountWith({ processing_issues, status: 'Completed' });
+            cy.contains('a', 'Open').should('be.visible');
+            cy.contains("couldn't be loaded").should('not.exist');
+        });
+    });
+
     context('Why a document is in Error', () => {
         const reasons = [
             ['timed_out', 'Processing took longer than the time limit. Re-submit to try again.'],
