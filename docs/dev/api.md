@@ -9,7 +9,7 @@ The backend's REST API is served under `/api/`, except `/api/auth/`, which belon
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/account/login` | Sign in with username and password (throttled) |
-| GET, POST | `/account/logout` | Sign out |
+| POST | `/account/logout` | Sign out. Blocks the refresh token sent as `refresh` |
 | GET, PUT, PATCH | `/account/user` | The current user |
 | POST | `/account/token/verify` | Verify an access token |
 | POST | `/account/token/refresh` | Exchange a refresh token for a new access token |
@@ -112,7 +112,8 @@ A class that returns `None` passes to the next. A class that raises `Authenticat
 2. On sign-in, better-auth calls Django's `POST /api/account/login` (or `POST /api/account/microsoft`) and keeps the Django access token and the user's `isAdmin` flag in its session. The refresh token goes in an `httpOnly` `django_rt` cookie. The session is cached as a signed, encrypted cookie, so checking it needs no database round-trip. After a password sign-in, `authClient.$store.notify("$sessionSignal")` is called so `useSession()` fetches again, because better-auth's own listeners only cover its built-in sign-in endpoints.
 3. `SessionContext` passes the access token from the session to the Axios client with `setClientToken`, so every API call sends `Authorization: Bearer <access_token>`. `isAdmin` is read from `session.user.isAdmin`, the same name in the cookie cache and the session, so the two can't disagree.
 4. An access token lasts 60 minutes. On a `401`, `apiClient.js` calls better-auth's `/api/auth/refresh-django-token`, which reads the `django_rt` cookie and exchanges it at Django's `POST /api/account/token/refresh`. The new token is cached and the request retried.
-5. Django authenticates the request with `rest_framework_simplejwt.authentication.JWTAuthentication`.
+5. Signing out, from the button or `/api/auth/force-logout`, clears the `django_rt` cookie and sends its refresh token to Django's `POST /api/account/logout`, which blocks it. If Django can't be reached, the user is still signed out in the browser and the failure is logged.
+6. Django authenticates the request with `rest_framework_simplejwt.authentication.JWTAuthentication`.
 
 ### API keys
 

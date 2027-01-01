@@ -11,6 +11,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework.throttling import SimpleRateThrottle
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from training.tests.base import NetworkBlockerMixin
 
@@ -262,6 +263,18 @@ class APIKeyAuthenticationTests(NetworkBlockerMixin, APITestCase):
         )
         self.instance.refresh_from_db()
         self.assertIsNotNone(self.instance.last_used_at)
+
+
+class LogoutTests(NetworkBlockerMixin, APITestCase):
+    def test_logout_cancels_the_refresh_token(self):
+        user = User.objects.create_user(username="user", password="password")
+        refresh = {"refresh": str(RefreshToken.for_user(user))}
+
+        response = self.client.post(reverse("rest_logout"), refresh)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        response = self.client.post(reverse("token_refresh"), refresh)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
 class LoginThrottleTests(NetworkBlockerMixin, APITestCase):

@@ -69,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Signing out now cancels the refresh token.** It stayed in the browser and the backend still accepted it for up to 24 hours, so a copy could be used to get new access tokens after the user had signed out. An access token that has already been issued still works until it expires, up to 60 minutes
+
 - **The review page now knows when a document is complete.** The API didn't tell it, so a completed document opened from an internal review still offered Mark as Complete and a re-submit button that the server refuses. It now shows **Ready for Disclosure** instead. The review response has a new `status`
 
 - **The sign-in limit can no longer be avoided, and is no longer shared by everyone.** A client that sent a made-up `X-Forwarded-For` header got a fresh limit with each new value. And sign-ins through the login page reached Django without the user's address, so everyone counted towards the same limit. Each client address now has its own. The TLS terminator in front of nginx must add the client's address to `X-Forwarded-For`, without a port number
