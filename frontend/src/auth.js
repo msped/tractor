@@ -148,12 +148,12 @@ const USE_SECURE_COOKIES = (process.env.BETTER_AUTH_URL || "").startsWith(
     "https"
 );
 
-function setRefreshCookie(ctx, value) {
+function setRefreshCookie(ctx, value, maxAge = REFRESH_COOKIE_MAX_AGE) {
     ctx.setCookie(REFRESH_COOKIE, value, {
         httpOnly: true,
         secure: USE_SECURE_COOKIES,
         sameSite: "lax",
-        maxAge: REFRESH_COOKIE_MAX_AGE,
+        maxAge,
         path: "/",
     });
 }
@@ -309,6 +309,29 @@ function djangoCredentialsPlugin() {
                             ctx,
                             ctx.context.newSession.user.djangoRefreshToken
                         );
+                    }),
+                },
+                {
+                    // The sign-out button and force-logout both end up here.
+                    matcher: (ctx) => ctx.path === "/sign-out",
+                    handler: createAuthMiddleware(async (ctx) => {
+                        const refresh = parseRefreshCookie(
+                            ctx.headers?.get("cookie")
+                        );
+                        if (!refresh) return;
+                        setRefreshCookie(ctx, "", 0);
+                        try {
+                            await callDjango("account/logout", { refresh });
+                        } catch (error) {
+                            // Rejected means it was already spent, which is
+                            // the aim. Anything else leaves it working, but
+                            // mustn't stop the user signing out.
+                            if (error.kind !== "credentials") {
+                                console.error(
+                                    `[auth] could not cancel the refresh token at sign-out: ${error.message}`
+                                );
+                            }
+                        }
                     }),
                 },
             ],
