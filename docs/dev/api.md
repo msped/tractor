@@ -37,10 +37,10 @@ The backend's REST API is served under `/api/`, except `/api/auth/`, which belon
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET, POST | `/cases/<case_id>/documents` | List or upload documents |
-| GET, PUT, PATCH, DELETE | `/cases/documents/<document_id>` | A document |
+| GET, PUT, PATCH, DELETE | `/cases/documents/<document_id>` | A document. `processing_error` says why it's in Error, and `processing_issues` lists [problems that didn't stop it being processed](processing.md#problems-that-dont-stop-processing) |
 | POST | `/cases/documents/<document_id>/resubmit` | Process again |
 | POST | `/cases/documents/<document_id>/cancel` | Cancel processing |
-| GET | `/cases/documents/processing` | Every document running, queued or waiting for a training run, across all cases. Each has its case's id and reference, its `state`, when it was queued, started and finished, and `processing_error`. See [Document Processing](processing.md#what-administrators-can-list). Admin |
+| GET | `/cases/documents/processing` | Every document running, queued or waiting for a training run, across all cases. Each has its case's id and reference, its `state`, when it was queued, started and finished, `processing_error` and `processing_issues`. See [Document Processing](processing.md#what-administrators-can-list). Admin |
 | GET | `/cases/documents/processing/ended` | The same for documents whose latest run has ended, newest first and paginated (`page`, `page_size`). `?state=finished` or `?state=error` gives only those. Admin |
 | GET | `/cases/<case_id>/document/<document_id>/review` | A document with everything the review page needs |
 

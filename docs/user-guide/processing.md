@@ -39,6 +39,8 @@ A dash (—) means the time isn't known. Documents processed before Tractor reco
 
 Only a document's latest run is listed. Re-submitting it moves it back to **Now**. Cancelled documents aren't listed, nor are those processed before Tractor recorded finish times. When a document or its case is deleted, it goes from this page too.
 
+A finished document can have a warning under its name. Part of its processing failed, and whoever reviews it sees the same warning. See [When Part of the Processing Failed](redaction.md#when-part-of-the-processing-failed). If several documents say the trained model couldn't be loaded, ask whoever runs your server to find the reason in the worker log, or activate another model on the Model Management page. If several say the contextual AI didn't check them, the contextual AI may be stopped or overloaded.
+
 ## What to do about a failure
 
 Click **Errors** to list only the failures, then click a case reference to open the case. The re-submit button there processes the document again.

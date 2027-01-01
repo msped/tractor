@@ -34,6 +34,23 @@ If other text belongs to the data subject, mark it yourself: use **Reject as Dat
 
 If an administrator has turned on auto-accept mode, every suggestion arrives already accepted. Read through each document and reject or change anything that shouldn't be redacted. Auto-accepted decisions are marked as automatic, and they aren't used to train the model.
 
+## When Part of the Processing Failed
+
+A document can be ready for review even though part of its processing didn't work. A warning says so under the document's name on the case page, and at the top of the document when you open it. It doesn't stop you reviewing or completing the document.
+
+| Warning | What to do |
+| --- | --- |
+| **The trained model couldn't be loaded** | Some Operational Data may not be suggested. Tell an administrator. Once it's fixed, re-submit the document. |
+| **The active trained model couldn't be loaded, so the previous one was used** | The suggestions come from an older model. Tell an administrator. Once it's fixed, re-submit the document. |
+| **The contextual AI didn't check** some sections, or the whole document | Some suggestions may be missing. Re-submit the document to try again. Tractor can't say which sections were missed, so if you carry on, read all of it closely. |
+| **This PDF is too long for its layout to be read** | The headings and tables are shown as plain text, but the text was still checked. Re-submitting won't help. Compare it with the original, or split the PDF and upload the parts. |
+| **This PDF's layout couldn't be read** | The same, but re-submitting may help. |
+| **Some text was missing from this PDF's layout** | The same as a PDF that's too long, and re-submitting won't help. Tractor used the plain text so that nothing was left out. |
+
+Re-submitting deletes the document's redactions, including any you've added by hand, so do it before you start reviewing. If you carry on without it, read the document closely yourself and mark anything that's missing.
+
+The warning goes when the document is processed again without the problem, or when you mark it complete.
+
 ## Reviewing Redactions
 
 Once a document has been processed, you can review it by clicking on the document in the case page.

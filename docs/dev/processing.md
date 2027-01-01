@@ -86,6 +86,24 @@ A processing run that can't finish leaves its document in `ERROR`, never stuck i
 
 The reason is read back from django-q's `Task` row for the document's `processing_task_id` (`cases.processing_errors.processing_error`, or `processing_errors` for several documents in one query), so there's no column for it. django-q prunes successful `Task` rows but keeps failed ones, so each way a run ends in `ERROR` ends its task as a failure: the no-text and re-delivery paths raise `ProcessingFailed` after marking the document. A failure message starting with django-q's timeout wording is `timed_out`, our own messages are `no_text` or `interrupted`, any other failure is `failed`, and no row (or a successful one) is `interrupted`. The API gives the reason as `processing_error`; the failure text is never passed on, because its traceback can hold document text.
 
+## Problems that don't stop processing
+
+Part of a run can fail and the document still become ready for review. Each such problem is a `DocumentProcessingIssue` row: the document, a `kind`, and `details` as JSON. The kinds are in `detection/issues.py`.
+
+| Kind | Recorded when | Details |
+|------|---------------|---------|
+| `TRAINED_MODEL_NOT_LOADED` | A SpanCat model is active but the worker couldn't load it | `model`, and `used_instead` if the worker still had the previous model loaded and used that |
+| `CONTEXTUAL_AI_INCOMPLETE` | Gemma lost at least one chunk, or the whole stage failed | `lost` and `total` chunks, or nothing if the stage failed |
+| `PDF_READ_AS_TEXT` | A PDF fell back to plain text (see [Text extraction](#text-extraction)) | `reason`: `over_page_limit`, `layout_failed` (or pdfium couldn't open the file) or `text_missing` |
+
+- **Reporting one.** `extract_entities_from_text` takes an optional `on_issue`, called as `on_issue(kind, **details)`. `cases/services.py` passes one in and saves what it was told in the same transaction as the suggestions, so a run that's been cancelled or replaced records nothing. Scoring on the control set doesn't pass one.
+- **Details never hold document text**, or an exception's message, which can quote it. Use counts, names and reason codes.
+- **Only the latest run's are kept.** `start_processing` and cancelling delete them. No row means no known problem, which includes documents processed before this was recorded.
+- **Something turned off isn't a problem.** No active model, `OLLAMA_ENABLED` off and `PDF_STRUCTURE_MAX_PAGES` set to 0 are all normal and record nothing. Nor does a PDF with no text layer, which ends in `ERROR` if nothing could be read from it.
+- **Adding a kind** takes an `IssueKind`, a call to `on_issue`, a migration for the new choice, and a message in `frontend/src/utils/processingIssues.js`, which also says whether re-submitting could help.
+
+The API gives them as `processing_issues`. The document list and the review page show them until the document is marked complete, and the Processing page shows them for every finished document.
+
 ## Recurring jobs
 
 django-q has no setting for recurring jobs, so they're `Schedule` rows written from `post_migrate` (`cases/schedules.py`), which the backend's `migrate` runs on every start. Each job checks its own setting when it runs, so the rows always exist and turning a job off needs only the setting. New recurring jobs go in `cases/schedules.py`.
