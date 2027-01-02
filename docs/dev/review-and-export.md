@@ -18,7 +18,7 @@ Once a case has any `Export`, human redaction decisions are refused at the `Reda
 
 ## Internal review
 
-Opening a review moves the case to `UNDER_REVIEW` and unlocks its redactions in place. Completing it re-exports (a new `Export` and snapshot) and re-locks. Abandoning it restores the latest snapshot and re-locks. See the [Internal Review user guide](../user-guide/internal-review.md).
+Opening a review moves the case to `UNDER_REVIEW` and unlocks its redactions in place. Completing it needs every document to be `COMPLETED`, then re-exports (a new `Export` and snapshot) and re-locks. Abandoning it restores the latest snapshot and re-locks; documents uploaded since the snapshot keep their redactions. See the [Internal Review user guide](../user-guide/internal-review.md).
 
 ## Export font
 

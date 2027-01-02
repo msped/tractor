@@ -133,6 +133,13 @@ class CloseReviewTests(NetworkBlockerMixin, TestCase):
     def _open(self):
         return open_review(self.case, by=self.user)
 
+    def _add_document(self, status):
+        return Document.objects.create(
+            case=self.case,
+            original_file=SimpleUploadedFile("new.txt", b"content"),
+            status=status,
+        )
+
     # ---- complete ----
     @patch("cases.models.async_task")
     def test_complete_requires_a_written_outcome(self, mock_async_task):
@@ -181,6 +188,21 @@ class CloseReviewTests(NetworkBlockerMixin, TestCase):
         with self.assertRaises(ReviewError):
             complete_review(review, outcome="Second close", by=self.user)
 
+        mock_async_task.assert_not_called()
+
+    @patch("cases.models.async_task")
+    def test_complete_is_refused_while_a_document_is_unreviewed(
+        self, mock_async_task
+    ):
+        self._disclose()
+        review = self._open()
+        self._add_document(Document.Status.READY_FOR_REVIEW)
+
+        with self.assertRaises(ReviewError):
+            complete_review(review, outcome="Amended", by=self.user)
+
+        review.refresh_from_db()
+        self.assertEqual(review.status, InternalReview.Status.OPEN)
         mock_async_task.assert_not_called()
 
     # ---- abandon ----
@@ -236,6 +258,24 @@ class CloseReviewTests(NetworkBlockerMixin, TestCase):
 
         self.case.refresh_from_db()
         self.assertEqual(self.case.status, Case.Status.COMPLETED)
+
+    def test_abandon_keeps_redactions_on_a_document_added_since(self):
+        self._disclose()
+        review = self._open()
+        redaction = Redaction.objects.create(
+            document=self._add_document(Document.Status.COMPLETED),
+            start_char=0,
+            end_char=4,
+            text="Data",
+            redaction_type=Redaction.RedactionType.THIRD_PARTY_PII,
+            is_accepted=True,
+            decided_by=Redaction.DecidedBy.HUMAN,
+        )
+
+        abandon_review(review, outcome="Withdrawn", by=self.user)
+
+        redaction.refresh_from_db()
+        self.assertTrue(redaction.is_accepted)
 
     @patch("cases.models.async_task")
     def test_abandon_produces_no_export(self, mock_async_task):
