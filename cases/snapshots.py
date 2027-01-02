@@ -74,10 +74,15 @@ def restore_redactions(case, snapshot):
     the live set becomes byte-for-byte identical to the snapshot, including
     RedactionContext.
 
+    Documents uploaded since the snapshot were never part of it, so they keep
+    their redactions: wiping them would leave a reviewed document exposed.
+
     System write: exempt from the provenance lock.
     """
     # Cascades RedactionContext away with each redaction.
-    Redaction.objects.filter(document__case=case).delete()
+    Redaction.objects.filter(
+        document__case=case, document__uploaded_at__lte=snapshot.created_at
+    ).delete()
 
     # A template no live redaction used could have been deleted since the
     # snapshot was taken; its redactions come back without a basis.

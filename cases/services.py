@@ -633,13 +633,11 @@ def _apply_redactions_to_segment(
     prev = start
 
     for r in sorted_redactions:
-        if r.end_char <= start or r.start_char >= end:
-            continue
-
-        r_start = max(r.start_char, start)
+        # An overlapping span keeps the part the one before it didn't cover.
+        r_start = max(r.start_char, prev)
         r_end = min(r.end_char, end)
 
-        if r_start < prev:
+        if r_start >= r_end:
             continue
 
         # Expand backwards to include any immediately preceding prefix symbol (e.g. '#')

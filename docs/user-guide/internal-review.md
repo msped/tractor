@@ -51,7 +51,7 @@ There are two ways to close a review, both offered on the unlocked banner.
 
 ### Complete Review
 
-Choose **Complete Review** when your changes should be disclosed. Tractor:
+Choose **Complete Review** when your changes should be disclosed. Every document must be marked as **Completed** first, including any you added during the review. Tractor:
 
 1. Regenerates the disclosure package to reflect the current redactions
 2. Preserves the new package as a fresh entry in the disclosure history, attributed to this review
@@ -68,6 +68,8 @@ Choose **Abandon Review** when the challenge did not warrant a change. Tractor:
 3. Re-locks the case
 
 No new disclosure package is generated.
+
+Documents you added during the review stay in the case with their redactions. They weren't part of the last disclosure, so there is nothing to restore them to. Delete them before abandoning if they aren't needed.
 
 !!! warning
     Abandoning is irreversible — the edits made during the review are discarded, not saved anywhere. If you are unsure, complete the review instead and keep the record.
@@ -90,4 +92,4 @@ While a review is open, a leading **In progress** row previews the changes stage
 | Disclosed & locked  | Read-only  | Open Review             |
 | Under review        | Editable   | Complete or Abandon     |
 
-The guiding invariant: **when no review is open, the live redactions always match the most recent disclosure exactly.**
+The guiding invariant: **when no review is open, the live redactions on every disclosed document match the most recent disclosure exactly.**

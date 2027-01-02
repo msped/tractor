@@ -13,7 +13,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .audit import log_bulk_update
-from .models import Case, InternalReview
+from .models import Case, Document, InternalReview
 from .snapshots import restore_redactions
 
 
@@ -95,13 +95,18 @@ def complete_review(review, outcome, by):
     Records the required ``outcome``, re-locks the case, and triggers a
     re-export that regenerates the full disclosure package for the case's
     current state — creating a new ``Export`` + ``RedactionSnapshot`` attributed
-    to this review. The re-export is driven by completion here, not by the
-    ordinary "all documents COMPLETED" export gate.
+    to this review. As with an ordinary export, every document must be
+    COMPLETED: one added during the review may still be unreviewed.
     """
     outcome = _clean_outcome(outcome)
     _require_open(review)
 
     case = review.case
+    if case.documents.exclude(status=Document.Status.COMPLETED).exists():
+        raise ReviewError(
+            "All documents must be marked as completed before completing "
+            "the review."
+        )
     _relock(
         case,
         review,
@@ -122,8 +127,8 @@ def abandon_review(review, outcome, by):
 
     Records the required ``outcome``, restores the live redaction set from the
     latest snapshot so any edits made during the review are discarded and the
-    original disclosure stands, and re-locks the case. No new export is
-    produced.
+    original disclosure stands, and re-locks the case. Documents added since
+    that snapshot keep their redactions. No new export is produced.
     """
     outcome = _clean_outcome(outcome)
     _require_open(review)
