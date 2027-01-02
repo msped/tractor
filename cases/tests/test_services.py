@@ -1,4 +1,6 @@
+import itertools
 import os
+import re
 import uuid
 import zipfile
 from datetime import date
@@ -809,6 +811,45 @@ class ServiceTests(NetworkBlockerMixin, TestCase):
         html, _ = _build_document_html(self.document, mode="disclosure")
 
         self.assertEqual(html.count('class="redaction'), 2)
+
+    def test_overlapping_withheld_spans_leave_no_text_readable(self):
+        """A span starting inside the one before it still hides its tail."""
+        text = "Seen: JONES, Michael #0712345 attended."
+        self.document.extracted_text = text
+        self.document.save()
+        for (first, second), mode in itertools.product(
+            (
+                ("JONES, Michael", "Michael #0712345"),
+                ("JONES", "JONES, Michael #0712345"),
+            ),
+            ("disclosure", "removal", "redacted"),
+        ):
+            with self.subTest(first=first, second=second, mode=mode):
+                self.document.redactions.all().delete()
+                for span, redaction_type in (
+                    (first, Redaction.RedactionType.THIRD_PARTY_PII),
+                    (second, Redaction.RedactionType.OPERATIONAL_DATA),
+                ):
+                    start = text.index(span)
+                    Redaction.objects.create(
+                        document=self.document,
+                        start_char=start,
+                        end_char=start + len(span),
+                        text=span,
+                        redaction_type=redaction_type,
+                        is_accepted=True,
+                        decided_by=Redaction.DecidedBy.HUMAN,
+                    )
+
+                html, _ = _build_document_html(self.document, mode=mode)
+
+                # Redacted mode shows the text, but only inside a highlight.
+                outside = re.sub(
+                    r'<span class="redaction[^>]*>.*?</span>', "", html
+                )
+                for hidden in ("JONES", "Michael", "0712345"):
+                    self.assertNotIn(hidden, outside)
+                self.assertIn("attended.", outside)
 
     def test_redacted_mode_still_marks_up_the_whole_withheld_span(self):
         """Internal review mode shows spans as stored — nothing is cut back.
