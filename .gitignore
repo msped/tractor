@@ -19,4 +19,6 @@ dev.spacy
 train.spacy
 .vscode
 
+.claude/settings.json
+
 graphify-out/
